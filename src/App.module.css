@@ -1,0 +1,46 @@
+.app {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+/* Слой интерфейса: сам по себе прозрачен для мыши,
+   кликабельность включают только конкретные элементы. */
+.ui {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+}
+
+.ui button {
+  pointer-events: auto;
+}
+
+.logo {
+  position: absolute;
+  top: clamp(1.5rem, 5vh, 3.5rem);
+  left: clamp(1.5rem, 5vw, 5rem);
+  margin: 0;
+  font-size: clamp(1rem, 2vw, 1.35rem);
+  font-weight: 800;
+  letter-spacing: 0.4em;
+  text-transform: uppercase;
+  color: color-mix(in srgb, var(--fg) 55%, transparent);
+}
+
+/* Виньетка поверх сцены — прижимает края и вытягивает силуэт вперёд. */
+.vignette {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background:
+    radial-gradient(
+      120% 90% at 50% 45%,
+      transparent 35%,
+      rgba(6, 5, 12, 0.55) 78%,
+      rgba(6, 5, 12, 0.9) 100%
+    );
+}
