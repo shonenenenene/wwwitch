@@ -31,12 +31,12 @@ export class Batch {
     for (const index of faces) this.indices.push(base + index)
   }
 
-  quad(a: XYZ, b: XYZ, c: XYZ, d: XYZ, color: number) {
+  quad(a: XYZ, b: XYZ, c: XYZ, d: XYZ, color: number, u = 1, v = 1) {
     const base = this.positions.length / 3
     this.positions.push(...a, ...b, ...c, ...d)
     tint.setHex(color)
     for (let i = 0; i < 4; i++) this.colors.push(tint.r, tint.g, tint.b)
-    this.uvs.push(0, 0, 1, 0, 1, 1, 0, 1)
+    this.uvs.push(0, 0, u, 0, u, v, 0, v)
     this.indices.push(base, base + 1, base + 2, base, base + 2, base + 3)
   }
 
@@ -56,6 +56,7 @@ export class Batch {
   }
 
   attach(parent: Group, material: Material) {
+    if (this.positions.length === 0) return
     const geometry = new BufferGeometry()
     geometry.setAttribute('position', new Float32BufferAttribute(this.positions, 3))
     geometry.setAttribute('color', new Float32BufferAttribute(this.colors, 3))

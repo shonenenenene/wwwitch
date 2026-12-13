@@ -2,12 +2,14 @@ import {
   AdditiveBlending, BackSide, BufferGeometry, Float32BufferAttribute, Mesh, Points, ShaderMaterial,
   SphereGeometry,
 } from 'three'
-import { randomSequence } from './materials'
+import { randomSequence } from './random'
 import type { XYZ } from './batch'
 
-export function makeSky() {
+import type { lightingUniforms } from '@/components/Scene/ps1'
+
+export function makeSky(lighting: ReturnType<typeof lightingUniforms>) {
   const sky = new Mesh(new SphereGeometry(480, 32, 18), new ShaderMaterial({
-    side: BackSide, depthWrite: false,
+    side: BackSide, depthWrite: false, uniforms: lighting,
     vertexShader: `
       varying vec3 vDir;
       void main() {
@@ -17,6 +19,7 @@ export function makeSky() {
     `,
     fragmentShader: `
       varying vec3 vDir;
+      uniform vec4 climate; uniform float seconds;
       float hash(vec2 p) { return fract(sin(dot(mod(p, 91.), vec2(23.17, 74.73))) * 4584.32); }
       float noise(vec2 p) {
         vec2 i = floor(p);
@@ -26,17 +29,22 @@ export function makeSky() {
       }
       void main() {
         vec3 dir = normalize(vDir);
-        vec3 sun = normalize(vec3(.055,.36,-1.));
+        vec3 sun = normalize(vec3(.32,.54,-1.));
         vec2 p = dir.xz / (max(dir.y,0.) + .13);
-        p.y *= 2.8;
+        p.y *= 2.8; p.x += seconds*.009;
         float clouds = noise(p*1.6)*.52 + noise(p*4.4)*.26 + noise(p*11.)*.14 + noise(p*27.)*.08;
         float d = length(dir-sun);
-        vec3 sky = mix(vec3(.69,.7,.65),vec3(.32,.365,.36), smoothstep(.05,.87,dir.y));
-        sky += (clouds-.5) * .32;
-        sky += vec3(.34,.26,.18)*exp(-d*d*3.1);
-        sky += vec3(.21,.045,.009)*exp(-d*6.);
-        sky = mix(sky, vec3(1.,.255,.093) + clouds*vec3(0.,.26,.19), 1.-smoothstep(.119,.121,d));
-        sky += (hash(gl_FragCoord.xy)-.5)*.069;
+        float glow = exp(-d*d*4.);
+        float night = max(0., 1.-climate.x-climate.y-climate.z);
+        float above = smoothstep(-.55,.7,dir.y);
+        vec3 daylight = mix(vec3(.85,.89,.87), vec3(.24,.34,.44), smoothstep(.025,.7,dir.y));
+        daylight += (clouds-.5)*smoothstep(.0,.24,dir.y)*1.13;
+        daylight += vec3(.48,.4,.29)*glow + .58*exp(-d*d*36.);
+        vec3 sky = climate.x * mix(vec3(.53,.61,.52),vec3(.99,.93,.7),.55*above+.45*glow)
+          + climate.y * mix(vec3(.026,.139,.21),vec3(.41,.78,.96),above*above)
+          + climate.z * daylight
+          + night*(vec3(.025,.032,.04)+vec3(.16,.18,.22)*glow+climate.w*.56)*(.5+clouds);
+        sky += (hash(gl_FragCoord.xy)-.5)*.045;
         gl_FragColor = vec4(floor(sky * 47.) / 47.,1.);
       }
     `,
@@ -46,27 +54,30 @@ export function makeSky() {
   return sky
 }
 
-export function lights(positions: XYZ[]) {
+export function lights(positions: XYZ[], red: boolean) {
   const geometry = new BufferGeometry()
   geometry.setAttribute('position', new Float32BufferAttribute(positions.flat(), 3))
   const material = new ShaderMaterial({
-    uniforms: { height: { value: 500 } },
+    uniforms: { height: { value: 500 }, clock: { value: 0 }, red: { value: red } },
     vertexShader: `
-      uniform float height;
+      uniform float height, clock;
+      uniform bool red;
       varying float power;
       void main() {
         vec4 mv = modelViewMatrix * vec4(position,1.);
         gl_Position = projectionMatrix * mv;
         gl_PointSize = clamp(height*1.9/max(-mv.z,.1), 3., 220.);
-        power = 1.-smoothstep(4., 120., -mv.z);
+        power = (1.-smoothstep(4., 142., -mv.z));
+        if(red) power *= .17 + .83*smoothstep(-.12,.24,sin(position.z*14.+clock*2.7));
       }
     `,
     fragmentShader: `
       varying float power;
+      uniform bool red;
       void main() {
         float r = length(gl_PointCoord-.5)*2.;
         float halo = pow(max(1.-r,0.),4.);
-        gl_FragColor = vec4(vec3(1.,.115,.018),power*(halo*.95+1.-smoothstep(.05,.12,r)));
+        gl_FragColor = vec4(red ? vec3(1.,.105,.018) : vec3(.8,.88,1.),power*(halo*.95+1.-smoothstep(.05,.12,r)));
       }
     `,
     transparent: true, depthWrite: false, blending: AdditiveBlending,
@@ -85,7 +96,7 @@ export function dust() {
       uniform float time;
       varying float alpha;
       void main() {
-        vec3 pos = vec3(mod(position.x+time*.45,32.)-16.,mod(position.y-time*.24,18.)-6.,
+        vec3 pos = vec3(mod(position.x-cameraPosition.x+time*.22,32.)-16.,mod(position.y-cameraPosition.y-time*.1,18.)-6.,
                         mod(position.z-cameraPosition.z,36.)-18.);
         vec4 mv = viewMatrix*vec4(pos+cameraPosition,1.);
         gl_Position = projectionMatrix*mv;

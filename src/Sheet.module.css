@@ -33,9 +33,9 @@
   z-index: 1;
 }
 .sheet header button { font: 32px/1 Arial,sans-serif; width: 44px; height: 44px }
-.sheet header button:hover, .links a:hover, .sheet p a:hover, .sheet .more:hover { color: var(--orange) }
+.sheet header button:hover, .links a:hover, .sheet p a:hover { color: var(--orange) }
 .sheet section { padding: clamp(32px,7vh,62px) 0 72px }
-.sheet small, .sheet dt, .action, .more {
+.sheet small, .sheet dt, .action {
   font: 500 12px/1.5 var(--mono);
   letter-spacing: .06em;
   text-transform: uppercase;
@@ -53,13 +53,9 @@
 .sheet dl { margin: 1.8rem 0 0 }
 .sheet dt { color: var(--orange); flex-shrink: 0; max-width: 42% }
 .sheet dd { margin: 0; text-align: right }
-.action, .more { margin-top: 32px; min-height: 50px }
+.action { margin-top: 32px; min-height: 50px }
 .action { background: var(--orange); color: var(--bg); padding: 1em 2em }
 .action:hover { background: var(--fg) }
-.more { margin-left: 20px }
-.sheet[data-record=true] section { padding-bottom: 0 }
-.buttons { position: sticky; bottom: 0; background: #171815; padding: 14px 0 max(22px,env(safe-area-inset-bottom)) }
-.buttons button { margin-top: 0 }
 @media (max-height: 740px) {
   .sheet header { padding: .55rem 0 }
   .sheet section { padding-top: 1.5rem }
@@ -69,5 +65,4 @@
 @media (max-width: 450px) {
   .links a { flex-wrap: wrap; gap: 4px }
   .links small { width: 100% }
-  .more { margin-left: 0; padding: 0 12px }
 }

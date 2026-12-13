@@ -1,23 +1,71 @@
-// Метры. Камера смотрит вдоль −Z, уровень настила — Y = 0.
-export const stations = [
-  { x: -1.65, z: -24, number: '01', title: 'Интерфейсы' },
-  { x: 1.65, z: -50, number: '02', title: 'Игры' },
-  { x: -1.65, z: -76, number: '03', title: 'Инфраструктура' },
-] as const
+// Метры вдоль оси −Z. Единый профиль для коллизий, геометрии и автотура.
+export const edge = 22
+export const drain = 505
+export const waterLevel = -38
+export const exit = 884
+export const end = 1320
+export const layers = ['Оазис', 'Чёрная шахта', 'Глубина', 'После грозы']
 
-export const start = { x: 0, z: 5 }
-export const decks = [
-  { x: 0, z: 6, w: 12, d: 12 },
-  ...stations.map(({ z }) => ({ x: 0, z, w: 10, d: 8 })),
+export function layerAt(s: number) {
+  return s < edge ? 0 : s < drain + 16 ? 1 : s < exit ? 2 : 3
+}
+
+export function clamp(v: number, min = 0, max = 1) {
+  return Math.max(min, Math.min(max, v))
+}
+
+export function smooth(a: number, b: number, v: number) {
+  const t = clamp((v - a) / (b - a))
+  return t * t * (3 - 2 * t)
+}
+
+type Border = 'wall' | 'rail' | 'free' | 'drop'
+type Node = [s: number, x: number, y: number, width: number, border: Border]
+const nodes: Node[] = [
+  [-9, 0, 0, 15, 'wall'], [7, 0, 0, 15, 'wall'], [13, 0, 0, 5, 'wall'],
+  [edge, 0, 0, 5, 'drop'], [34, 0, -12, 9, 'wall'], [62, 0, -12, 7, 'rail'],
+  [118, 0, -12, 7, 'free'], [137, 0, -12, 17, 'rail'],
+  [185, -26, -6, 8, 'wall'], [217, -26, -6, 9, 'rail'],
+  [279, 9, -14, 8, 'free'], [305, 9, -14, 22, 'wall'],
+  [344, 9, -14, 9, 'rail'], [409, -17, -17, 8, 'wall'],
+  [456, 0, -17, 14, 'wall'], [drain, 0, -17, 12, 'drop'],
+  [535, 0, -70, 16, 'wall'], [570, 0, -70, 13, 'rail'],
+  [628, 22, -70, 11, 'free'], [657, 22, -70, 24, 'rail'],
+  [733, -12, -65, 12, 'wall'], [804, 0, -65, 12, 'rail'],
+  [exit, 0, -39.7, 11, 'wall'], [902, 0, -35, 15, 'free'],
+  [938, 0, -35, 20, 'rail'], [1010, -31, -27, 8, 'wall'],
+  [1058, -31, -27, 10, 'rail'], [1150, 10, -5, 9, 'free'],
+  [1180, 10, -5, 24, 'rail'], [1244, 0, 2, 8, 'wall'],
+  [1286, 0, 2, 9, 'free'], [end + 8, 0, 2, 26, 'free'],
 ]
-export const bridges = stations.map(({ z }, i) => {
-  const edge = decks[i].z - decks[i].d / 2
-  return { x: [0, 0.65, -0.65][i], z: (edge + z + 4) / 2, w: 4.4, d: edge - z - 4 }
-})
-// Можно перепрыгнуть по опорам слева от второго моста или пройти по настилу.
-export const supports = [-31.5, -37, -42.5].map(z => ({ x: -3.72, z, w: 2.45, d: 4 }))
-export const surfaces = [...decks, ...bridges, ...supports]
 
-export const fences = bridges.flatMap(({ x, z, w, d }) =>
-  [-1, 1].map(side => ({ x: x + side * (w / 2 - 0.05), z, d })),
-)
+export const sections = nodes.slice(0, -1).map(([s, x, y, width, border], i) => {
+  const [to, tx, ty, tw] = nodes[i + 1]
+  return { s, x, y, width, border, to, tx, ty, tw }
+})
+
+export function routeAt(s: number) {
+  const span = sections.find(a => a.to > s) ?? sections[sections.length - 1]
+  const t = clamp((s - span.s) / (span.to - span.s))
+  // Подхваченный потоком игрок сначала ускоряется, затем тормозит в воде.
+  const k = span.border === 'drop' ? smooth(0, 1, t) : t
+  return {
+    x: span.x + (span.tx - span.x) * t,
+    y: span.y + (span.ty - span.y) * k,
+    width: span.width + (span.tw - span.width) * t,
+    span,
+  }
+}
+
+export const checkpoints = [0, 42, 124, 191, 289, 353, 419, 479, 548, 638, 744, 823, 912, 1022, 1163, 1255]
+
+// x, z, ширина и глубина препятствий, выступающих на площадку в саду.
+export const courtyardWalls = [
+  [-5.65, -4, 3.5, 3.2], [-3.9, -10, 2.6, 2.8],
+  [5.7, -5, .76, .76], [-5,-8,.76,.76],
+  [-3,-11.68,1,1], [3,-11.68,1,1],
+]
+
+export function heading(s: number) {
+  return Math.atan2(routeAt(s).x - routeAt(s + 8).x, 8)
+}

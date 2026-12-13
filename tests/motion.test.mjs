@@ -1,70 +1,58 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { nearby, neutral, spawn, step } from '../src/shaft/motion.ts'
-import { fences, stations, supports } from '../src/shaft/route.ts'
+import { neutral, spawn, step } from '../src/shaft/motion.ts'
 
-const dt = 1 / 120
+function move(p, keys, n) {
+  for (let i = 0; i < n; i++) if (step(p, keys, 1 / 120)) return true
+  return false
+}
 
-test('Идя или бегая прямо, можно прочитать все записи без прыжков', () => {
-  for (const run of [false, true]) {
-    const player = spawn()
-    const keys = { ...neutral(), forward: 1, run }
-    const seen = new Set()
-    for (let frame = 0; frame < 120 * 20 && player.z > stations.at(-1).z; frame++) {
-      step(player, keys, dt)
-      assert.ok(player.grounded)
-      if (nearby(player) >= 0) seen.add(nearby(player))
-    }
-    assert.deepEqual([...seen], [0, 1, 2])
-    assert.equal(player.checkpoint, 3)
-  }
-})
-
-test('Ограждение останавливает шаг в сторону, через него можно перепрыгнуть', () => {
-  const player = { ...spawn(), z: fences[0].z }
+test('Перила останавливают шаг в сторону, через них можно перепрыгнуть', () => {
+  const p = { ...spawn(1), z: -78 }
   const keys = { ...neutral(), side: 1 }
-  for (let i = 0; i < 120; i++) step(player, keys, dt)
-  assert.ok(player.x > 1.7 && player.x < 2)
+  move(p, keys, 120)
+  assert.ok(p.x > 3 && p.x < 3.5)
   keys.jump = true
-  for (let i = 0; i < 90; i++) step(player, keys, dt)
-  assert.ok(player.x > 3 && !player.grounded)
+  move(p, keys, 90)
+  assert.ok(p.x > 4 && !p.grounded)
 })
 
-test('Прыжки по боковым опорам приводят на вторую площадку', () => {
-  const player = { ...spawn(1), x: supports[0].x, z: -26 }
-  const keys = { ...neutral(), forward: 1 }
-  let landings = 0
-  for (const edge of [-28, ...supports.map(s => s.z - s.d / 2)]) {
-    for (let i = 0; i < 200 && player.z > edge + .35; i++) step(player, keys, dt)
-    assert.ok(player.grounded)
-    keys.jump = true
-    step(player, keys, dt)
-    assert.ok(player.y > 0)
-    for (let i = 0; i < 100 && !player.grounded; i++) step(player, keys, dt)
-    assert.ok(player.grounded && player.z < edge - 1.5)
-    landings++
-  }
-  assert.equal(landings, 4)
-  assert.ok(player.z <= -46 && player.z >= -54)
-})
-
-test('После падения игрок возвращается к последнему терминалу без инерции', () => {
-  const player = spawn(2)
+test('Упав с площадки, игрок возвращается без инерции и смотрит вдоль маршрута', () => {
+  const p = spawn(2)
   const keys = { ...neutral(), side: 1, pitch: -.3 }
-  let fell = false
-  for (let i = 0; i < 360 && !fell; i++) fell = step(player, keys, dt)
-  assert.ok(fell)
-  assert.deepEqual(player, spawn(2))
-  assert.equal(nearby(player), 1)
+  assert.ok(move(p, keys, 480))
+  assert.deepEqual(p, spawn(2))
   assert.equal(keys.pitch, 0)
 })
 
 test('Повторное нажатие в воздухе не даёт двойного прыжка', () => {
-  const player = spawn()
-  const keys = { ...neutral(), jump: true }
-  for (let i = 0; i < 36; i++) step(player, keys, dt)
-  const before = player.vy
+  const p = spawn(), keys = { ...neutral(), jump: true }
+  move(p, keys, 36)
+  const before = p.vy
   keys.jump = true
-  step(player, keys, dt)
-  assert.ok(player.vy < before)
+  move(p, keys, 1)
+  assert.ok(p.vy < before)
+})
+
+test('Идя назад после погружения, нельзя попасть в водосброс снизу', () => {
+  const p = spawn(8)
+  const keys = { ...neutral(), forward: -1 }
+  assert.ok(!move(p, keys, 600))
+  assert.ok(-p.z >= 535 && p.grounded)
+})
+
+test('В саду нельзя пройти сквозь основание стены слева', () => {
+  const p = { ...spawn(), z: -4 }
+  move(p, { ...neutral(), side: -1 }, 200)
+  assert.ok(p.x > -3.9 && p.x < -3.1)
+})
+
+test('Упираясь в стену или перила, игрок перестаёт шагать', () => {
+  for (const p of [{...spawn(), z: -4}, {...spawn(1), z: -78}]) {
+    const keys = { ...neutral(), side: -1, run: true }
+    move(p, keys, 150)
+    const distance = p.travel
+    move(p, keys, 120)
+    assert.equal(p.travel, distance)
+  }
 })

@@ -1,4 +1,4 @@
-import { decks, fences, start, stations, surfaces } from './route.ts'
+import { checkpoints, clamp, courtyardWalls, end, heading, routeAt, waterLevel } from './route.ts'
 
 export type Input = {
   forward: number
@@ -14,63 +14,96 @@ export function neutral(): Input {
 }
 
 export function spawn(checkpoint = 0) {
+  const s = checkpoints[checkpoint]
+  const { x, y } = routeAt(s)
   return {
-    x: start.x, y: 0, z: checkpoint ? decks[checkpoint].z + 2.4 : start.z,
-    vx: 0, vy: 0, vz: 0, grounded: true, grace: 0.09, travel: 0, checkpoint,
+    x, y, z: -s, vx: 0, vy: 0, vz: 0, grounded: true,
+    grace: .09, travel: 0, checkpoint, falling: false, boost: 0,
   }
 }
 
 export type Player = ReturnType<typeof spawn>
 
-export function nearby({ x, y, z }: Player) {
-  return y < -0.3 ? -1 : stations.findIndex(s => Math.hypot(s.x - x, s.z - z) < 3.9)
+export function reset(p: Player, input: Input, checkpoint = p.checkpoint) {
+  Object.assign(p, spawn(checkpoint))
+  input.yaw = heading(-p.z)
+  input.pitch = 0
+  input.jump = false
 }
 
-function blocked(x: number, y: number, z: number) {
-  if (y < 1.05 && fences.some(f =>
-    Math.abs(f.x - x) < 0.27 && Math.abs(f.z - z) < f.d / 2 + 0.1
-  )) return true
-  return stations.some(s => Math.abs(x - s.x) < 0.81 && Math.abs(z - s.z) < 0.65)
-}
-
-// Малые шаги симуляции сохраняют коллизии и высоту прыжка на разных FPS.
 export function step(p: Player, input: Input, dt: number) {
   const { side, forward, yaw } = input
-  const speed = (input.run ? 8.6 : 4.8) / Math.max(1, Math.hypot(side, forward))
+  const wet = p.y + 1.7 < waterLevel
+  const speed = (input.run ? 8.6 : 4.8) * (wet ? .72 : 1) / Math.max(1, Math.hypot(side, forward))
   const response = 1 - Math.exp(-(p.grounded ? 18 : 5) * dt)
   const sin = Math.sin(yaw), cos = Math.cos(yaw)
   p.vx += ((side * cos - forward * sin) * speed - p.vx) * response
   p.vz += ((-side * sin - forward * cos) * speed - p.vz) * response
 
   if (input.jump && p.grace > 0) {
-    p.vy = 7.6
+    p.vy = wet ? 5.2 : 7.6
     p.grace = 0
     p.grounded = false
   }
   input.jump = false
-  const x = p.x + p.vx * dt, z = p.z + p.vz * dt
-  if (!blocked(x, p.y, p.z)) p.x = x
-  else p.vx = 0
-  if (!blocked(p.x, p.y, z)) p.z = z
-  else p.vz = 0
+  const before = routeAt(-p.z)
+  const prevX = p.x, prevZ = p.z
+  let s = clamp(-p.z - p.vz * dt, -8.5, end + 7)
+  let next = routeAt(s)
+  let x = p.x + p.vx * dt
+  if (s < 14) {
+    for (const [cx, cz, w, d] of courtyardWalls) {
+      if (Math.abs(x - cx) >= w / 2 + .22 || Math.abs(-s - cz) >= d / 2 + .22) continue
+      if (Math.abs(p.x - cx) >= w / 2 + .22) x = p.x
+      else {
+        s = -p.z
+        next = before
+      }
+    }
+  }
 
-  const wasAbove = p.y >= 0
-  p.vy -= 21 * dt
+  // Прыжок из двора и водосброс имеют направленное течение только после порога.
+  if (!p.falling && (before.span.border === 'drop' || next.span.border === 'drop')) {
+    if (before.span.border !== 'drop' && s < -p.z) {
+      s = before.span.s
+      next = routeAt(s)
+    } else {
+      const flow = before.span.border === 'drop' ? before.span : next.span
+      if (before.span !== flow) p.boost = Math.max(0, p.y - before.y)
+      s = Math.min(flow.to, Math.max(-p.z, flow.s) + dt * (flow.to - flow.s) / (flow.s < 100 ? 1.25 : 1.8))
+      next = routeAt(s)
+      p.boost = Math.max(0, p.boost - dt * 2)
+      p.y = next.y + p.boost
+      p.z = -s
+      p.x += (next.x - p.x) * dt * 2.4
+      p.vx = p.vy = p.vz = p.grace = 0
+      p.grounded = s === flow.to
+      return false
+    }
+  }
+
+  const dx = x - next.x, half = next.width / 2
+  const inside = Math.abs(p.x - before.x) <= before.width / 2
+  const solid = next.span.border === 'wall' || (next.span.border === 'rail' && inside && p.y < next.y + 1.03)
+  if (solid && !p.falling) x = next.x + clamp(dx, .25 - half, half - .25)
+  p.x = x
+  p.z = -s
+  p.vy -= (wet ? 7 : 21) * dt
   p.y += p.vy * dt
-  p.grounded = wasAbove && p.y <= 0 && surfaces.some(s =>
-    Math.abs(p.x - s.x) <= s.w / 2 + 0.08 && Math.abs(p.z - s.z) <= s.d / 2 + 0.08,
-  )
+  if (p.y < next.y - .35) p.falling = true
+  const onFloor = !p.falling && Math.abs(x - next.x) <= half
+  p.grounded = onFloor && (p.grounded || (p.vy <= 0 && p.y <= next.y))
   if (p.grounded) {
-    p.y = p.vy = 0
-    p.grace = 0.09
-    p.travel += Math.hypot(p.vx, p.vz) * dt
-    const index = nearby(p)
-    if (index >= 0) p.checkpoint = index + 1
+    p.y = next.y
+    p.vy = 0
+    p.grace = .09
+    p.travel += Math.hypot(p.x - prevX, p.z - prevZ)
+    p.checkpoint = checkpoints.findLastIndex(mark => s >= mark)
+    if (p.checkpoint < 0) p.checkpoint = 0
   } else p.grace -= dt
 
-  if (p.y < -8) {
-    Object.assign(p, spawn(p.checkpoint))
-    input.yaw = input.pitch = 0
+  if (p.y < next.y - 8) {
+    reset(p, input)
     return true
   }
   return false

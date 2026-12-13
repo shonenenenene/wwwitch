@@ -1,4 +1,4 @@
-import { NearestFilter, type Material, type Texture } from 'three'
+import { Vector4, NearestFilter, type Material, type Texture } from 'three'
 
 export type PS1MaterialOptions = {
   /** Размер NDC-сетки, к которой прилипают вершины. Меньше — грубее «дрожание». */
@@ -9,6 +9,11 @@ export type PS1MaterialOptions = {
   affine?: number
   /** Туман шахты зависит от глубины и высоты относительно настила. */
   shaft?: boolean
+  lighting?: ReturnType<typeof lightingUniforms>
+}
+
+export function lightingUniforms() {
+  return { climate: { value: new Vector4(1, 0, 0, 0) }, seconds: { value: 0 }, shadowX: { value: 0 } }
 }
 
 const DEFAULT_GRID = 96
@@ -37,6 +42,7 @@ export function applyPS1Material(material: Material, options: PS1MaterialOptions
   material.onBeforeCompile = (shader, renderer) => {
     previousOnBeforeCompile?.(shader, renderer)
 
+    if (shaft) Object.assign(shader.uniforms, options.lighting)
     shader.uniforms.uPsxGrid = { value: grid }
     shader.uniforms.uPsxLevels = { value: colorLevels }
     shader.uniforms.uAffinity = { value: affine }
@@ -63,7 +69,7 @@ export function applyPS1Material(material: Material, options: PS1MaterialOptions
     shader.fragmentShader = shader.fragmentShader
       .replace(
         'void main() {',
-        'uniform float uPsxLevels;\nvarying float vPsxW;\nvarying vec3 vShaft;\nvoid main() {',
+        'uniform vec4 climate; uniform float seconds, shadowX; uniform float uPsxLevels;\nvarying float vPsxW;\nvarying vec3 vShaft;\nvoid main() {',
       )
       .replace(
         '#include <map_fragment>',
@@ -89,23 +95,59 @@ export function applyPS1Material(material: Material, options: PS1MaterialOptions
 
 const atmosphere = `
   vec3 ray = vShaft - cameraPosition;
-  float dist = length(ray);
+  float dist = max(length(ray), 0.001);
   vec3 dir = ray / dist;
-  float lit = pow(max(dot(dir, normalize(vec3(0.055, 0.36, -1.0))), 0.0), 9.);
-  float depth = max(-vShaft.y, 0.);
-  float haze = max(dist - 11., 0.) * 0.011 + depth * 0.029;
-  float f = 1. - exp(-pow(haze, 1.52));
-  vec3 mist = mix(vec3(0.48, 0.52, 0.515), vec3(.98, .86, .70), lit);
-  mist = mix(mist, vec3(0.37, 0.395, 0.38), smoothstep(0., 95., depth));
-  // Полосы тени от верхних эстакад остаются на месте при поворотах камеры.
-  float band = fract((vShaft.y + .54 * vShaft.x - .27 * vShaft.z) / 26.);
-  float shadow = smoothstep(.48,.49,band) * (1.-smoothstep(.87,.89,band));
-  float inLight = smoothstep(.45, .88, gl_FragColor.r);
-  vec3 shade = mix(vec3(.86,.91,.94), vec3(.48,.52,.57), shadow);
-  gl_FragColor.rgb *= mix(shade, vec3(1.), inLight);
-  gl_FragColor.rgb = mix(gl_FragColor.rgb, mist, f);
+  float garden = climate.x * (1.-.94*smoothstep(21.,43.,-vShaft.z));
+  float wet = climate.y, day = climate.z, flash = climate.w;
+  float night = max(0., 1. - garden - day - wet);
+  float depth = max(cameraPosition.y - vShaft.y - 2., 0.);
+  vec3 lightDir = normalize(vec3(.32,.54,-1.));
+  float sun = max(0., dot(lightDir, dir));
+  float glow = pow(sun, 8.);
   float grain = fract(52.982 * fract(dot(gl_FragCoord.xy, vec2(.06711, .005837))));
-  gl_FragColor.rgb += (grain - .5) * .043;
+  vec3 p = vShaft;
+  float band = p.y + .69*p.x - .43*p.z;
+  float arch = fract(band/32.);
+  float shade = smoothstep(.44,.45,arch) * (1.-smoothstep(.76,.79,arch));
+  float dapple = sin(6.*band) * sin(p.x*3. + p.z*4.) + .3*sin(band*21.);
+  float lit = smoothstep(2.4, 3.1, band + dapple*.37) * (1.-smoothstep(10.,11.,band));
+  float patio = 1.-smoothstep(8.,13.,-p.z);
+  float pool = .5+.5*sin(p.z*1.6+p.x*.72+seconds*.8+sin(p.x)) * cos(p.x*1.15+seconds*.4+p.y*.76+sin(p.z));
+  float shadow = 1.-smoothstep(.65,1.3,length(vec2((p.x-shadowX)/34.,(p.z+647.)/10.)));
+  float deep = smoothstep(0.,48.,-p.y-36.);
+  vec3 rgb = gl_FragColor.rgb;
+  float signal = smoothstep(.91,1.,max(rgb.r,rgb.b));
+  vec3 tint = garden * mix(vec3(.58,.65,.58),vec3(1.48,1.34,.98), lit*patio+.27*(1.-patio))
+            + night * vec3(.51,.542,.55) * (1. - shade*.58 + flash*1.55)
+            + wet * vec3(.21,.56,.72) * (.44+.4*pool+.4*(1.-deep))
+            + day * mix(vec3(.76,.86,.92), vec3(1.67,1.56,1.24), shade);
+  vec3 shaded = rgb * mix(tint, vec3(1.), signal*.9);
+  // У подножия стен свет гаснет. У воды по ним идут слабые блики.
+  float ao = clamp((p.y+.2)*.7,.0,1.);
+  shaded *= mix(1.,.75+ao*.25, garden * smoothstep(1.8,4.,abs(p.x)));
+  shaded += vec3(.28,.49,.5)*pow(pool, 5.)*(wet*.21 + garden*(1.-ao)*.24);
+  shaded *= 1. - .82 * shadow * wet;
+  // Блики на мокром настиле сразу после всплытия.
+  float slick = smoothstep(.08,.58,-dir.y)*smoothstep(875.,904.,-p.z);
+  float sheen = pow(max(dot(dir,normalize(vec3(.12,-.28,-1.))),0.),14.);
+  shaded += vec3(.71,.81,.82)*day*sheen*slick*(.09+.52*pool);
+  float haze = max(dist - 3., 0.) * (garden*.031 + night*.014 + wet*.018 + day*.009)
+             + depth * (.036+.056*day);
+  float f = 1.-exp(-pow(haze,1.54));
+  f = mix(f, f*.44, wet*(1.-smoothstep(20.,59.,dist)));
+  float top = smoothstep(-.55,.7,dir.y);
+  vec3 mist = garden * mix(vec3(.46,.51,.42),vec3(1.,.94,.72),.4*top+glow*.6)
+            + night * (vec3(.026,.034,.047) + vec3(.19,.21,.23)*glow + flash*.56)
+            + wet * mix(vec3(.026,.139,.21),vec3(.41,.78,.96),top*top)
+            + day * mix(vec3(.74,.82,.83),vec3(1.,.975,.88),glow+.2);
+  // Лучи под единым углом на ближнем и дальнем планах.
+  float axis = (dir.x - .6*dir.y)/(abs(dir.z)+.32);
+  float shafts = .48 + .26*sin(axis*78.+sin(axis*36.)) + .08*cos(axis*270.) + .18*sin(axis*21.);
+  float base = smoothstep(.1,.77,dir.y);
+  vec3 veil = vec3(1.,.89,.59)*glow*(.09+.23*shafts)*(garden+day)
+            + vec3(.28,.77,1.)*wet*shafts*(.14*base+.03);
+  gl_FragColor.rgb = mix(shaded, mist, f) + veil*smoothstep(.8,13.,dist);
+  gl_FragColor.rgb += (grain - .5)*.045;
 `
 
 /** Без фильтрации и мип-мапов — на PS1 текстуры сэмплились «в упор», без сглаживания. */

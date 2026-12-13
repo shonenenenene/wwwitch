@@ -1,14 +1,9 @@
 import {
-  CanvasTexture, MeshBasicMaterial, NearestMipmapLinearFilter, RepeatWrapping, SRGBColorSpace,
+  DoubleSide, CanvasTexture, MeshBasicMaterial, NearestMipmapLinearFilter, RepeatWrapping, SRGBColorSpace,
 } from 'three'
-import { applyPS1Material, applyPS1TextureFiltering } from '@/components/Scene/ps1'
+import { applyPS1Material, applyPS1TextureFiltering, lightingUniforms } from '@/components/Scene/ps1'
 
-export function randomSequence(seed: number) {
-  return () => {
-    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
-    return seed / 4294967296
-  }
-}
+import { randomSequence } from './random'
 
 function surface(size: number) {
   const canvas = document.createElement('canvas')
@@ -16,7 +11,9 @@ function surface(size: number) {
   return canvas.getContext('2d')!
 }
 
-function material(ctx?: CanvasRenderingContext2D, masonry = false) {
+type Lighting = ReturnType<typeof lightingUniforms>
+
+function material(lighting: Lighting, ctx?: CanvasRenderingContext2D, masonry = false) {
   const map = ctx ? new CanvasTexture(ctx.canvas) : null
   if (map) {
     applyPS1TextureFiltering(map)
@@ -28,12 +25,12 @@ function material(ctx?: CanvasRenderingContext2D, masonry = false) {
     }
   }
   const mat = new MeshBasicMaterial({ vertexColors: true, map, alphaTest: ctx && !masonry ? .5 : 0, toneMapped: false })
-  applyPS1Material(mat, { grid: 810, colorLevels: 46, affine: masonry ? .065 : 0, shaft: true })
+  applyPS1Material(mat, { grid: 810, colorLevels: 46, affine: masonry ? .065 : 0, shaft: true, lighting })
   return mat
 }
 
 // Несколько масштабов пятен, стыки плит, следы от опалубки и стока воды.
-function concrete() {
+function concrete(lighting: Lighting) {
   const rand = randomSequence(8732)
   const c = surface(512)
   c.fillStyle = '#ddd'
@@ -70,10 +67,10 @@ function concrete() {
       }
     }
   }
-  return material(c, true)
+  return material(lighting, c, true)
 }
 
-function stencil(number: string) {
+function stencil(lighting: Lighting, number: string) {
   const ctx = surface(512)
   const rand = randomSequence(105)
   ctx.fillStyle = 'white'
@@ -85,9 +82,15 @@ function stencil(number: string) {
   ctx.fillRect(18, 31, 98, 12)
   for (let i = 0; i < 17; i++) ctx.fillRect(342 + i * 9, 31, 4, 12)
   for (let k = 0; k < 7000; k++) ctx.clearRect(rand() * 512, rand() * 512, rand() * 4, rand() ** 2 * 13)
-  return material(ctx)
+  return material(lighting, ctx)
 }
 
 export function makeMaterials() {
-  return { plain: material(), stone: concrete(), numbers: ['01', '02', '03'].map(stencil) }
+  const lighting = lightingUniforms()
+  const leaves = material(lighting)
+  leaves.side = DoubleSide
+  return {
+    lighting, leaves, plain: material(lighting), stone: concrete(lighting),
+    numbers: ['01', '02', '03'].map(n => stencil(lighting, n)),
+  }
 }

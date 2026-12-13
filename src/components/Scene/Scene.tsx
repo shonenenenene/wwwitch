@@ -1,28 +1,34 @@
-import { useEffect, useLayoutEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { PerspectiveCamera } from 'three'
 import { buildShaft } from '@/shaft/architecture'
-import { nearby, step, type Input, type Player } from '@/shaft/motion'
+import { advanceTour, duration, tourView, usesTourCamera, type Mode } from '@/shaft/tour'
+import { end, layerAt } from '@/shaft/route'
+import { weather } from '@/shaft/journey'
+import { step, type Input, type Player } from '@/shaft/motion'
 import type { Soundscape } from '@/shaft/audio'
 import styles from './Scene.module.css'
 
 type Props = {
-  mode: 'title' | 'play' | 'pause'
+  mode: Mode
+  slider: RefObject<HTMLInputElement | null>
+  tour: { time: number, source: 'play' | 'tour' }
+  onFinish: () => void
   hidden: boolean
   input: Input
   player: Player
   sound: Soundscape
   reduced: boolean
-  onNearby: (index: number) => void
+  onLayer: (index: number) => void
   onReady: () => void
   onError: () => void
 }
 
-function Shaft({ mode, input, player, reduced, sound, onNearby, onReady, onError }: Props) {
+function Shaft({ mode, input, player, reduced, sound, onLayer, onFinish, tour, slider, hidden, onReady, onError }: Props) {
   const { scene, gl, size, setDpr } = useThree()
   const shaft = useRef<ReturnType<typeof buildShaft> | null>(null)
   const intro = useRef(1)
-  const lastStation = useRef(-1)
+  const lastLayer = useRef(-1)
   const time = useRef(0)
   const ready = useRef(false)
 
@@ -45,9 +51,9 @@ function Shaft({ mode, input, player, reduced, sound, onNearby, onReady, onError
 
   useFrame(({ camera, size }, delta) => {
     if (!(camera instanceof PerspectiveCamera)) return
+    if (hidden || mode === 'pause') return
     const dt = Math.min(delta, .1)
     time.current += dt
-    shaft.current?.update(time.current, gl.domElement.height, reduced)
     if (mode === 'play') {
       const wasGrounded = player.grounded
       const travel = player.travel
@@ -58,32 +64,44 @@ function Shaft({ mode, input, player, reduced, sound, onNearby, onReady, onError
       }
       if (!fell && !wasGrounded && player.grounded) sound.step(true)
       else if (Math.floor(player.travel / 1.95) > Math.floor(travel / 1.95)) sound.step()
-      const index = nearby(player)
-      if (lastStation.current !== index) {
-        lastStation.current = index
-        onNearby(index)
-      }
+      if (-player.z >= end && player.grounded) onFinish()
     }
     const mobile = size.width < size.height
-    const t = intro.current = mode === 'title' ? 1 : Math.max(0, intro.current - (reduced ? 1 : dt * 1.65))
+    const t = intro.current = mode === 'title' ? 1 : Math.max(0, intro.current - (reduced ? 1 : dt * 1.25))
     const blend = t * t * (3 - 2 * t)
-    const yaw = mobile ? .01 : .17
-    const breath = reduced ? 0 : .004 * Math.sin(time.current * .41)
-    const bob = reduced || !player.grounded ? 0 : Math.sin(player.travel * Math.PI / 1.95) * .026
-    camera.position.set(
-      player.x - blend * (mobile ? 1 : 2.4),
-      1.71 + player.y + bob + blend * .54,
-      player.z + blend * 1.7,
-    )
-    camera.rotation.set(
-      input.pitch * (1 - blend) + (.112 + breath) * blend,
-      input.yaw * (1 - blend) + yaw * blend, 0, 'YXZ',
-    )
-    const fov = 74 + blend * (mobile ? -2 : -12)
+    if (usesTourCamera(mode, tour.source)) {
+      tour.time = advanceTour(tour.time, Math.min(.5, delta), mode, hidden)
+      if (slider.current) slider.current.value = String(tour.time)
+      const view = tourView(tour.time, reduced)
+      camera.position.set(view.x, view.y, -view.s)
+      camera.rotation.set(view.pitch, view.yaw, 0, 'YXZ')
+      if (mode === 'tour' && tour.time >= duration) onFinish()
+    } else {
+      const breath = reduced ? 0 : .004 * Math.sin(time.current * .41)
+      const bob = reduced ? 0 : Math.sin(player.travel / 1.95 * Math.PI) * .026
+      camera.position.set(
+        player.x - blend * (mobile ? .6 : 1.2),
+        1.7 + player.y + bob + blend * .16,
+        player.z + blend * 1.7,
+      )
+      camera.rotation.set(
+        input.pitch * (1 - blend) + ((mobile ? .18 : .065) + breath) * blend,
+        input.yaw * (1 - blend) + (mobile ? -.04 : .17) * blend, 0, 'YXZ',
+      )
+    }
+    const fov = 74 + blend * (mobile ? -2 : -10)
     if (camera.fov !== fov) {
       camera.fov = fov
       camera.updateProjectionMatrix()
     }
+    const s = -camera.position.z
+    if (lastLayer.current !== layerAt(s)) {
+      lastLayer.current = layerAt(s)
+      onLayer(lastLayer.current)
+    }
+    const atmosphere = weather(s, camera.position.y, time.current, reduced)
+    shaft.current?.update(reduced ? 0 : time.current, gl.domElement.height, reduced, atmosphere, s)
+    sound.update(atmosphere)
     if (!ready.current) {
       ready.current = true
       onReady()
