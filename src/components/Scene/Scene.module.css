@@ -2,8 +2,6 @@
   position: absolute !important;
   inset: 0;
   touch-action: none;
-  /* Внутренний буфер рендерится в низком разрешении (см. PIXEL_SCALE в Scene.tsx);
-     без этого правила браузер сглаживает апскейл вместо честных крупных пикселей. */
+  /* Сохраняем крупные пиксели при масштабировании буфера WebGL. */
   image-rendering: pixelated;
-  image-rendering: -moz-crisp-edges;
 }

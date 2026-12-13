@@ -1,46 +1,187 @@
 .app {
   position: relative;
-  width: 100%;
   height: 100%;
   overflow: hidden;
-}
-
-/* Слой интерфейса: сам по себе прозрачен для мыши,
-   кликабельность включают только конкретные элементы. */
-.ui {
-  position: absolute;
-  inset: 0;
-  z-index: 2;
-  pointer-events: none;
-}
-
-.ui button {
-  pointer-events: auto;
-}
-
-.logo {
-  position: absolute;
-  top: clamp(1.5rem, 5vh, 3.5rem);
-  left: clamp(1.5rem, 5vw, 5rem);
-  margin: 0;
-  font-size: clamp(1rem, 2vw, 1.35rem);
-  font-weight: 800;
-  letter-spacing: 0.4em;
+  isolation: isolate;
+  outline: none;
+  background: #191b18 url('/shaft.jpg') center / cover no-repeat;
+  font-size: clamp(12px, .95vw, 17px);
   text-transform: uppercase;
-  color: color-mix(in srgb, var(--fg) 55%, transparent);
+  letter-spacing: .065em;
+  user-select: none;
 }
-
-/* Виньетка поверх сцены — прижимает края и вытягивает силуэт вперёд. */
-.vignette {
+.app[data-ready=false] canvas { visibility: hidden }
+.shade, .grain, .look {
   position: absolute;
   inset: 0;
-  z-index: 1;
   pointer-events: none;
+}
+.shade {
   background:
-    radial-gradient(
-      120% 90% at 50% 45%,
-      transparent 35%,
-      rgba(6, 5, 12, 0.55) 78%,
-      rgba(6, 5, 12, 0.9) 100%
-    );
+    linear-gradient(90deg, rgba(6,8,7,.9), rgba(7,8,7,.58) 26%, transparent 58%),
+    linear-gradient(180deg, #090a0890, transparent 22%, transparent 63%, #060705c7),
+    radial-gradient(ellipse at 60% 48%, transparent 43%, #05050365 100%);
+}
+.app[data-play="true"] { touch-action: none }
+.app[data-play="true"] .shade {
+  background: radial-gradient(ellipse, transparent 44%, #090a0866), linear-gradient(#0006, transparent 18%, transparent 84%, #0008);
+}
+.grain {
+  opacity: .11;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 170 170' xmlns='http://www.w3.org/2000/svg' width='170' height='170'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Cpath d='M0 0H170V170H0z' filter='url(%23n)'/%3E%3C/svg%3E");
+  mix-blend-mode: screen;
+}
+.header, .footer, .hud {
+  position: absolute;
+  left: max(var(--edge), env(safe-area-inset-left));
+  right: max(var(--edge), env(safe-area-inset-right));
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  text-shadow: 0 1px 5px #000b;
+}
+.header, .hud { top: max(calc(var(--inset) - 8px), env(safe-area-inset-top)) }
+.footer { bottom: max(calc(var(--inset) - 8px), env(safe-area-inset-bottom)) }
+.header nav, .brand, .header button, .footer button, .wave, .sector, .role, .actions, .help, .primary {
+  display: flex;
+  align-items: center;
+}
+.brand {
+  gap: 13px;
+  font-size: 1.18em;
+  font-weight: 700;
+  font-family: Arial, sans-serif;
+  letter-spacing: .065em;
+}
+.header nav { gap: clamp(1.3rem, 3.1vw, 4rem) }
+.header button, .footer button, .help, .hud button {
+  min-height: 44px;
+  gap: .55em;
+  text-shadow: inherit;
+  transition: color .18s;
+}
+.header nav svg { width: 1.3em }
+.header button:hover, .footer button:hover, .help:hover, .hud button:hover { color: var(--orange) }
+.hero {
+  position: absolute;
+  top: 50%;
+  left: calc(var(--edge) + 2.4vw);
+  transform: translateY(-48%);
+}
+.role { margin: 0 0 clamp(16px, 3vh, 36px); gap: 14px; letter-spacing: .17em; font-size: 1.02em }
+.role i {
+  display: block;
+  width: 28px;
+  height: 1em;
+  transform: skewX(-23deg);
+  background: repeating-linear-gradient(90deg, var(--orange) 0 6px, transparent 6px 10px);
+}
+.hero h1 {
+  margin: 0 0 0 -.044em;
+  font: 700 min(10.2vw, 16svh)/1.035 var(--display);
+  letter-spacing: -.038em;
+  text-shadow: 0 3px 22px #05070420;
+}
+.actions { gap: clamp(24px, 2.7vw, 50px); margin-top: clamp(32px, 6.7svh, 90px) }
+.primary {
+  height: clamp(54px, 4.6vw, 76px);
+  padding: 0 1.6em;
+  gap: clamp(24px, 3vw, 60px);
+  background: var(--orange);
+  color: #141412;
+  font-size: 1.06em;
+  letter-spacing: .075em;
+  -webkit-text-stroke: .4px;
+  clip-path: polygon(0 0,100% 0,100% calc(100% - 10px),calc(100% - 10px) 100%,0 100%);
+  transition: background .2s, color .2s;
+}
+.primary svg { width: 1.6em; height: 1.6em; transition: translate .25s }
+.primary:hover, .primary:focus-visible, .prompt:hover { background: var(--fg) }
+.primary:hover svg { translate: 4px }
+.help { color: #d3d2c9; font-size: .88em; gap: .85em }
+.note { max-width: 290px; text-transform: none }
+.audio { font-size: .94em }
+.audio span:last-child { color: #b7b6ac }
+.audio[aria-pressed=true] span:last-child { color: var(--orange) }
+.wave { gap: 3px; margin-right: .55em }
+.wave i { width: 2px; background: currentColor }
+.audio[aria-pressed=true] i { animation: wave .65s infinite alternate; background: var(--orange) }
+.audio[aria-pressed=true] i:nth-child(2n) { animation-delay: -.55s }
+.audio[aria-pressed=true] i:nth-child(3n) { animation-duration: .42s }
+@keyframes wave { to { scale: 1 .35 } }
+.sector { font-size: .89em; letter-spacing: .12em; gap: 12px }
+.sector i { width: 7px; height: 7px; background: var(--orange) }
+.look { pointer-events: auto; touch-action: none; cursor: grab }
+.look:active { cursor: grabbing }
+.hud b { margin-left: 12px; color: var(--orange) }
+.crosshair {
+  position: absolute;
+  left: 50%; top: 50%;
+  width: 5px; height: 5px;
+  transform: translate(-50%,-50%);
+  background: var(--fg);
+  border-radius: 50%;
+  box-shadow: 0 0 4px #000;
+  pointer-events: none;
+}
+.prompt, .hints {
+  position: absolute;
+  bottom: 6%;
+  left: 50%;
+  transform: translateX(-50%);
+  text-align: center;
+}
+.hints { width: 92%; text-shadow: 0 1px 4px black; pointer-events: none }
+.prompt { background: var(--orange); color: var(--bg); padding: 1.15em 1.65em; white-space: nowrap }
+.pad, .jump {
+  position: absolute;
+  bottom: max(30px,env(safe-area-inset-bottom));
+  border: 1px solid #fff9;
+  border-radius: 50%;
+  background: #0c0c0960;
+  touch-action: none;
+}
+.pad { left: var(--edge); width: 112px; height: 112px }
+.pad::before {
+  content: '';
+  position: absolute;
+  inset: 34px;
+  border-radius: 50%;
+  background: #fff9;
+  transform: translate(var(--dx,0), var(--dy,0));
+}
+.jump { right: var(--edge); width: 68px; height: 68px; font-size: 30px }
+@media (pointer:coarse) {
+  .prompt { bottom: max(155px,32%); padding: 1.1em }
+}
+@media (max-aspect-ratio: 1/1) {
+  .app { background-image: url('/shaft-portrait.jpg') }
+  .hero { top: auto; bottom: 16%; transform: none; left: var(--edge) }
+  .hero h1 { font-size: min(17vw,12svh) }
+  .shade { background: linear-gradient(180deg, #080907ce, transparent 20%, transparent 30%, #06070499 59%, #070805e8), linear-gradient(70deg,#070805bf,transparent 58%) }
+  .role { margin-bottom: 12px; font-size: 11px }
+  .actions { margin-top: 32px }
+}
+@media (max-width: 650px) {
+  .app { font-size: 11px }
+  .brand { font-size: 0 }
+  .brand img { width: 43px }
+  .header nav { gap: 1.45rem }
+  .header button { gap: .24rem }
+  .actions { gap: 18px }
+  .primary { padding: 0 15px; gap: 16px; height: 50px }
+  .help { flex-direction: column; justify-content: center; gap: 5px; font-size: 9px }
+  .sector { letter-spacing: .05em; gap: 7px }
+  .hud { font-size: 12px }
+}
+@media (max-height: 530px) and (orientation: landscape) {
+  .hero { left: var(--edge); transform: translateY(-46%) }
+  .hero h1 { font-size: 15svh }
+  .role { font-size: 10px; margin-bottom: 8px }
+  .actions { margin-top: 20px }
+  .primary { height: 42px }
+  .header, .hud { top: 4px }
+  .footer { bottom: 3px }
+  .brand img { width: 35px }
+  .help, .footer, .header nav { font-size: 10px }
 }

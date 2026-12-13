@@ -1,80 +1,120 @@
-import { Suspense, useCallback, useState } from 'react'
-import { Canvas } from '@react-three/fiber'
-import { ContactShadows } from '@react-three/drei'
-import type { MenuKey } from '@/menu'
-import Character, { type Measurements } from './Character'
-import CameraRig from './CameraRig'
+import { useEffect, useLayoutEffect, useRef } from 'react'
+import { Canvas, useFrame, useThree } from '@react-three/fiber'
+import { PerspectiveCamera } from 'three'
+import { buildShaft } from '@/shaft/architecture'
+import { nearby, step, type Input, type Player } from '@/shaft/motion'
+import type { Soundscape } from '@/shaft/audio'
 import styles from './Scene.module.css'
 
-type SceneProps = {
-  focus: MenuKey | null
+type Props = {
+  mode: 'title' | 'play' | 'pause'
+  hidden: boolean
+  input: Input
+  player: Player
+  sound: Soundscape
+  reduced: boolean
+  onNearby: (index: number) => void
+  onReady: () => void
+  onError: () => void
 }
 
-/**
- * Доля от «настоящего» разрешения канваса: PS1 рендерил в 240–480 строк
- * на любом экране. Канвас в CSS остаётся на весь вьюпорт, а буфер рендера —
- * в разы меньше; апскейл до реального размера отдаёт CSS `image-rendering:
- * pixelated` в Scene.module.css, что и даёт крупные квадратные пиксели
- * вместо смазанного увеличения.
- */
-const PIXEL_SCALE = 0.32
+function Shaft({ mode, input, player, reduced, sound, onNearby, onReady, onError }: Props) {
+  const { scene, gl, size, setDpr } = useThree()
+  const shaft = useRef<ReturnType<typeof buildShaft> | null>(null)
+  const intro = useRef(1)
+  const lastStation = useRef(-1)
+  const time = useRef(0)
+  const ready = useRef(false)
 
-export default function Scene({ focus }: SceneProps) {
-  const [measurements, setMeasurements] = useState<Measurements | null>(null)
-  const handleMeasured = useCallback((value: Measurements) => setMeasurements(value), [])
+  useLayoutEffect(() => {
+    setDpr(Math.min(.86, 800 / size.height, 1536 / size.width))
+  }, [size.height, size.width, setDpr])
 
+  useLayoutEffect(() => {
+    const world = buildShaft()
+    shaft.current = world
+    scene.add(world.root)
+    const canvas = gl.domElement
+    canvas.addEventListener('webglcontextlost', onError)
+    return () => {
+      canvas.removeEventListener('webglcontextlost', onError)
+      scene.remove(world.root)
+      world.dispose()
+    }
+  }, [scene, gl, onError])
+
+  useFrame(({ camera, size }, delta) => {
+    if (!(camera instanceof PerspectiveCamera)) return
+    const dt = Math.min(delta, .1)
+    time.current += dt
+    shaft.current?.update(time.current, gl.domElement.height, reduced)
+    if (mode === 'play') {
+      const wasGrounded = player.grounded
+      const travel = player.travel
+      const count = Math.ceil(dt * 120)
+      let fell = false
+      for (let i = 0; i < count; i++) {
+        if (step(player, input, dt / count)) fell = true
+      }
+      if (!fell && !wasGrounded && player.grounded) sound.step(true)
+      else if (Math.floor(player.travel / 1.95) > Math.floor(travel / 1.95)) sound.step()
+      const index = nearby(player)
+      if (lastStation.current !== index) {
+        lastStation.current = index
+        onNearby(index)
+      }
+    }
+    const mobile = size.width < size.height
+    const t = intro.current = mode === 'title' ? 1 : Math.max(0, intro.current - (reduced ? 1 : dt * 1.65))
+    const blend = t * t * (3 - 2 * t)
+    const yaw = mobile ? .01 : .17
+    const breath = reduced ? 0 : .004 * Math.sin(time.current * .41)
+    const bob = reduced || !player.grounded ? 0 : Math.sin(player.travel * Math.PI / 1.95) * .026
+    camera.position.set(
+      player.x - blend * (mobile ? 1 : 2.4),
+      1.71 + player.y + bob + blend * .54,
+      player.z + blend * 1.7,
+    )
+    camera.rotation.set(
+      input.pitch * (1 - blend) + (.112 + breath) * blend,
+      input.yaw * (1 - blend) + yaw * blend, 0, 'YXZ',
+    )
+    const fov = 74 + blend * (mobile ? -2 : -12)
+    if (camera.fov !== fov) {
+      camera.fov = fov
+      camera.updateProjectionMatrix()
+    }
+    if (!ready.current) {
+      ready.current = true
+      onReady()
+    }
+  })
+  return null
+}
+
+// Проверка до Canvas позволяет показать текстовый вариант даже при отказе драйвера.
+function supportsWebGL() {
+  const probe = document.createElement('canvas').getContext('webgl2')
+  probe?.getExtension('WEBGL_lose_context')?.loseContext()
+  return !!probe
+}
+const supported = supportsWebGL()
+
+export default function Scene(props: Props) {
+  const { onError } = props
+  useEffect(() => {
+    if (!supported) onError()
+  }, [onError])
+  if (!supported) return null
   return (
-    <Canvas
-      className={styles.canvas}
-      shadows
-      dpr={PIXEL_SCALE}
-      camera={{ position: [0, 1, -4], fov: 40, near: 0.1, far: 100 }}
-      gl={{ antialias: false }}
+    <Canvas className={styles.canvas}
+      dpr={.86}
+      frameloop={props.hidden || props.mode === 'pause' || (props.reduced && props.mode === 'title') ? 'demand' : 'always'}
+      camera={{ near: .045, far: 550, fov: 62 }}
+      gl={{ antialias: false, alpha: false, powerPreference: 'high-performance' }}
+      flat
     >
-      <color attach="background" args={['#0b0a12']} />
-      <fog attach="fog" args={['#0b0a12', 2.4, 7]} />
-
-      <ambientLight intensity={0.5} />
-
-      {/* Ключевой свет спереди-слева: персонаж смотрит в -Z, поэтому и свет там же. */}
-      <directionalLight
-        position={[-2.5, 4, -3.5]}
-        intensity={2.6}
-        castShadow
-        shadow-mapSize={[2048, 2048]}
-        shadow-camera-left={-3}
-        shadow-camera-right={3}
-        shadow-camera-top={4}
-        shadow-camera-bottom={-1}
-        shadow-bias={-0.0005}
-      />
-      {/* Контровой свет из-за спины — отбивает силуэт от фона.
-          Держим слабым: на ракурсе «выход» он становится основным
-          и на большей интенсивности заливает спину сплошным пурпуром. */}
-      <spotLight
-        position={[3, 3.5, 4]}
-        angle={0.7}
-        penumbra={0.8}
-        intensity={14}
-        color="#b57cff"
-      />
-      {/* Нейтральная подсветка сзади — чтобы со спины читался материал, а не только контровой. */}
-      <directionalLight position={[1.5, 3, 3.5]} intensity={1.1} color="#cfd6ff" />
-      <pointLight position={[3, 1.2, -2]} intensity={8} color="#4de1ff" />
-
-      <Suspense fallback={null}>
-        <Character onMeasured={handleMeasured} />
-        <ContactShadows
-          position={[0, 0.01, 0]}
-          opacity={0.65}
-          scale={8}
-          blur={2.4}
-          far={4}
-          color="#000000"
-        />
-      </Suspense>
-
-      <CameraRig focus={focus} measurements={measurements} />
+      <Shaft {...props} />
     </Canvas>
   )
 }
