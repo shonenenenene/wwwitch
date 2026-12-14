@@ -1,0 +1,211 @@
+// Шейдеры выводят цвет в той же палитре, что и PS1-материал сцены.
+export const surfaceVertex = `
+  varying vec3 world;
+  varying vec2 st;
+  void main(){
+    st=uv;
+    world=(modelMatrix*vec4(position,1.)).xyz;
+    gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);
+  }`
+
+export const noise = `
+  uniform float seconds;
+  float hash(vec2 p){
+    vec3 q=fract(p.xyx*vec3(.1031,.103,.0973));
+    q+=dot(q,q.yzx+33.33);
+    return fract((q.x+q.y)*q.z);
+  }
+  float n(vec2 p) {
+    vec2 i=floor(p),f=smoothstep(0.,1.,fract(p));
+    return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x),
+               mix(hash(i+vec2(0.,1.)),hash(i+1.),f.x),f.y);
+  }
+  vec3 palette(vec3 color){
+    float grain = fract(52.982 * fract(dot(gl_FragCoord.xy, vec2(.06711, .005837))));
+    return floor(max(color,vec3(0.))*46. + grain) / 46.;
+  }`
+
+const surface = noise + `
+  varying vec3 world;
+  varying vec2 st;
+  uniform float flash;
+  uniform vec4 wakes[4];
+
+  // Кольцевой фронт от капли или следа ноги. xy — наклон, z — гребень.
+  vec3 ring(vec2 p, float age, float speed) {
+    float r=length(p);
+    float d=r-speed*age;
+    float wave=sin(d*49.);
+    float amp=exp(-abs(d)*9.) * smoothstep(0.,.08,age)*(1.-smoothstep(.15,1.3,age));
+    return vec3(p/max(.001,r)*wave, max(0.,wave))*amp;
+  }
+  vec3 wake(vec2 p) {
+    vec3 result=vec3(0.);
+    for(int i=0;i<4;i++){
+      vec4 v=wakes[i];
+      result+=ring(p-v.xy,seconds-v.z,1.4)*v.w;
+    }
+    return result;
+  }
+  vec3 drops(vec2 p, float rate) {
+    // Капля успевает затухнуть, пока круг находится в пределах ячейки.
+    vec2 cell=floor(p);
+    float seed=hash(cell);
+    float age=fract(seconds*rate+seed)*1.4;
+    vec2 q=fract(p)-.5+vec2(seed-.5,hash(cell+7.)-.5)*.24;
+    return ring(q,age,.31)*(1.-smoothstep(.32,.38,length(q)));
+  }`
+
+export const mirrorVertex = `
+  uniform mat4 textureMatrix;
+  varying vec4 projected;
+  varying vec2 st;
+  varying vec3 world;
+  void main() {
+    st=uv;
+    projected=textureMatrix*vec4(position,1.);
+    world=(modelMatrix*vec4(position,1.)).xyz;
+    gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);
+  }`
+
+export const mirrorFragment = surface + `
+  varying vec4 projected;
+  uniform sampler2D tDiffuse;
+  uniform float garden, flood;
+  uniform vec2 spring;
+
+  vec2 slope(vec2 p) {
+    // Перекрёстная рябь с длинным и коротким периодами.
+    float t=seconds;
+    vec2 q=p*vec2(2.4,4.6)+vec2(.21,-.37)*t;
+    q+=n(q*.64-t*.21)*1.7;
+    vec2 a=vec2(n(q), n(q+11.))-.5;
+    vec2 b=vec2(n(q*3.1+t*1.14),n(q*2.87-t*.72+9.))-.5;
+    return a+.38*b;
+  }
+
+  void main(){
+    vec3 view=cameraPosition-world;
+    float dist=length(view);
+    vec3 eye=view/max(.001,dist);
+    vec2 p=world.xz;
+    float t=seconds;
+    float edge=1.-smoothstep(48.,108.,dist);
+    if(edge<.002) discard;
+    vec2 field=p;
+    float current=flood*smoothstep(0.,.55,st.y);
+    field.y+=t*flood*4.;
+    vec2 waves=slope(field);
+    vec3 rings=wake(p);
+    float splash=0.;
+    if(garden>.5){
+      vec2 offset=(p-spring)*vec2(.79,1.);
+      float r=length(offset);
+      rings+=ring(offset,mod(t*.82,1.35),1.2)*.75;
+      rings+=ring(offset,mod(t*.82+.64,1.35),1.2)*.47;
+      splash=1.-smoothstep(.21,.88,r+.24*waves.x);
+      rings+=drops(p*.68,.42)*.4;
+    }else if(flood>.5){
+      rings+=drops(p*1.2,1.8);
+    }
+    vec2 wave=waves*(.17+current*.29)+rings.xy*.12;
+    vec3 normal=normalize(vec3(wave.x,1.,wave.y));
+    vec3 reflected=reflect(-eye,normal);
+    float fresnel=pow(1.-clamp(dot(normal,eye),0.,1.),3.);
+    vec3 light=normalize(vec3(.32,.54,-1.));
+    float spec=pow(max(0.,dot(light,reflected)),160.);
+    vec3 tint=mix(vec3(.06,.19,.25),vec3(.038,.185,.16),garden);
+    if(view.y<=.03) {
+      // Снизу поверхность ловит свет из прохода, оставаясь полупрозрачной.
+      float bleed=pow(max(0.,dot(-eye,light)),3.);
+      vec3 surfaceColor=mix(vec3(.052,.233,.32),vec3(.63,.9,1.),clamp(.24+bleed*.72+waves.x*.48,0.,1.));
+      float a=edge*(1.-smoothstep(4.,19.,-view.y))*smoothstep(.0,.45,-view.y);
+      gl_FragColor=vec4(palette(surfaceColor),a*(.74-waves.x*.4));
+      return;
+    }
+    vec2 uv=projected.xy/max(projected.w,.0001);
+    uv+=wave*vec2(.08,.24)*clamp(7./dist,.22,1.);
+    vec3 mirror=texture2D(tDiffuse,clamp(uv,.002,.998)).rgb;
+    // Буфер отражения хранит линейный цвет, светлые участки ограничиваем.
+    mirror=sqrt(max(mirror,vec3(0.)));
+    float lightPool=1.-smoothstep(1.,5.,length(p-spring));
+    vec3 col=mix(tint,mirror*vec3(.88,.97,1.),.42+.54*fresnel+.13*garden*(1.-fresnel));
+    col+=vec3(.15,.23,.17)*lightPool*garden*(.47+waves.x);
+    col+=vec3(1.,.92,.7)*(spec*.88+pow(max(0.,dot(light,reflected)),24.)*.11)*(1.-flood);
+    col+=vec3(.57,.84,.83)*rings.z*.58;
+    col=mix(col,vec3(.72,.86,.81),splash*(.7+waves.y*.48));
+    float opacity=.87+fresnel*.12;
+    if(flood>.5){
+      float bank=abs(st.x-.5)*2.;
+      float strands=n(vec2(p.x*7.+waves.y*.61,field.y*1.3))*n(vec2(p.x*1.8,field.y*.51));
+      float foam=smoothstep(.43,.73,strands+bank*bank*.22+st.y*.08);
+      vec3 fresh=vec3(.68,.81,.88)*(1.+flash*.45);
+      col=col*.55+vec3(.009,.029,.045)+fresh*(foam*(.41+waves.x*.63)+rings.z*.14);
+      opacity=(.36+foam*.36+st.y*.25)*smoothstep(0.,.19,st.y);
+    }
+    gl_FragColor=vec4(palette(col),opacity*edge*smoothstep(.03,.46,view.y));
+  }`
+
+// Сетка чаши задаёт глубину. Шум переносится внутрь по спирали без шва на азимуте ±π.
+export const vortexFragment = surface + `
+  uniform float drainZ;
+  void main() {
+    vec2 delta=world.xz-vec2(0.,drainZ);
+    float r=max(length(delta),.001);
+    float dist=length(world-cameraPosition);
+    float fog=1.-smoothstep(50.,110.,dist);
+    if(fog<.001) discard;
+    vec2 direction=delta/r;
+    float rim=1.-smoothstep(13.,31.,r);
+    float ruffle=n(delta*.91+direction*sin(seconds*1.8+r));
+    float ang=.143*r+seconds*.64+.082*sin(r*.95+seconds*2.7)+.095*ruffle;
+    vec2 spun=mat2(cos(ang),sin(ang),-sin(ang),cos(ang))*direction;
+    float radial=r+seconds*3.4;
+    float streams=n(spun*8.+radial*.4);
+    float eddies=n(spun*24.+radial*1.4+streams);
+    float detail=n(spun*63.+radial*3.65+eddies);
+    float spray=n(delta*5.2+direction*2.*sin(seconds*2.4+r)+ruffle*2.);
+    float breaking=.38*streams+.29*eddies+.18*detail+.15*spray;
+    float roll=sin(7.*ang+spun.y*5.+streams*3.2);
+    float froth=smoothstep(.45,.7,breaking+.043*roll);
+    float eye=smoothstep(2.2,11.,r+streams*2.8);
+    float crest=exp(-abs(r+eddies*2.4-14.)*.47);
+    float surge=1.-smoothstep(0.,5.,abs(r-21.+streams*3.));
+    float foam=(.83*froth+.52*crest*detail+.4*surge*eddies)*rim;
+    float openWater=n(delta*vec2(1.1,2.4)+vec2(seconds*.35,seconds*1.6));
+    float glitter=smoothstep(.69,.94,openWater)*(.16+spray)*(.28+.72*ruffle);
+    vec3 col=mix(vec3(.012,.024,.044),vec3(.055,.155,.195),eye);
+    col+=vec3(.34,.52,.62)*(.15*streams + .2*eddies + glitter)*eye;
+    col=mix(col,vec3(.74,.87,.91),min(1.,foam*eye*(.61+spray*.65)));
+    col*=.36+.64*eye;
+    col+=vec3(.58,.68,.77)*flash*(.38+.5*breaking);
+    float underside=1.-smoothstep(-2.,.25,cameraPosition.y-world.y);
+    col=mix(col,vec3(.07,.38,.53)*(.6+breaking),underside);
+    gl_FragColor=vec4(palette(col),fog*(1.-.4*underside));
+  }`
+
+// Разные скорости у отдельных струй. Тонкие разрывы видны на просвет.
+export const curtainFragment = surface + `
+  uniform float small;
+  void main(){
+    float u=st.x;
+    float v=1.-st.y;
+    float t=seconds*mix(1.,1.45,small);
+    float distanceFade=1.-smoothstep(38.,114.,distance(cameraPosition,world));
+    float offset=n(vec2(u*13.,t*.38));
+    float a=v*mix(19.,3.,small)-t*mix(6.4,3.8,small);
+    float w=u*mix(36.,12.,small)+sin(a*.88)*v*.32;
+    float ribbons=n(vec2(w*.33,a*.39));
+    float threads=n(vec2(w*1.62+offset,a*1.53));
+    float spray=n(vec2(w*4.3,a*4.6));
+    float jets=ribbons*.42+threads*.34+spray*.24;
+    float banks=smoothstep(.0,.11,min(u,1.-u)+.055*(offset-.5));
+    float split=mix(smoothstep(.12,.59,offset),1.,small);
+    float density=banks*smoothstep(.09,.72,jets+.13*(1.-v))*(.36+.64*split);
+    float mist=smoothstep(.54,.99,v)*(.35+threads);
+    vec3 top=mix(vec3(.22,.31,.38),vec3(.29,.49,.39),small);
+    vec3 col=mix(top,vec3(.88,.96,1.),clamp(jets*.77+mist*.71+spray*.15,0.,1.));
+    col*=.5+.45*small+.24*offset+.53*flash;
+    float alpha=distanceFade*(.82*density+.14*mist*banks)*smoothstep(0.,.04,st.y);
+    gl_FragColor=vec4(palette(col),alpha);
+  }`

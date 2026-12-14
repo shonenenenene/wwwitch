@@ -1,6 +1,21 @@
 import type { Kit } from '../architecture'
 import type { Batch, XYZ } from '../batch'
 import { randomSequence } from '../random.ts'
+import { pondLevel, spring } from '../route.ts'
+
+function lilies(leaves: Batch, x: number, z: number, size: number, bloom: boolean) {
+  const y = pondLevel + .017
+  const edge = (angle: number): XYZ => [x + Math.cos(angle)*size, y, z + Math.sin(angle)*size*.93]
+  for (let i=0; i<10; i++) {
+    const a = i * .58 + x
+    leaves.quad([x,y+.01,z], edge(a+.58), edge(a+.29), edge(a), i%3 ? 0x63833c : 0x758c47)
+    if (!bloom) continue
+    const u = Math.cos(a)*size*.56, v = Math.sin(a)*size*.56
+    leaves.quad([x,y+.04,z], [x+u*.44-v*.27,y+.085,z+v*.44+u*.27],
+      [x+u,y+.14+i%3*.02,z+v], [x+u*.44+v*.27,y+.085,z+v*.44-u*.27], 0xfff8dd)
+  }
+  if (bloom) leaves.box(x,y+.10,z,.073,.065,.073,0xffac29)
+}
 
 export function gardenPatch(leaves: Batch, x: number, y: number, z: number, r: number, seed: number) {
   const rand = randomSequence(seed)
@@ -70,11 +85,26 @@ export function courtyard({stone, metal, foliage, stencil, red}: Kit) {
   metal.box(0,5.15,-11.42,1.92,.17,.18,0x121412)
   metal.box(0,5.11,-11.29,1.62,.083,.086,0xff6532)
   red.push([0,5.1,-11.2])
+  // Водосброс в саду повторяет силуэт больших шлюзов в шахте.
+  const { x, z, lip } = spring
+  block(x,lip-.75,z,2.7,1.44,1.45,0x787c67,3)
+  block(x,lip+.08,z-.17,1.42,.3,1.04,0x242a24,3)
+  block(x,lip+.38,z,2.7,.3,1.54,0x979780,3)
+  block(x,lip-.09,z+.36,1.65,.16,.9,0x474b41,3)
+  for (const sign of [-1,1]) block(x+sign*1.02,lip+.09,z,.66,.28,1.54,0x6a6e5f,3)
+  gardenPatch(foliage,5.64,.02,-8.42,.59,213)
+  gardenPatch(foliage,5.88,.02,-6.14,.55,312)
+  lilies(foliage,2.8,-5.27,.28,true)
+  lilies(foliage,3.15,-5.6,.19,false)
+  lilies(foliage,2.89,-4.76,.18,false)
+  lilies(foliage,2.16,-3.42,.21,false)
+  lilies(foliage,4.91,-3.31,.27,true)
+  lilies(foliage,5.1,-3.84,.22,false)
   for (const sign of [-1,1]) {
     for(let i=0;i<7;i++){
       const cx=sign*(3+rand()*2.9), cz=.4-i*1.8
       const h=rand()*.21
-      if (sign > 0 && i < 4) continue
+      if (sign > 0 && i < 6) continue
       block(cx,h-.45,cz,1.85,.88,1.7,0x596040,4)
       gardenPatch(foliage,cx,h,cz,.95,432+i*37+sign)
     }

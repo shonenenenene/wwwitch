@@ -1,13 +1,30 @@
 // Метры вдоль оси −Z. Единый профиль для коллизий, геометрии и автотура.
 export const edge = 22
 export const drain = 505
+export const drainCenter = drain + 20
 export const waterLevel = -38
+export const pondLevel = -.058
+export const spring = { x: 3.94, z: -9.45, lip: .83, reach: 1.11 }
+export const streamStart = 456
 export const exit = 884
 export const end = 1320
 export const layers = ['Оазис', 'Чёрная шахта', 'Глубина', 'После грозы']
 
-export function layerAt(s: number) {
-  return s < edge ? 0 : s < drain + 16 ? 1 : s < exit ? 2 : 3
+// Этим профилем задаются вершины воронки, положение камеры относительно
+// поверхности и момент переключения звука. Глубина чаши в центре — 11 м.
+export function basinHeight(radius: number) {
+  const bowl = 1 - smooth(0, 15, radius)
+  return waterLevel - 11 * bowl * bowl
+}
+
+export function depthAt(s: number, y: number, x: number) {
+  return basinHeight(Math.hypot(s - drainCenter, x)) - y
+}
+
+export function layerAt(s: number, y = routeAt(s).y + 1.7, x = 0) {
+  if (s < edge) return 0
+  if (depthAt(s, y, x) > 0) return 2
+  return s < drainCenter + 10 ? 1 : 3
 }
 
 export function clamp(v: number, min = 0, max = 1) {
@@ -28,7 +45,7 @@ const nodes: Node[] = [
   [185, -26, -6, 8, 'wall'], [217, -26, -6, 9, 'rail'],
   [279, 9, -14, 8, 'free'], [305, 9, -14, 22, 'wall'],
   [344, 9, -14, 9, 'rail'], [409, -17, -17, 8, 'wall'],
-  [456, 0, -17, 14, 'wall'], [drain, 0, -17, 12, 'drop'],
+  [streamStart, 0, -17, 14, 'wall'], [drain, 0, -17, 12, 'drop'],
   [535, 0, -70, 16, 'wall'], [570, 0, -70, 13, 'rail'],
   [628, 22, -70, 11, 'free'], [657, 22, -70, 24, 'rail'],
   [733, -12, -65, 12, 'wall'], [804, 0, -65, 12, 'rail'],
@@ -61,6 +78,7 @@ export const checkpoints = [0, 42, 124, 191, 289, 353, 419, 479, 548, 638, 744, 
 
 // x, z, ширина и глубина препятствий, выступающих на площадку в саду.
 export const courtyardWalls = [
+  [spring.x, spring.z, 2.7, 1.54],
   [-5.65, -4, 3.5, 3.2], [-3.9, -10, 2.6, 2.8],
   [5.7, -5, .76, .76], [-5,-8,.76,.76],
   [-3,-11.68,1,1], [3,-11.68,1,1],

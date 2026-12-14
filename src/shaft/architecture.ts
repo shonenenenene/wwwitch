@@ -103,7 +103,9 @@ export function buildShaft() {
   root.add(sky, ...beacons, motes, water.root, shadow)
   return {
     root,
-    update(time: number, height: number, reduced: boolean, w: Weather, s: number) {
+    ripple: water.ripple,
+    update(time: number, height: number, reduced: boolean, w: Weather, cut: boolean) {
+      const { s } = w
       for (const z of zones) z.group.visible = z.near <= s && s <= z.far
       const { lighting } = mats
       lighting.seconds.value = time
@@ -114,7 +116,7 @@ export function buildShaft() {
       shadow.rotation.y = .16
       shadow.material.uniforms.seconds.value = time
       lighting.climate.value.set(w.garden, w.water, w.dawn, w.flash)
-      water.update(time, reduced ? 0 : w.rain)
+      water.update(time, height, reduced, w, cut)
       motes.visible = !reduced && w.rain < .25
       motes.material.uniforms.time.value = time
       for (const beacon of beacons) {
@@ -123,6 +125,7 @@ export function buildShaft() {
       }
     },
     dispose() {
+      water.dispose()
       const materials = new Set<Material>([mats.stone,mats.plain,mats.leaves,...mats.numbers])
       root.traverse(obj => {
         if (obj instanceof Mesh || obj instanceof Points || obj instanceof LineSegments) {

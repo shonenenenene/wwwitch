@@ -112,7 +112,14 @@ const atmosphere = `
   float dapple = sin(6.*band) * sin(p.x*3. + p.z*4.) + .3*sin(band*21.);
   float lit = smoothstep(2.4, 3.1, band + dapple*.37) * (1.-smoothstep(10.,11.,band));
   float patio = 1.-smoothstep(8.,13.,-p.z);
-  float pool = .5+.5*sin(p.z*1.6+p.x*.72+seconds*.8+sin(p.x)) * cos(p.x*1.15+seconds*.4+p.y*.76+sin(p.z));
+  // Отражённые волны проецируются и на вертикальные стены.
+  vec2 waterUV = p.xz + p.y*vec2(.51,-.85);
+  vec3 swell = vec3(waterUV, waterUV.x-waterUV.y*.75) * vec3(1.7,2.4,1.3);
+  vec3 drift = seconds*vec3(.69,-.38,.42);
+  vec3 warped = swell + sin(swell.yzx+drift)*.92 + sin(swell.zxy*1.7-drift)*.44;
+  vec3 caustic = cos(warped+drift);
+  float pool = .5+.5*caustic.x*caustic.y;
+  float lace = 1.-smoothstep(.0,.32,abs(dot(caustic,vec3(.75,.91,1.))));
   float shadow = 1.-smoothstep(.65,1.3,length(vec2((p.x-shadowX)/34.,(p.z+647.)/10.)));
   float deep = smoothstep(0.,48.,-p.y-36.);
   vec3 rgb = gl_FragColor.rgb;
@@ -125,12 +132,17 @@ const atmosphere = `
   // У подножия стен свет гаснет. У воды по ним идут слабые блики.
   float ao = clamp((p.y+.2)*.7,.0,1.);
   shaded *= mix(1.,.75+ao*.25, garden * smoothstep(1.8,4.,abs(p.x)));
-  shaded += vec3(.28,.49,.5)*pow(pool, 5.)*(wet*.21 + garden*(1.-ao)*.24);
+  float flicker = wet*(.16+.21*(1.-deep)) + garden*(1.-ao)*smoothstep(1.3,2.3,abs(p.x))*patio*.37;
+  shaded += vec3(.21,.56,.64)*(pool*pool*pool+.53*lace*pool)*flicker;
   shaded *= 1. - .82 * shadow * wet;
-  // Блики на мокром настиле сразу после всплытия.
-  float slick = smoothstep(.08,.58,-dir.y)*smoothstep(875.,904.,-p.z);
+  // Вода остаётся в выбоинах на настиле после грозы.
+  float slick = smoothstep(.04,.31,-dir.y)*smoothstep(875.,899.,-p.z);
   float sheen = pow(max(dot(dir,normalize(vec3(.12,-.28,-1.))),0.),14.);
-  shaded += vec3(.71,.81,.82)*day*sheen*slick*(.09+.52*pool);
+  float hollow = sin(p.x*2.6+sin(p.z*5.)) + cos(p.z*3.8+sin(p.x*4.3));
+  float puddles = smoothstep(.49,1.1,hollow + .3*sin(p.z*37.+p.x*6.));
+  float cloud = smoothstep(288.,342.,-p.z)*(1.-smoothstep(454.,469.,-p.z));
+  float rain = night*cloud*smoothstep(.03,.24,-dir.y);
+  shaded += vec3(.71,.81,.82)*sheen*(day*slick*(.16+.53*puddles)+rain*(.07+.15*puddles+.42*flash));
   float haze = max(dist - 3., 0.) * (garden*.031 + night*.014 + wet*.018 + day*.009)
              + depth * (.036+.056*day);
   float f = 1.-exp(-pow(haze,1.54));

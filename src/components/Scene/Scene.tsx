@@ -4,7 +4,7 @@ import { PerspectiveCamera } from 'three'
 import { buildShaft } from '@/shaft/architecture'
 import { advanceTour, duration, tourView, usesTourCamera, type Mode } from '@/shaft/tour'
 import { end, layerAt } from '@/shaft/route'
-import { weather } from '@/shaft/journey'
+import { stepInWater, waterTransition, weather, type Weather } from '@/shaft/journey'
 import { step, type Input, type Player } from '@/shaft/motion'
 import type { Soundscape } from '@/shaft/audio'
 import styles from './Scene.module.css'
@@ -12,7 +12,7 @@ import styles from './Scene.module.css'
 type Props = {
   mode: Mode
   slider: RefObject<HTMLInputElement | null>
-  tour: { time: number, source: 'play' | 'tour' }
+  tour: { time: number, source: 'play' | 'tour', seek: boolean }
   onFinish: () => void
   hidden: boolean
   input: Input
@@ -30,6 +30,7 @@ function Shaft({ mode, input, player, reduced, sound, onLayer, onFinish, tour, s
   const intro = useRef(1)
   const lastLayer = useRef(-1)
   const time = useRef(0)
+  const previous = useRef<Weather | undefined>(undefined)
   const ready = useRef(false)
 
   useLayoutEffect(() => {
@@ -62,8 +63,12 @@ function Shaft({ mode, input, player, reduced, sound, onLayer, onFinish, tour, s
       for (let i = 0; i < count; i++) {
         if (step(player, input, dt / count)) fell = true
       }
-      if (!fell && !wasGrounded && player.grounded) sound.step(true)
-      else if (Math.floor(player.travel / 1.95) > Math.floor(travel / 1.95)) sound.step()
+      const landed = !wasGrounded && player.grounded
+      if (!fell && (landed || Math.floor(player.travel / 1.95) > Math.floor(travel / 1.95))) {
+        const splash = stepInWater(player.x, player.y, player.z)
+        sound.step(landed, splash)
+        if (splash && !reduced) shaft.current?.ripple(player.x, player.z, landed)
+      }
       if (-player.z >= end && player.grounded) onFinish()
     }
     const mobile = size.width < size.height
@@ -94,13 +99,19 @@ function Shaft({ mode, input, player, reduced, sound, onLayer, onFinish, tour, s
       camera.fov = fov
       camera.updateProjectionMatrix()
     }
-    const s = -camera.position.z
-    if (lastLayer.current !== layerAt(s)) {
-      lastLayer.current = layerAt(s)
-      onLayer(lastLayer.current)
+    const { x, y, z } = camera.position
+    const s = -z
+    const layer = layerAt(s, y, x)
+    if (lastLayer.current !== layer) {
+      lastLayer.current = layer
+      onLayer(layer)
     }
-    const atmosphere = weather(s, camera.position.y, time.current, reduced)
-    shaft.current?.update(reduced ? 0 : time.current, gl.domElement.height, reduced, atmosphere, s)
+    const atmosphere = weather(s, y, time.current, reduced, x)
+    const transition = waterTransition(previous.current, atmosphere, tour.seek)
+    if (transition && transition !== 'cut') sound.splash(transition)
+    previous.current = atmosphere
+    tour.seek = false
+    shaft.current?.update(reduced ? 0 : time.current, gl.domElement.height, reduced, atmosphere, transition === 'cut')
     sound.update(atmosphere)
     if (!ready.current) {
       ready.current = true

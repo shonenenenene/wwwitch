@@ -66,6 +66,12 @@ export function canyon(kit: Kit) {
     }
   }
   for(const side of [-1,1]){
+    stone.box(side*16,-.5,-557,25,59,10,0x535b60,9)
+    stone.box(side*16,31,-560,25,4,9,0x222629,9)
+    stone.box(side*16,36,-557,25,6,11,0x66696d,9)
+    stone.box(side*29,12,-555,3,68,9,0x595c5d,9)
+    stone.box(side*5.5,-1,-553,5,85,6,0x777777,8)
+    for (const y of [-27, -4, 19, 42]) red.push([side*5.5,y,-549.7])
     for (let i=0;i<4;i++) {
       const h=10+i*7, u=side*(21+i*5)
       stone.box(u,h-76,-482-i*18,16,152,17,0x72787a,9)

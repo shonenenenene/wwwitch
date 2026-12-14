@@ -1,4 +1,4 @@
-import { checkpoints, clamp, courtyardWalls, end, heading, routeAt, waterLevel } from './route.ts'
+import { checkpoints, clamp, courtyardWalls, depthAt, end, heading, routeAt } from './route.ts'
 
 export type Input = {
   forward: number
@@ -33,7 +33,7 @@ export function reset(p: Player, input: Input, checkpoint = p.checkpoint) {
 
 export function step(p: Player, input: Input, dt: number) {
   const { side, forward, yaw } = input
-  const wet = p.y + 1.7 < waterLevel
+  const wet = depthAt(-p.z, p.y + 1.7, p.x) > 0
   const speed = (input.run ? 8.6 : 4.8) * (wet ? .72 : 1) / Math.max(1, Math.hypot(side, forward))
   const response = 1 - Math.exp(-(p.grounded ? 18 : 5) * dt)
   const sin = Math.sin(yaw), cos = Math.cos(yaw)

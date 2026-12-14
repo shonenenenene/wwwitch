@@ -1,161 +1,164 @@
 import {
-  BufferGeometry, DoubleSide, Float32BufferAttribute, Group, LineSegments,
-  Mesh, PlaneGeometry, ShaderMaterial,
+  BufferGeometry, DoubleSide, Float32BufferAttribute, Group, Matrix4, Mesh, PlaneGeometry,
+  ShaderMaterial, UnsignedByteType, Vector2, Vector4,
 } from 'three'
-import { randomSequence } from './random'
-import { drain, waterLevel } from './route'
+import { Reflector } from 'three/addons/objects/Reflector.js'
+import type { Weather } from './journey'
+import { basinHeight, drain, drainCenter, pondLevel, routeAt, spring, streamStart, waterLevel } from './route'
+import { curtainFragment, mirrorFragment, mirrorVertex, surfaceVertex, vortexFragment } from './waterShaders'
+import { makePrecipitation, makeSpray, waterLens } from './waterEffects'
 
-const vertexShader = `
-  varying vec3 world;
-  varying vec2 st;
-  void main(){
-    st=uv;
-    world=(modelMatrix*vec4(position,1.)).xyz;
-    gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);
-  }`
+const impact = new Vector2(spring.x, spring.z + .76 + spring.reach)
+const lip = routeAt(drain).y + .042
+const sheet = { transparent: true, depthWrite: false, side: DoubleSide, forceSinglePass: true }
 
-const noise = `
-  uniform float seconds;
-  varying vec3 world;
-  varying vec2 st;
-  float hash(vec2 p){
-    vec3 q=fract(p.xyx*vec3(.1031,.103,.0973));
-    q+=dot(q,q.yzx+33.33);
-    return fract((q.x+q.y)*q.z);
-  }
-  float n(vec2 p) {
-    vec2 i=floor(p),f=smoothstep(0.,1.,fract(p));
-    return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x),
-               mix(hash(i+vec2(0.,1.)),hash(i+1.),f.x),f.y);
-  }`
-
-// Цвет поверхности зависит от угла взгляда. При пересечении уровня глаз
-// она постепенно исчезает, оставляя тот же силуэт опоры в толще воды.
-const pool = noise + `
-  uniform float garden;
-  void main(){
-    vec3 v = world - cameraPosition;
-    float dist=length(v);
-    vec3 dir=normalize(v);
-    vec2 q=world.xz*vec2(1.7,6.);
-    float ripples = .65*n(q+vec2(seconds*.37,seconds)) + .35*n(q*3.4-seconds*1.1);
-    float fresnel=pow(1.-abs(dir.y),2.);
-    float glitter=smoothstep(.71,.81,ripples);
-    vec3 deep=mix(vec3(.033,.115,.15),vec3(.052,.185,.16),garden);
-    vec3 sky=mix(vec3(.51,.68,.77),vec3(.99,.88,.59),garden);
-    float reflection=smoothstep(.24,.48,ripples+abs(dir.y)*.3)
-      * smoothstep(.1,.22,dir.x)* (1.-smoothstep(.76,.93,dir.x));
-    float glow=exp(-abs(dir.x-.39+(ripples-.5)*.8)*5.);
-    vec3 col=mix(deep,sky,fresnel*(.32+.55*reflection));
-    col+=.15*(ripples-.5)+sky*glow*(glitter+.14);
-    col+=garden*vec3(.65,.94,.87)*(.1+smoothstep(.72,.76,ripples)*.53);
-    col+=vec3(.72,.88,.92)*(.08+glitter)*smoothstep(6.,30.,dist);
-    if(garden<.5 && world.z>-568.){
-      vec2 delta=world.xz+vec2(0.,525.);
-      float radius=length(delta);
-      float theta=atan(delta.y,delta.x)+radius*.15+seconds*1.14;
-      vec2 current=vec2(cos(theta),sin(theta));
-      float foam=n(current*8.+radius+seconds*3.)*.52 + n(current*33.+radius*3.+seconds*6.)*.48;
-      float rim=radius+foam*2.7;
-      col*=.24+smoothstep(7.,15.,rim)*.76;
-      col+=vec3(.59,.78,.85)*foam*(smoothstep(7.,11.,rim)-smoothstep(11.,26.,rim));
-      col+=vec3(.52,.67,.68)*smoothstep(.62,.85,foam)*smoothstep(8.,18.,radius);
+// Сечения поверхности сгущаются у оси воронки. Снаружи достаточно нескольких
+// больших колец, горизонт прячется в тумане.
+function bowlGeometry() {
+  const geo = new PlaneGeometry(1, 1, 128, 77)
+  const p = geo.attributes.position
+  for (let j = 0; j <= 77; j++) {
+    const r = j <= 72 ? j * .4 : 28.8 + (j - 72) * 22
+    for (let i = 0; i <= 128; i++) {
+      const theta = i * Math.PI / 64
+      p.setXYZ(j * 129 + i, r * Math.cos(theta), basinHeight(r), r * Math.sin(theta) - drainCenter)
     }
-    float alpha=mix(.82,.98,garden)*smoothstep(.08,.88,abs(v.y));
-    alpha*=1.-smoothstep(1.,16.,v.y);
-    alpha*=1.-smoothstep(42.,116.,dist);
-    gl_FragColor=vec4(col,alpha);
-  }`
+  }
+  return geo
+}
 
-const curtain = noise + `
-  void main(){
-    float u=world.x+world.z;
-    vec2 p=vec2(u*2.,world.y*.28+seconds*4.);
-    float flow=n(p)*.43+n(p*vec2(4.,1.4)+seconds*.2)*.34+n(p*vec2(11.,3.))*.23;
-    float density=smoothstep(.12,.58,flow)*smoothstep(.0,.09,min(st.x,1.-st.x));
-    float mist=1.-smoothstep(-39.,-25.,world.y);
-    float alpha=(.8*density+.14*mist)*(1.-smoothstep(35.,99.,distance(cameraPosition,world)));
-    gl_FragColor=vec4(mix(vec3(.12,.17,.21),vec3(.74,.82,.86),flow+mist*.26),alpha);
-  }`
+export type Cascade = {
+  x: number, y: number, z: number, dx: number, dz: number,
+  width: number, reach: number, bottom: number
+}
+
+function cascadeGeometry(flows: Cascade[]) {
+  const vertices: number[] = [], uvs: number[] = [], indices: number[] = []
+  for (const { x, y, z, width, reach, bottom, dx, dz } of flows) {
+    for (let j = 0; j <= 16; j++) {
+      const t = j / 16
+      const u = x + dx * t * reach, v = z + dz * t * reach
+      const h = y + (bottom - y) * t * t
+      const half = width * (.5 + .08 * t * t)
+      const base = vertices.length / 3
+      vertices.push(u - dz * half, h, v + dx * half, u + dz * half, h, v - dx * half)
+      uvs.push(0, 1 - t, 1, 1 - t)
+      if (j) indices.push(base-2, base-1, base, base-1, base+1, base)
+    }
+  }
+  const geo = new BufferGeometry()
+  geo.setAttribute('position', new Float32BufferAttribute(vertices, 3))
+  geo.setAttribute('uv', new Float32BufferAttribute(uvs, 2))
+  geo.setIndex(indices)
+  return geo
+}
 
 export function waterFeatures() {
   const root = new Group()
-  const seconds = { value: 0 }, strength = { value: 0 }
-  const sheet = new PlaneGeometry(1, 1)
-  const base = { vertexShader, transparent: true, depthWrite: false, side: DoubleSide }
-  const stream = new ShaderMaterial({ ...base, uniforms: { seconds }, fragmentShader: curtain })
-  function poolAt(z: number, y: number, width: number, length: number, garden: number) {
-    const mesh = new Mesh(sheet, new ShaderMaterial({
-      ...base, uniforms: { seconds, garden: { value: garden } }, fragmentShader: pool,
-    }))
-    mesh.scale.set(width, length, 1)
-    mesh.position.set(0, y, z)
-    mesh.rotation.x = -Math.PI / 2
-    root.add(mesh)
-  }
-  poolAt(-1.5, -.067, 15, 21, 1)
-  poolAt(-728, waterLevel, 244, 548, 0)
-  // Тонкий слой бегущей воды на подходе к сливу.
-  const flow = new Mesh(sheet, new ShaderMaterial({
-    ...base, uniforms: { seconds },
-    fragmentShader: noise + `
-      void main(){
-        vec2 p=world.xz*vec2(3.,.73);
-        float streak=n(p+vec2(0.,seconds*2.))+n(p*2.5+vec2(0.,seconds*5.))*.45;
-        float alpha=smoothstep(.15,1.,st.y);
-        gl_FragColor=vec4(vec3(.22,.41,.5)*streak,alpha*(.23+streak*.54));
-      }`,
-  }))
-  flow.position.set(0,-16.97,-480.5)
-  flow.scale.set(12,49,1)
-  flow.rotation.x = -Math.PI / 2
-  root.add(flow)
-  function fall(x: number, top: number, z: number, w: number, angle: number) {
-    const mesh = new Mesh(sheet, stream)
-    mesh.scale.set(w, top - waterLevel + 2, 1)
-    mesh.position.set(x, (top + waterLevel - 2) / 2, z)
-    mesh.rotation.y = angle
-    root.add(mesh)
-  }
-  for (const sign of [-1, 1]) {
-    for (let i = 0; i < 4; i++) {
-      fall(sign*(13+i*5), 10+i*7, -482-i*18, 19, sign*1.25)
+  const seconds = { value: 0 }, flash = { value: 0 }
+  const wakes = Array.from({ length: 4 }, () => new Vector4(0, 0, -5, 0))
+  const common = { seconds, flash, wakes: { value: wakes } }
+  const weather = makePrecipitation(seconds)
+  const lens = waterLens()
+  const drainGroup = new Group(), courtyard = new Group()
+
+  // Один буфер на все три плоских участка. Обновляем его только там,
+  // где поверхность в поле зрения. Под водой рисуем нижнюю грань без отражения.
+  const mirror = new Reflector(new PlaneGeometry(1, 1), {
+    textureWidth: 480, textureHeight: 320, clipBias: .002, multisample: 0,
+    shader: {
+      uniforms: { tDiffuse: { value: null }, textureMatrix: { value: new Matrix4() }, color: { value: null } },
+      vertexShader: mirrorVertex, fragmentShader: mirrorFragment,
+    },
+  })
+  const target = mirror.getRenderTarget()
+  target.texture.type = UnsignedByteType
+  const mirrorMat = mirror.material as ShaderMaterial
+  const garden = { value: 1 }, flood = { value: 0 }
+  Object.assign(mirrorMat.uniforms, common, { garden, flood, spring: { value: impact } })
+  Object.assign(mirrorMat, sheet)
+  mirror.rotation.x = -Math.PI / 2
+  mirror.renderOrder = 1
+  const renderMirror = mirror.onBeforeRender
+  mirror.onBeforeRender = function (renderer, scene, camera, geometry, material, group) {
+    if (camera.position.y <= mirror.position.y + .03) return
+    const width = Math.min(544, Math.ceil(renderer.domElement.width * .48))
+    const height = Math.min(448, Math.ceil(renderer.domElement.height * .48))
+    target.setSize(width, height)
+    const wasVisible = lens.mesh.visible
+    lens.mesh.visible = false
+    try {
+      renderMirror.call(mirror, renderer, scene, camera, geometry, material, group)
+    } finally {
+      lens.mesh.visible = wasVisible
     }
-    fall(5*sign,-17,-drain-.4,6,0)
-    fall(17*sign,29,-548,28,0)
   }
-  fall(0, -17.1, -drain-.75, 12, 0)
-  const rand = randomSequence(174)
-  const lines = new BufferGeometry()
-  const points = []
-  for (let i = 0; i < 2300; i++) {
-    const x = rand()*39, y = rand()*25, z = rand()*39
-    points.push(x,y,z,x,y,z)
-  }
-  lines.setAttribute('position', new Float32BufferAttribute(points, 3))
-  const rain = new LineSegments(lines, new ShaderMaterial({
-    transparent: true, depthWrite: false, uniforms: { seconds, strength },
-    vertexShader: `
-      uniform float seconds, strength;
-      varying float alpha;
-      void main(){
-        vec3 range=vec3(39.,25.,39.);
-        vec3 p=mod(position-cameraPosition+seconds*vec3(-2.,-19.,0.),range)-range*.5;
-        p+=vec3(-.055,-.54,0.)*mod(float(gl_VertexID),2.);
-        alpha=(1.-smoothstep(2.,19.,length(p)))*strength*.35;
-        gl_Position=projectionMatrix*viewMatrix*vec4(cameraPosition+p,1.);
-      }`,
-    fragmentShader: `varying float alpha;
-      void main(){gl_FragColor=vec4(.7,.82,.91,alpha);}`,
+
+  const basin = new Mesh(bowlGeometry(), new ShaderMaterial({
+    ...sheet, uniforms: { ...common, drainZ: { value: -drainCenter } },
+    vertexShader: surfaceVertex, fragmentShader: vortexFragment,
   }))
-  rain.frustumCulled = false
-  root.add(rain)
+  basin.renderOrder = 1
+  drainGroup.add(basin)
+
+  function addFalls(parent: Group, flows: Cascade[], small: boolean) {
+    const mesh = new Mesh(cascadeGeometry(flows), new ShaderMaterial({
+      ...sheet, uniforms: { ...common, small: { value: Number(small) } },
+      vertexShader: surfaceVertex, fragmentShader: curtainFragment,
+    }))
+    mesh.renderOrder = 2
+    parent.add(mesh, makeSpray(flows, small, seconds, flash))
+  }
+  const falls: Cascade[] = []
+  for (const side of [-1, 1]) {
+    for (let i = 0; i < 4; i++) {
+      falls.push({
+        x: side * (13 + i * 5), y: 10 + i * 7, z: -482 - i * 18,
+        width: 12 + i % 2, reach: 4 + i * .7, dx: -side, dz: 0, bottom: waterLevel - 1,
+      })
+    }
+    falls.push({ x: side * 17, y: 29, z: -552, width: 18, reach: 10, dx: 0, dz: 1, bottom: waterLevel - 1 })
+  }
+  falls.push({ x: 0, y: lip, z: -drain, width: 12, reach: 7, dx: 0, dz: -1, bottom: waterLevel - 1 })
+  addFalls(drainGroup, falls, false)
+  addFalls(courtyard, [{
+    x: spring.x, y: spring.lip, z: spring.z + .76, width: 1.22, reach: spring.reach, dx: 0, dz: 1, bottom: pondLevel - .05,
+  }], true)
+  root.add(courtyard, drainGroup, mirror, weather.root, lens.mesh)
+  let cursor = 0
   return {
     root,
-    update(t: number, rainAmount: number) {
+    ripple(x: number, z: number, landing: boolean) {
+      wakes[cursor].set(x, z, seconds.value, landing ? 1.6 : 1)
+      cursor = (cursor + 1) % wakes.length
+    },
+    update(t: number, height: number, reduced: boolean, w: Weather, cut: boolean) {
+      const { s } = w
       seconds.value = t
-      strength.value = rainAmount
-      rain.visible = rainAmount > 0
+      flash.value = w.flash
+      courtyard.visible = s < 26
+      drainGroup.visible = s > 348 && s < 625
+      garden.value = Number(courtyard.visible)
+      flood.value = Number(drainGroup.visible)
+      mirror.visible = courtyard.visible || (drainGroup.visible && s < drain + 9) ||
+        (s > 817 && s < 1070 && w.depth < 19)
+      if (courtyard.visible) {
+        mirror.scale.set(15, 13.5, 1)
+        mirror.position.set(0, pondLevel, -5.25)
+      } else if (drainGroup.visible) {
+        mirror.scale.set(12, drain - streamStart, 1)
+        mirror.position.set(0, lip, -(streamStart + drain) / 2)
+      } else {
+        mirror.scale.set(252, 280, 1)
+        mirror.position.set(0, waterLevel, -879)
+      }
+      if (cut || reduced) for (const wake of wakes) wake.w = 0
+      weather.update(height, reduced, w)
+      lens.update(t, w, cut, reduced)
+    },
+    dispose() {
+      target.dispose()
+      lens.dispose()
     },
   }
 }

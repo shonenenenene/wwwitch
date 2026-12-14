@@ -50,7 +50,7 @@ export default function App() {
   const [input] = useState(neutral)
   const [player] = useState(spawn)
   const [sound] = useState(() => new Soundscape())
-  const [tour] = useState({ time: 0, source: 'play' as 'play' | 'tour' })
+  const [tour] = useState({ time: 0, source: 'play' as 'play' | 'tour', seek: false })
   const slider = useRef<HTMLInputElement>(null)
   const stage = useRef<HTMLElement>(null)
   const reduced = useMedia('(prefers-reduced-motion: reduce)')
@@ -183,7 +183,7 @@ export default function App() {
       </div>}
       {touring && <input className={s.timeline} ref={slider} type="range" min="0" max={duration} step=".1"
         aria-label="Перемотка тура" defaultValue={tour.time} hidden={mode === 'pause'}
-        onChange={e => { tour.time = e.currentTarget.valueAsNumber }}/>}
+        onChange={e => { tour.time = e.currentTarget.valueAsNumber; tour.seek = true }}/>}
       {page === null && (menu || mode === 'finish') && <>
         <header className={s.header}>
           <div className={s.brand}><img src="/mark.svg" width="48" height="28" alt=""/>wwwitch</div>

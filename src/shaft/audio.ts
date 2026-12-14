@@ -1,4 +1,5 @@
 import type { Weather } from './journey'
+import { exit } from './route'
 
 // Весь звук синтезируется локально после действия посетителя.
 export class Soundscape {
@@ -80,7 +81,8 @@ export class Soundscape {
     const now = ctx.currentTime
     this.filter!.frequency.setTargetAtTime(14500 - 14150 * w.water, now, .075)
     this.drone!.gain.setTargetAtTime(.17 + w.night + w.water * .57, now, .33)
-    this.weatherGain!.gain.setTargetAtTime(w.rain * .33 + w.spray * .89, now, .07)
+    const stream = w.garden * .058 + (1 - w.water) * Math.max(0, 1 - Math.abs(w.s - exit) / 18) * .11
+    this.weatherGain!.gain.setTargetAtTime(stream + w.rain * .33 + w.spray * .89, now, .07)
     this.melody!.gain.setTargetAtTime(.8 - w.night * .49, now, .5)
     if (w.flash > .3 && !this.lastFlash) {
       this.tone(67, now + .45, 3.6, .75, 29)
@@ -124,9 +126,41 @@ export class Soundscape {
     master.gain.setTargetAtTime(enabled ? .27 : 0, ctx.currentTime, .085)
   }
 
-  step(landing = false) {
+  // Короткий шум брызг проходит через тот же фильтр глубины, что и музыка.
+  private spray(length: number, level: number, from: number, to: number) {
+    const ctx = this.ctx!
+    const src = ctx.createBufferSource(), filter = ctx.createBiquadFilter(), amp = ctx.createGain()
+    const now = ctx.currentTime
+    src.buffer = this.air!
+    filter.type = 'bandpass'
+    filter.frequency.setValueAtTime(from, now)
+    filter.frequency.exponentialRampToValueAtTime(to, now + length)
+    amp.gain.setValueAtTime(0, now)
+    amp.gain.linearRampToValueAtTime(level, now + length * .09)
+    amp.gain.exponentialRampToValueAtTime(.001, now + length)
+    src.connect(filter).connect(amp).connect(this.master!)
+    src.start(now, Math.random() * 4, length)
+  }
+
+  splash(event: 'enter' | 'leave') {
+    if (!this.playing || !this.ctx) return
+    const now = this.ctx.currentTime
+    if (event === 'enter') {
+      this.spray(1.48, 2.4, 1150, 90)
+      this.tone(138, now, .98, .52, 33)
+    } else {
+      this.spray(.94, 1.15, 620, 4200)
+    }
+    for (let i = 0; i < 5; i++) {
+      const pitch = (event === 'enter' ? 100 : 350) * (1 + Math.random())
+      this.tone(pitch, now + i * .12, .31, .092, pitch * 1.67)
+    }
+  }
+
+  step(landing = false, wet = false) {
     const { ctx, master, air } = this
     if (!this.playing || !ctx || !master || !air) return
+    if (wet) this.spray(landing ? .63 : .32, landing ? 1.5 : .73, 780 + Math.random()*300, 3850)
     const src = ctx.createBufferSource(), tone = ctx.createBiquadFilter(), amp = ctx.createGain()
     const now = ctx.currentTime
     src.buffer = air
