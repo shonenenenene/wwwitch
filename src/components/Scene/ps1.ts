@@ -69,7 +69,10 @@ export function applyPS1Material(material: Material, options: PS1MaterialOptions
     shader.fragmentShader = shader.fragmentShader
       .replace(
         'void main() {',
-        'uniform vec4 climate; uniform float seconds, shadowX; uniform float uPsxLevels;\nvarying float vPsxW;\nvarying vec3 vShaft;\nvoid main() {',
+        `uniform vec4 climate; uniform float seconds, shadowX; uniform float uPsxLevels;
+        varying float vPsxW; varying vec3 vShaft;
+        ${shaft ? shaftMist : ''}
+        void main() {`,
       )
       .replace(
         '#include <map_fragment>',
@@ -92,6 +95,17 @@ export function applyPS1Material(material: Material, options: PS1MaterialOptions
   material.customProgramCacheKey = () => shaft ? 'ps1-shaft' : 'ps1'
   material.needsUpdate = true
 }
+
+// В открытых пролётах дальние стены должны растворяться в том же свете, что и небо.
+export const shaftMist = `
+  float openShaft() {
+    return smoothstep(20.,32.,-cameraPosition.z) * (1.-smoothstep(288.,350.,-cameraPosition.z));
+  }
+  vec3 shaftHorizon(vec3 dir, float glow) {
+    float edge = smoothstep(-.48,.15,dir.y) * (1.-smoothstep(.42,.93,dir.y));
+    return vec3(.016,.022,.03) + vec3(.045,.055,.072)*edge + vec3(.21,.24,.27)*glow + climate.w*.56;
+  }
+`
 
 const atmosphere = `
   vec3 ray = vShaft - cameraPosition;
@@ -143,13 +157,15 @@ const atmosphere = `
   float cloud = smoothstep(288.,342.,-p.z)*(1.-smoothstep(454.,469.,-p.z));
   float rain = night*cloud*smoothstep(.03,.24,-dir.y);
   shaded += vec3(.71,.81,.82)*sheen*(day*slick*(.16+.53*puddles)+rain*(.07+.15*puddles+.42*flash));
-  float haze = max(dist - 3., 0.) * (garden*.031 + night*.014 + wet*.018 + day*.009)
+  float opening = openShaft();
+  shaded *= 1. - night*opening*.78*smoothstep(22.,88.,dist);
+  float haze = max(dist - 3., 0.) * (garden*.031 + night*mix(.014,.009,opening) + wet*.018 + day*.009)
              + depth * (.036+.056*day);
   float f = 1.-exp(-pow(haze,1.54));
   f = mix(f, f*.44, wet*(1.-smoothstep(20.,59.,dist)));
   float top = smoothstep(-.55,.7,dir.y);
   vec3 mist = garden * mix(vec3(.46,.51,.42),vec3(1.,.94,.72),.4*top+glow*.6)
-            + night * (vec3(.026,.034,.047) + vec3(.19,.21,.23)*glow + flash*.56)
+            + night * mix(vec3(.026,.034,.047) + vec3(.19,.21,.23)*glow + flash*.56, shaftHorizon(dir,glow), opening)
             + wet * mix(vec3(.026,.139,.21),vec3(.41,.78,.96),top*top)
             + day * mix(vec3(.74,.82,.83),vec3(1.,.975,.88),glow+.2);
   // Лучи под единым углом на ближнем и дальнем планах.

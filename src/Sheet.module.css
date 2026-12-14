@@ -56,6 +56,21 @@
 .action { margin-top: 32px; min-height: 50px }
 .action { background: var(--orange); color: var(--bg); padding: 1em 2em }
 .action:hover { background: var(--fg) }
+.options button, .preview, .playback button {
+  display: block;
+  min-height: 46px;
+  text-align: left;
+  font: 500 14px/1.5 var(--mono);
+}
+.options button { width: 100%; border-bottom: 1px solid #ffffff30 }
+.options button:hover, .preview:hover, .playback button:hover { color: var(--orange) }
+.report { display: flex; flex-direction: column; min-height: calc(100svh - 214px) }
+.report article { margin: auto 0; padding: 32px 0 }
+.report article small, .report span { color: #b6d2c0 }
+.report h2 { font-size: clamp(32px, 5vw, 52px); margin-top: 16px }
+.report span { font: 500 14px/1.6 var(--mono) }
+.playback { display: flex; align-items: center; gap: 16px }
+.playback input { flex: 1; min-width: 40px; accent-color: var(--orange) }
 @media (max-height: 740px) {
   .sheet header { padding: .55rem 0 }
   .sheet section { padding-top: 1.5rem }

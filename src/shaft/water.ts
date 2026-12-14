@@ -136,7 +136,7 @@ export function waterFeatures() {
       const { s } = w
       seconds.value = t
       flash.value = w.flash
-      courtyard.visible = s < 26
+      courtyard.visible = w.garden > 0
       drainGroup.visible = s > 348 && s < 625
       garden.value = Number(courtyard.visible)
       flood.value = Number(drainGroup.visible)

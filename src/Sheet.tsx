@@ -1,12 +1,16 @@
 import { useEffect, useRef } from 'react'
 import { jobs, links, records } from './profile'
+import { Bonsai, Desk, Report } from './FieldNotes'
 import s from './Sheet.module.css'
 
-export type Page = 'contacts' | 'resume' | 'controls'
+export type Page = 'contacts' | 'resume' | 'controls' | 'desk' | 'tree' | 'report'
 type SheetProps = {
   page: Page
   touch: boolean
   paused: boolean
+  inWorld: boolean
+  navigate: (next: Page) => void
+  preview?: () => void
   play: () => void
   close: () => void
 }
@@ -48,7 +52,7 @@ function Resume() {
   </>
 }
 
-export function Sheet({ page, touch, paused, close, play }: SheetProps) {
+export function Sheet({ page, touch, paused, close, play, navigate, inWorld, preview }: SheetProps) {
   const ref = useRef<HTMLDialogElement>(null)
   useEffect(() => {
     const dialog = ref.current!
@@ -59,31 +63,35 @@ export function Sheet({ page, touch, paused, close, play }: SheetProps) {
     ref.current?.scrollTo(0, 0)
     ref.current?.focus()
   }, [page])
-  const title = 'wwwitch / ' + (page === 'resume' ? 'Резюме' : page === 'contacts' ? 'Связь' : 'Шахта')
+  const titles = { resume: 'Резюме', contacts: 'Связь', controls: 'Шахта', desk: 'Рабочее место', tree: 'Теплица', report: 'Запись до аварии' }
   return (
-    <dialog ref={ref} className={s.sheet} aria-labelledby="page-heading" onCancel={close}
+    <dialog ref={ref} className={s.sheet} aria-labelledby="page-heading" onCancel={ev => { ev.preventDefault(); close() }}
       onClick={ev => {
         if (ev.target === ev.currentTarget && ev.clientX < ev.currentTarget.getBoundingClientRect().left) close()
       }}>
-      <header><small>{title}</small><button aria-label="Закрыть" onClick={close}>×</button></header>
+      <header><small>wwwitch / {titles[page]}</small><button aria-label="Закрыть" onClick={close}>×</button></header>
       <section>
-        {page === 'resume' ? <Resume/> : page === 'contacts' ? <>
+        {page === 'desk' ? <Desk navigate={navigate} close={close}/>
+        : page === 'tree' ? <Bonsai close={close}/>
+        : page === 'report' ? <Report close={close}/>
+        : page === 'resume' ? <Resume/> : page === 'contacts' ? <>
           <h2 id="page-heading">Контакты</h2>
           <p>Даниил Сытаев · Санкт-Петербург</p>
           <Contacts/>
         </> : <>
           <h2 id="page-heading">Управление</h2>
-          <p>Выйдите из сада к белым огням. На краю водосброса течение подхватит вас. Под водой держитесь светлой дороги. При срыве с моста вы вернётесь на площадку.</p>
+          <p>Вы управляете поисковым роботом. Слева в вагончике остался журнал инженера. Справа за окном растёт бонсай. Пройдите прямо под оранжевой лампой и встаньте в центре лифта. Он спустится сам. Дальше идите по белым огням к водосбросу. За краем вас подхватит течение.</p>
           <dl>{(touch ? [
-            ['Левый круг', 'Идти, дальше от центра — бежать'], ['Свайп', 'Осмотреться'], ['↑', 'Прыгнуть'], ['Ⅱ', 'Пауза и меню'],
+            ['Левый круг', 'Идти, дальше от центра — бежать'], ['Свайп', 'Осмотреться'], ['Кнопка у предмета', 'Осмотреть'], ['↑', 'Прыгнуть'], ['Ⅱ', 'Пауза и меню'],
           ] : [
             ['W A S D', 'Двигаться'], ['Мышь', 'Обзор. Без захвата курсора удерживайте кнопку мыши'], ['Shift', 'Бежать'], ['Пробел', 'Прыгнуть'],
-            ['R', 'Вернуться на площадку'], ['M', 'Переключить звук'], ['Esc', 'Пауза и меню'],
+            ['E', 'Осмотреть предмет рядом'], ['R', 'Вернуться на площадку'], ['M', 'Переключить звук'], ['Esc', 'Пауза и меню'],
           ]).map(([key, text]) => <div key={key}><dt>{key}</dt><dd>{text}</dd></div>)}</dl>
           <button className={s.action} onClick={play}>{paused ? 'Продолжить' : 'Пройти самому'} →</button>
+          {preview && <button className={s.preview} onClick={preview}>Обзор маршрута · 1 мин</button>}
         </>}
         {paused && (page === 'contacts' || page === 'resume') &&
-          <button className={s.action} onClick={play}>Вернуться в шахту →</button>}
+          <button className={s.action} onClick={play}>{inWorld ? 'Вернуться в вагончик' : 'Вернуться в шахту'} →</button>}
       </section>
     </dialog>
   )

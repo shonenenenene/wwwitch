@@ -1,4 +1,5 @@
-import { checkpoints, clamp, courtyardWalls, depthAt, end, heading, routeAt } from './route.ts'
+import { checkpoints, clamp, courtyardWalls, depthAt, end, heading, lift, liftPose, routeAt } from './route.ts'
+import { cabin } from './home.ts'
 
 export type Input = {
   forward: number
@@ -19,6 +20,7 @@ export function spawn(checkpoint = 0) {
   return {
     x, y, z: -s, vx: 0, vy: 0, vz: 0, grounded: true,
     grace: .09, travel: 0, checkpoint, falling: false, boost: 0,
+    liftProgress: s < lift.center ? 0 : 1,
   }
 }
 
@@ -32,6 +34,17 @@ export function reset(p: Player, input: Input, checkpoint = p.checkpoint) {
 }
 
 export function step(p: Player, input: Input, dt: number) {
+  // Запускаем только с пола платформы, в том числе после прыжка с разбега.
+  if (p.liftProgress < 1 && -p.z >= lift.center && p.grounded) {
+    const progress = p.liftProgress + dt / lift.seconds
+    p.liftProgress = progress >= 1 - 1e-9 ? 1 : progress
+    p.y = liftPose(p.liftProgress).y
+    p.vx = p.vy = p.vz = 0
+    input.jump = false
+    if (p.liftProgress === 1) p.checkpoint = 1
+    return false
+  }
+
   const { side, forward, yaw } = input
   const wet = depthAt(-p.z, p.y + 1.7, p.x) > 0
   const speed = (input.run ? 8.6 : 4.8) * (wet ? .72 : 1) / Math.max(1, Math.hypot(side, forward))
@@ -46,10 +59,13 @@ export function step(p: Player, input: Input, dt: number) {
     p.grounded = false
   }
   input.jump = false
-  const before = routeAt(-p.z)
+  const before = routeAt(-p.z, p.liftProgress)
   const prevX = p.x, prevZ = p.z
-  let s = clamp(-p.z - p.vz * dt, -8.5, end + 7)
-  let next = routeAt(s)
+  const downstairs = p.liftProgress === 1
+  const minS = downstairs ? lift.entry + .35 : -8.5
+  const maxS = downstairs ? end + 7 : lift.exit - .65
+  let s = clamp(-p.z - p.vz * dt, minS, maxS)
+  let next = routeAt(s, p.liftProgress)
   let x = p.x + p.vx * dt
   if (s < 14) {
     for (const [cx, cz, w, d] of courtyardWalls) {
@@ -62,7 +78,7 @@ export function step(p: Player, input: Input, dt: number) {
     }
   }
 
-  // Прыжок из двора и водосброс имеют направленное течение только после порога.
+  // Водосброс подхватывает только после порога.
   if (!p.falling && (before.span.border === 'drop' || next.span.border === 'drop')) {
     if (before.span.border !== 'drop' && s < -p.z) {
       s = before.span.s
@@ -70,7 +86,7 @@ export function step(p: Player, input: Input, dt: number) {
     } else {
       const flow = before.span.border === 'drop' ? before.span : next.span
       if (before.span !== flow) p.boost = Math.max(0, p.y - before.y)
-      s = Math.min(flow.to, Math.max(-p.z, flow.s) + dt * (flow.to - flow.s) / (flow.s < 100 ? 1.25 : 1.8))
+      s = Math.min(flow.to, Math.max(-p.z, flow.s) + dt * (flow.to - flow.s) / 1.8)
       next = routeAt(s)
       p.boost = Math.max(0, p.boost - dt * 2)
       p.y = next.y + p.boost
@@ -84,12 +100,21 @@ export function step(p: Player, input: Input, dt: number) {
 
   const dx = x - next.x, half = next.width / 2
   const inside = Math.abs(p.x - before.x) <= before.width / 2
-  const solid = next.span.border === 'wall' || (next.span.border === 'rail' && inside && p.y < next.y + 1.03)
-  if (solid && !p.falling) x = next.x + clamp(dx, .25 - half, half - .25)
+  const solid = next.span.border === 'wall' || next.span.border === 'lift' ||
+    (next.span.border === 'rail' && inside && p.y < next.y + 1.03)
+  if (solid && !p.falling) {
+    const margin = next.span.border === 'lift' ? .5 : .25
+    x = next.x + clamp(dx, margin - half, half - margin)
+  }
   p.x = x
   p.z = -s
   p.vy -= (wet ? 7 : 21) * dt
   p.y += p.vy * dt
+  // Запас над камерой под потолочными балками и перемычкой двери.
+  if (Math.abs(x) < cabin.half && p.z > cabin.deck && p.z < cabin.back && p.y > 1.16) {
+    p.y = 1.16
+    p.vy = Math.min(0, p.vy)
+  }
   if (p.y < next.y - .35) p.falling = true
   const onFloor = !p.falling && Math.abs(x - next.x) <= half
   p.grounded = onFloor && (p.grounded || (p.vy <= 0 && p.y <= next.y))
@@ -98,8 +123,7 @@ export function step(p: Player, input: Input, dt: number) {
     p.vy = 0
     p.grace = .09
     p.travel += Math.hypot(p.x - prevX, p.z - prevZ)
-    p.checkpoint = checkpoints.findLastIndex(mark => s >= mark)
-    if (p.checkpoint < 0) p.checkpoint = 0
+    p.checkpoint = downstairs ? Math.max(1, checkpoints.findLastIndex(mark => s >= mark)) : 0
   } else p.grace -= dt
 
   if (p.y < next.y - 8) {

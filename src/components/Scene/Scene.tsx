@@ -4,10 +4,13 @@ import { PerspectiveCamera } from 'three'
 import { buildShaft } from '@/shaft/architecture'
 import { advanceTour, duration, tourView, usesTourCamera, type Mode } from '@/shaft/tour'
 import { end, layerAt } from '@/shaft/route'
+import { nearby } from '@/shaft/home'
 import { stepInWater, waterTransition, weather, type Weather } from '@/shaft/journey'
 import { step, type Input, type Player } from '@/shaft/motion'
 import type { Soundscape } from '@/shaft/audio'
 import styles from './Scene.module.css'
+
+const manualFrames = import.meta.env.DEV && location.search === '?test'
 
 type Props = {
   mode: Mode
@@ -20,18 +23,42 @@ type Props = {
   sound: Soundscape
   reduced: boolean
   onLayer: (index: number) => void
+  onNearby: (item: ReturnType<typeof nearby>) => void
   onReady: () => void
   onError: () => void
 }
 
-function Shaft({ mode, input, player, reduced, sound, onLayer, onFinish, tour, slider, hidden, onReady, onError }: Props) {
-  const { scene, gl, size, setDpr } = useThree()
+function Shaft({ mode, input, player, reduced, sound, onLayer, onNearby, onFinish, tour, slider, hidden, onReady, onError }: Props) {
+  const { scene, gl, size, setDpr, camera, clock, advance } = useThree()
   const shaft = useRef<ReturnType<typeof buildShaft> | null>(null)
   const intro = useRef(1)
   const lastLayer = useRef(-1)
+  const lastItem = useRef<ReturnType<typeof nearby>>(null)
   const time = useRef(0)
   const previous = useRef<Weather | undefined>(undefined)
   const ready = useRef(false)
+
+  // В режиме проверки Playwright продвигает те же кадры, что и обычный рендер.
+  useEffect(() => {
+    if (!manualFrames) return
+    const debug = window as Window & { advanceTime?: (ms: number) => void, render_game_to_text?: () => string }
+    debug.advanceTime = ms => {
+      const count = Math.max(1, Math.ceil(ms / 100))
+      for (let i = 0; i < count; i++) advance(clock.elapsedTime + ms / count / 1000)
+    }
+    debug.render_game_to_text = () => JSON.stringify({
+      mode, layer: lastLayer.current, axes: 'metres, +Y up, -Z forward',
+      eye: camera.position.toArray(), player: tour.source === 'play' ? player : undefined,
+      nearby: mode === 'play' ? nearby(player.x, player.z) : null,
+      panel: document.querySelector('dialog[open] h2')?.textContent,
+      tour: tour.time, lift: previous.current?.descent, gate: previous.current?.gate,
+    })
+    if (!ready.current) debug.advanceTime(0)
+    return () => {
+      delete debug.advanceTime
+      delete debug.render_game_to_text
+    }
+  }, [advance, camera, clock, mode, player, tour])
 
   useLayoutEffect(() => {
     setDpr(Math.min(.86, 800 / size.height, 1536 / size.width))
@@ -70,14 +97,21 @@ function Shaft({ mode, input, player, reduced, sound, onLayer, onFinish, tour, s
         if (splash && !reduced) shaft.current?.ripple(player.x, player.z, landed)
       }
       if (-player.z >= end && player.grounded) onFinish()
+      const item = nearby(player.x, player.z)
+      if (item !== lastItem.current) {
+        lastItem.current = item
+        onNearby(item)
+      }
     }
     const mobile = size.width < size.height
     const t = intro.current = mode === 'title' ? 1 : Math.max(0, intro.current - (reduced ? 1 : dt * 1.25))
     const blend = t * t * (3 - 2 * t)
+    let liftProgress = player.liftProgress
     if (usesTourCamera(mode, tour.source)) {
       tour.time = advanceTour(tour.time, Math.min(.5, delta), mode, hidden)
       if (slider.current) slider.current.value = String(tour.time)
       const view = tourView(tour.time, reduced)
+      liftProgress = view.liftProgress
       camera.position.set(view.x, view.y, -view.s)
       camera.rotation.set(view.pitch, view.yaw, 0, 'YXZ')
       if (mode === 'tour' && tour.time >= duration) onFinish()
@@ -85,13 +119,13 @@ function Shaft({ mode, input, player, reduced, sound, onLayer, onFinish, tour, s
       const breath = reduced ? 0 : .004 * Math.sin(time.current * .41)
       const bob = reduced ? 0 : Math.sin(player.travel / 1.95 * Math.PI) * .026
       camera.position.set(
-        player.x - blend * (mobile ? .6 : 1.2),
-        1.7 + player.y + bob + blend * .16,
-        player.z + blend * 1.7,
+        player.x + blend * (mobile ? 1.45 : .32),
+        1.7 + player.y + bob - blend * .06,
+        player.z - blend * (mobile ? .04 : .47),
       )
       camera.rotation.set(
-        input.pitch * (1 - blend) + ((mobile ? .18 : .065) + breath) * blend,
-        input.yaw * (1 - blend) + (mobile ? -.04 : .17) * blend, 0, 'YXZ',
+        input.pitch * (1 - blend) + ((mobile ? -.23 : .025) + breath) * blend,
+        input.yaw * (1 - blend) - (mobile ? .29 : .22) * blend, 0, 'YXZ',
       )
     }
     const fov = 74 + blend * (mobile ? -2 : -10)
@@ -106,13 +140,14 @@ function Shaft({ mode, input, player, reduced, sound, onLayer, onFinish, tour, s
       lastLayer.current = layer
       onLayer(layer)
     }
-    const atmosphere = weather(s, y, time.current, reduced, x)
+    const atmosphere = weather(s, y, time.current, reduced, x, liftProgress)
     const transition = waterTransition(previous.current, atmosphere, tour.seek)
     if (transition && transition !== 'cut') sound.splash(transition)
+    const openingGate = transition !== 'cut' && previous.current?.gate === 0 && atmosphere.gate > 0
+    sound.update(atmosphere, openingGate)
     previous.current = atmosphere
     tour.seek = false
     shaft.current?.update(reduced ? 0 : time.current, gl.domElement.height, reduced, atmosphere, transition === 'cut')
-    sound.update(atmosphere)
     if (!ready.current) {
       ready.current = true
       onReady()
@@ -138,7 +173,7 @@ export default function Scene(props: Props) {
   return (
     <Canvas className={styles.canvas}
       dpr={.86}
-      frameloop={props.hidden || props.mode === 'pause' || (props.reduced && props.mode === 'title') ? 'demand' : 'always'}
+      frameloop={manualFrames ? 'never' : props.hidden || props.mode === 'pause' || (props.reduced && props.mode === 'title') ? 'demand' : 'always'}
       camera={{ near: .045, far: 550, fov: 62 }}
       gl={{ antialias: false, alpha: false, powerPreference: 'high-performance' }}
       flat

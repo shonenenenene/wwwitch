@@ -10,6 +10,7 @@ export class Soundscape {
   private filter?: BiquadFilterNode
   private weatherGain?: GainNode
   private drone?: GainNode
+  private motor?: { tone: OscillatorNode, amp: GainNode }
   private melody?: GainNode
   private lastFlash = false
   private nextDrip = 0
@@ -30,6 +31,11 @@ export class Soundscape {
     drone.gain.value = .24
     melody.connect(master)
     drone.connect(master)
+    const motor = this.motor = { tone: ctx.createOscillator(), amp: ctx.createGain() }
+    motor.tone.type = 'triangle'
+    motor.amp.gain.value = 0
+    motor.tone.connect(motor.amp).connect(master)
+    motor.tone.start()
     const echo = ctx.createDelay(2)
     echo.delayTime.value = .72
     const repeat = ctx.createGain()
@@ -75,10 +81,18 @@ export class Soundscape {
   }
 
   // Временная партитура. Громкости, фильтр и задержка останутся при замене на записи.
-  update(w: Weather) {
+  update(w: Weather, openingGate = false) {
     const ctx = this.ctx
     if (!ctx || !this.playing) return
     const now = ctx.currentTime
+    // Гул следует за ходом платформы, в том числе при перемотке.
+    const speed = 4 * w.descent * (1 - w.descent)
+    this.motor!.tone.frequency.setTargetAtTime(58 + speed * 29, now, .085)
+    this.motor!.amp.gain.setTargetAtTime(.17 * speed, now, .085)
+    if (openingGate) {
+      this.spray(.34, .71, 820, 190)
+      this.tone(155, now, .42, .34, 52)
+    }
     this.filter!.frequency.setTargetAtTime(14500 - 14150 * w.water, now, .075)
     this.drone!.gain.setTargetAtTime(.17 + w.night + w.water * .57, now, .33)
     const stream = w.garden * .058 + (1 - w.water) * Math.max(0, 1 - Math.abs(w.s - exit) / 18) * .11
@@ -176,6 +190,7 @@ export class Soundscape {
     if (this.ctx) void this.ctx.close()
     this.ctx = undefined
     this.master = undefined
+    this.motor = undefined
     this.air = undefined
     this.playing = false
     this.nextDrip = this.nextNote = this.phrase = 0

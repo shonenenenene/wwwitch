@@ -4,7 +4,7 @@
   overflow: hidden;
   isolation: isolate;
   outline: none;
-  background: #191b18 url('/shaft.jpg') center / cover no-repeat;
+  background: #191b18 url('/cabin.jpg') center / cover no-repeat;
   font-size: clamp(12px, .95vw, 17px);
   text-transform: uppercase;
   letter-spacing: .065em;
@@ -137,6 +137,32 @@
 .sector i { width: 7px; height: 7px; background: var(--orange) }
 .look { pointer-events: auto; touch-action: none; cursor: grab }
 .look:active { cursor: grabbing }
+.goal {
+  position: absolute;
+  margin-top: 6px;
+  letter-spacing: .03em;
+  font-size: .9em;
+  text-shadow: 0 1px 5px #000;
+  pointer-events: none;
+}
+.interact {
+  position: absolute;
+  left: 50%;
+  bottom: clamp(86px, 16%, 190px);
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: #101510ed;
+  border: 1px solid #fff6;
+  padding: 10px 18px;
+  min-height: 48px;
+  white-space: nowrap;
+}
+.interact kbd { font: inherit; color: var(--orange); border: 1px solid; padding: 3px 7px }
+@media (pointer: coarse) and (orientation: portrait) {
+  .interact { bottom: max(21%, 154px) }
+}
 .crosshair {
   position: absolute;
   left: 50%; top: 50%;
@@ -175,7 +201,7 @@
 .jump { right: var(--edge); width: 68px; height: 68px; font-size: 30px }
 
 @media (max-aspect-ratio: 1/1) {
-  .app { background-image: url('/shaft-portrait.jpg') }
+  .app { background-image: url('/cabin-portrait.jpg') }
   .hero { top: auto; bottom: 16%; transform: none; left: var(--edge) }
   .hero h1 { font-size: min(17vw,12svh) }
   .shade { background: linear-gradient(180deg, #080907ce, transparent 20%, transparent 30%, #06070499 59%, #070805e8), linear-gradient(70deg,#070805bf,transparent 58%) }

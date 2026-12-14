@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { spawn, neutral, step } from '../src/shaft/motion.ts'
-import { routeAt, edge, drain, waterLevel, exit, end } from '../src/shaft/route.ts'
+import { routeAt, lift, drain, waterLevel, exit, end } from '../src/shaft/route.ts'
 
 function walk(run, dt = 1 / 120) {
   const p = spawn()
@@ -15,7 +15,7 @@ function walk(run, dt = 1 / 120) {
     if (p.grounded && p.y < -8 && s < 80) land = true
     if (p.grounded && p.y < waterLevel - 8) submerged = true
     time += dt
-    for (const mark of [edge, drain, exit, end]) {
+    for (const mark of [lift.center, drain, exit, end]) {
       if (s < mark && -p.z >= mark) {
         assert.ok(!crossings.has(mark))
         crossings.set(mark, time)
@@ -28,7 +28,7 @@ function walk(run, dt = 1 / 120) {
   return [...crossings.values()]
 }
 
-test('Walking and running reach the terrace through both drops without a jump', () => {
+test('Walking and running reach the terrace via the lift and drain without a jump', () => {
   const run = walk(true), walkTimes = walk(false)
   const slowFrames = walk(true, 1 / 60)
   assert.ok(walkTimes[3] > run[3])
@@ -57,7 +57,7 @@ test('Stay on the rim, retreat, then enter the drain once without input or force
 
 export function spawnAt(s) {
   const { x, y } = routeAt(s)
-  return { ...spawn(), x, y, z: -s }
+  return { ...spawn(s < lift.center ? 0 : 1), x, y, z: -s }
 }
 
 function advance(p, keys, seconds) {

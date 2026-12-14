@@ -89,8 +89,20 @@ export function makeMaterials() {
   const lighting = lightingUniforms()
   const leaves = material(lighting)
   leaves.side = DoubleSide
+  const screen = surface(256)
+  screen.fillStyle = '#193b3c'
+  screen.fillRect(0,0,256,256)
+  screen.fillStyle = '#acffda'
+  screen.scale(1,1.65)
+  screen.font = 'bold 16px monospace'
+  screen.fillText('Д. СЫТАЕВ  /  00', 16, 29)
+  screen.fillRect(16, 39, 224, 2)
+  screen.fillText('> АРХИВ СМЕН', 16, 74)
+  screen.fillText('  РЕЗЮМЕ', 16, 97)
+  screen.fillStyle = '#ffae62'
+  screen.fillText('! НЕТ ПОДАЧИ ВОДЫ', 16, 137)
   return {
-    lighting, leaves, plain: material(lighting), stone: concrete(lighting),
+    lighting, leaves, terminal: material(lighting, screen), plain: material(lighting), stone: concrete(lighting),
     numbers: ['01', '02', '03'].map(n => stencil(lighting, n)),
   }
 }

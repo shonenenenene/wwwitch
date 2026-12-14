@@ -5,7 +5,7 @@ import {
 import { randomSequence } from './random'
 import type { XYZ } from './batch'
 
-import type { lightingUniforms } from '@/components/Scene/ps1'
+import { shaftMist, type lightingUniforms } from '@/components/Scene/ps1'
 
 export function makeSky(lighting: ReturnType<typeof lightingUniforms>) {
   const sky = new Mesh(new SphereGeometry(480, 32, 18), new ShaderMaterial({
@@ -20,6 +20,7 @@ export function makeSky(lighting: ReturnType<typeof lightingUniforms>) {
     fragmentShader: `
       varying vec3 vDir;
       uniform vec4 climate; uniform float seconds;
+      ${shaftMist}
       float hash(vec2 p) { return fract(sin(dot(mod(p, 91.), vec2(23.17, 74.73))) * 4584.32); }
       float noise(vec2 p) {
         vec2 i = floor(p);
@@ -43,7 +44,8 @@ export function makeSky(lighting: ReturnType<typeof lightingUniforms>) {
         vec3 sky = climate.x * mix(vec3(.53,.61,.52),vec3(.99,.93,.7),.55*above+.45*glow)
           + climate.y * mix(vec3(.026,.139,.21),vec3(.41,.78,.96),above*above)
           + climate.z * daylight
-          + night*(vec3(.025,.032,.04)+vec3(.16,.18,.22)*glow+climate.w*.56)*(.5+clouds);
+          + night*mix((vec3(.025,.032,.04)+vec3(.16,.18,.22)*glow+climate.w*.56)*(.5+clouds),
+                      shaftHorizon(dir,pow(max(dot(dir,sun),0.),8.)),openShaft());
         sky += (hash(gl_FragCoord.xy)-.5)*.045;
         gl_FragColor = vec4(floor(sky * 47.) / 47.,1.);
       }

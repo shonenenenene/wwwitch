@@ -3,6 +3,7 @@ import {
 } from 'react'
 import { Controls, useMovement } from './shaft/Controls'
 import { neutral, reset, spawn } from './shaft/motion'
+import { nearby } from './shaft/home'
 import { layers } from './shaft/route'
 import { duration, type Mode } from './shaft/tour'
 import { Soundscape } from './shaft/audio'
@@ -38,7 +39,9 @@ function useMedia(query: string) {
 
 export default function App() {
   const [mode, setMode] = useState<Mode>('title')
-  const [page, setPage] = useState<Page | null>(null)
+  const [panel, setPanel] = useState<{ page: Page, inWorld: boolean } | null>(null)
+  const page = panel?.page ?? null
+  const [item, setItem] = useState<ReturnType<typeof nearby>>(null)
   const [ready, setReady] = useState(false)
   const [failed, setFailed] = useState(false)
   const [layer, setLayer] = useState(0)
@@ -84,7 +87,11 @@ export default function App() {
   }
   function open(p: Page) {
     pause()
-    setPage(p)
+    setPanel({ page: p, inWorld: playing })
+  }
+  function closePanel() {
+    if (panel?.inWorld && !failed) start('play')
+    else setPanel(null)
   }
   function toggleAudio() {
     setAudio(!enabled)
@@ -93,7 +100,7 @@ export default function App() {
   function start(next: 'play' | 'tour') {
     if (failed || !ready) return
     tour.source = next
-    setPage(null)
+    setPanel(null)
     setMode(next)
     if (audio === undefined) setAudio(true)
     sound.toggle(enabled)
@@ -139,6 +146,7 @@ export default function App() {
         start(mode === 'title' ? 'play' : tour.source)
       }
       if (playing && ev.code === 'KeyR') reset(player, input)
+      if (playing && ev.code === 'KeyE' && item) open(item)
     }
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
@@ -160,7 +168,7 @@ export default function App() {
       {!failed && <SceneBoundary onError={noGraphics}>
         <Suspense fallback={null}>
           <Scene mode={mode} input={input} player={player} sound={sound} reduced={reduced}
-            hidden={hidden || page !== null} onLayer={setLayer} onReady={() => setReady(true)}
+            hidden={hidden || page !== null} onLayer={setLayer} onNearby={setItem} onReady={() => setReady(true)}
             onError={noGraphics} onFinish={finish} tour={tour} slider={slider}/>
         </Suspense>
       </SceneBoundary>}
@@ -169,12 +177,17 @@ export default function App() {
       {playing && <>
         <Controls input={input} touch={touch}/>
         <div className={s.crosshair}/>
+        {item && <button className={s.interact} onClick={() => open(item)}>
+          {!touch && <kbd>E</kbd>}{item === 'desk' ? 'Стол инженера' : 'Осмотреть бонсай'}
+        </button>}
         {!touch && layer === 0 && <div className={s.hints}>
           WASD · Движение　 Shift · Бег　 Пробел · Прыжок　 {locked ? 'Мышь' : 'Тяните мышью'} · Обзор
         </div>}
       </>}
       {(playing || mode === 'tour') && <div className={s.hud}>
-        {location}
+        <div>{location}
+          {playing && layer === 0 && <div className={s.goal}>Поисковый робот · Найти инженера</div>}
+        </div>
         <div className={s.tools}>
           {touch && playing && audioButton}
           {mode === 'tour' && <>{audioButton}<button onClick={finish}>Пропустить</button></>}
@@ -201,9 +214,9 @@ export default function App() {
               <button className={s.primary} onClick={() => start('play')} disabled={!ready}>
                 {!ready ? 'Загрузка…' : 'Пройти самому'} <Arrow/>
               </button>
-              <button className={s.secondary} aria-label="Провести меня" onClick={() => start('tour')} disabled={!ready}>
+              <button className={s.secondary} aria-label="Посмотреть отчёт" onClick={() => open('report')}>
                 <svg width="14" height="16" viewBox="0 0 14 16" aria-hidden="true"><path fill="currentColor" d="M1 1L13 8 1 15Z"/></svg>
-                Провести меня <small>1 мин</small>
+                Посмотреть отчёт <small>1 мин</small>
               </button>
             </>}
           </div>
@@ -222,8 +235,10 @@ export default function App() {
           {location}
         </footer>
       </>}
-      {page !== null && <Sheet page={page} touch={touch} paused={mode === 'pause'}
-        close={() => setPage(null)} play={() => start(mode === 'pause' ? tour.source : 'play')}/>}
+      {panel && <Sheet page={panel.page} touch={touch} paused={mode === 'pause'} inWorld={panel.inWorld}
+        navigate={next => setPanel({ ...panel, page: next })}
+        close={closePanel} play={() => start(mode === 'pause' ? tour.source : 'play')}
+        preview={mode === 'title' ? () => start('tour') : undefined}/>}
     </main>
   )
 }

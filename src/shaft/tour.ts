@@ -1,17 +1,20 @@
-import { clamp, drain, edge, end, exit, heading, routeAt, smooth } from './route.ts'
+import { clamp, drain, end, exit, heading, lift, routeAt, smooth } from './route.ts'
 
 export type Mode = 'title' | 'play' | 'tour' | 'pause' | 'finish'
 export const duration = 60
+export const liftStart = 5.6
+const liftEnd = liftStart + lift.seconds
 
 export function usesTourCamera(mode: Mode, source: 'play' | 'tour') {
   return mode === 'tour' || (mode === 'finish' && source === 'tour')
 }
 
 // Время, место, высота взгляда над горизонтом, поворот в радианах.
-// Камера замедляется на кромках и смотрит вверх на пролёты.
+// На время спуска камера остаётся в центре платформы.
 const keys = [
-  [0, 0, .04, 0], [4, 14, .08, 0], [6, edge, -.3, 0],
-  [7.6, 34, .05, 0], [11, 126, .42, -.14], [14, 214, .18, .16],
+  [0, 0, .04, 0], [3.6, 14, .04, 0], [liftStart, lift.center, -.12, 0],
+  [liftStart + 2, lift.center, -.22, 0], [liftEnd, lift.center, -.05, 0],
+  [9.9, 37, .04, 0], [12.4, 126, .36, -.22], [14.9, 214, .18, .16],
   [18, 336, .09, 0], [22, 474, .08, 0], [23.3, 500, -.08, 0],
   [23.9, drain, -.52, 0], [24.8, 515, -1.02, .04],
   [25.6, 525, -.48, .01], [26.4, 535, .11, 0], [28.8,602,.26,-.53],
@@ -26,7 +29,7 @@ export function advanceTour(t: number, dt: number, mode: Mode, hidden: boolean) 
 
 export function tourView(t: number, reduced = false) {
   if (reduced) {
-    t = [0, 4, 8, 11, 15, 20, 23, 24, 26, 30, 34, 38, 43, 48, 53, 56, 60]
+    t = [0, 4, 6, 8, 10, 12, 15, 20, 23, 24, 26, 30, 34, 38, 43, 48, 53, 56, 60]
       .filter(mark => mark <= t).at(-1) ?? 0
   }
   const i = keys.findIndex(k => k[0] > t)
@@ -35,9 +38,10 @@ export function tourView(t: number, reduced = false) {
   const f = clamp((t - a[0]) / (b[0] - a[0] || 1))
   const blend = smooth(0, 1, f)
   const s = a[1] + (b[1] - a[1]) * f
-  const p = routeAt(s)
+  const liftProgress = clamp((t - liftStart) / lift.seconds)
+  const p = routeAt(s, liftProgress)
   return {
-    s, x: p.x, y: p.y + 1.7,
+    s, x: p.x, y: p.y + 1.7, liftProgress,
     pitch: a[2] + (b[2] - a[2]) * blend,
     yaw: (heading(s - 9) + heading(s) + heading(s + 8)) / 3 + a[3] + (b[3] - a[3]) * blend,
   }

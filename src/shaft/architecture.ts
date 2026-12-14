@@ -2,11 +2,14 @@ import { Group, LineSegments, Mesh, Points, type Material } from 'three'
 import { Batch, type XYZ } from './batch'
 import { dust, lights, makeSky } from './air'
 import { makeMaterials } from './materials'
-import { sections, routeAt } from './route'
+import { lift, sections, routeAt } from './route'
 import { shadowPosition, type Weather } from './journey'
 import { makeShadow } from './layers/shadow'
 import { waterFeatures } from './water'
 import { courtyard } from './layers/courtyard'
+import { trailer } from './layers/home'
+import { desk } from './home'
+import { liftCar, liftShaft } from './layers/lift'
 import { canyon, skyline, submerged } from './layers/structures'
 
 export type Kit = {
@@ -81,10 +84,26 @@ export function buildShaft() {
     kit.stencil.attach(group, mats.numbers[stencil])
     root.add(group)
     zones.push({ group, near, far })
+    return group
   }
-  zone(-30, 80, 0, courtyard)
+  const home = zone(-30, 80, 0, kit => {
+    courtyard(kit)
+    trailer(kit)
+  })
+  const screen = new Batch()
+  screen.quad([desk.x-.47,1.18,-1.34],[desk.x+.47,1.18,-1.34],
+    [desk.x+.47,1.74,-1.34],[desk.x-.47,1.74,-1.34],0xffffff)
+  screen.attach(home,mats.terminal)
+  const station = zone(-30, 250, 0, liftShaft)
+  const car = new Group(), gate = new Group()
+  const deckMetal = new Batch(), gateMetal = new Batch()
+  liftCar(deckMetal, gateMetal)
+  deckMetal.attach(car, mats.plain)
+  gateMetal.attach(gate, mats.plain)
+  car.add(gate)
+  station.add(car)
   zone(-10, 620, 0, kit => {
-    path(kit, 34, 535)
+    path(kit, lift.exit, 535)
     canyon(kit)
   })
   zone(420, 1050, 1, kit => {
@@ -106,6 +125,8 @@ export function buildShaft() {
     ripple: water.ripple,
     update(time: number, height: number, reduced: boolean, w: Weather, cut: boolean) {
       const { s } = w
+      car.position.y = w.descent * lift.bottom
+      gate.position.y = -1.15 * w.gate
       for (const z of zones) z.group.visible = z.near <= s && s <= z.far
       const { lighting } = mats
       lighting.seconds.value = time

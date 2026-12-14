@@ -2,16 +2,16 @@ import type { Kit } from '../architecture'
 import type { XYZ } from '../batch'
 import { randomSequence } from '../random.ts'
 import { routeAt } from '../route.ts'
-import { gardenPatch } from './courtyard.ts'
 
 // Одна эстакада. Верхняя часть разрезана тремя вертикальными проёмами.
-function viaduct({ stone, red }: Kit, s: number, rise: number, side = 1) {
+function viaduct({ stone, red }: Kit, s: number, rise: number, side = 1, spacing = 37) {
   const { x, y } = routeAt(s)
   const h = y + rise
   stone.box(x,h+3,-s,390,6,9,0x848682,12)
   stone.box(x,h-.38,-s,390,.76,9.3,0x3e4041,12)
-  for (let i=-5; i<=5; i++) {
-    const u = x + side*(21+i*37)
+  const spans = Math.floor(195 / spacing)
+  for (let i=-spans; i<=spans; i++) {
+    const u = x + side*((i + .5)*spacing + 2.5)
     const near = i===0
     stone.box(u, h-117, -s, 14, near ? 213 : 234, 8, 0x6a6c68, 11)
     if (near) {
@@ -28,8 +28,12 @@ export function canyon(kit: Kit) {
   for (let s=44; s<449; s+=19) {
     const {x,y,width} = routeAt(s)
     for (const sign of [-1,1]) {
-      const near = (s<73 || s>167 && s<218 || s>317 && s<348)
-      const r = near ? width/2 + (s > 150 && s < 230 ? 8 : 5.4) : 15+rand()**2*42
+      // Два больших разрыва в застройке. После лифта остаётся только лестница
+      // справа, перед дождём вторая площадка выходит в пустоту с обеих сторон.
+      if (s < 165 && !(s === 44 && sign === 1)) continue
+      if (s > 218 && s < 330) continue
+      const near = s < 348
+      const r = near ? width/2 + (s > 150 && s < 230 ? 10 : 5.4) : 15+rand()**2*42
       const w = 12+rand()*23, h=26+rand()*205
       const u=x+sign*(r+w*.5), wall=x+sign*r
       stone.box(u,h-178,-s,w,356,17,0x8e918f,12)
@@ -54,10 +58,14 @@ export function canyon(kit: Kit) {
       if (!near) stone.box(x+sign*(86+rand()*42),0,-s,21,400,16,0x868988,18)
     }
   }
-  for(const s of [42,51,60]) kit.stone.box(0,14,-s,38,3,4,0x989d99)
-  red.push([-4.9,1,-37],[5.3,-1,-50])
-  for(const s of [91,157,254,339,421]) {
-    viaduct(kit,s,s===157?24:16,s%2?1:-1)
+  // Отдельные силуэты по краям провала, без промежуточных этажей и огней.
+  for (const [x,s,w,top] of [[-69,65,21,82],[93,103,30,156],[-94,152,34,41],
+    [-105,244,32,115],[78,268,16,137],[108,289,27,64],[-65,302,24,31]]) {
+    stone.box(x,top-180,-s,w,360,26,0x777d80,16)
+  }
+  viaduct(kit, 127, 40, 1, 76)
+  for(const s of [339,421]) {
+    viaduct(kit,s,16)
     const { x,y }=routeAt(s)
     for(let i=0;i<3;i++) {
       const p=y+21+i*1.1
@@ -138,7 +146,7 @@ export function submerged(kit: Kit) {
 }
 
 export function skyline(kit: Kit) {
-  const {stone,foliage} = kit
+  const {stone} = kit
   const rand=randomSequence(908)
   for(let s=894;s<1470;s+=28) {
     const {x,y} = routeAt(s)
@@ -172,5 +180,4 @@ export function skyline(kit: Kit) {
     stone.box(0,-8,z,9,6,18,0x858778)
     stone.box(0,-68,z,6,120,7,0x818478)
   }
-  gardenPatch(foliage,1.8,2,-1323.6,.69,41)
 }
