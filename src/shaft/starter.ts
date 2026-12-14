@@ -1,0 +1,42 @@
+export const homeX = 25
+export const homeZ = 2.35
+export const islandRadius = 11.6
+export const spineZ = -16
+export const gateX = -20.8
+export const bulkheadX = 47.4
+export const approach = [
+  { x0: 22.4, x1: 28.4, z0: -18.8, z1: -8.7 },
+  { x0: -21, x1: 28.4, z0: -19, z1: -13 },
+  { x0: -2.5, x1: 2.5, z0: -22, z1: -15.4 },
+  { x0: 34, x1: 48, z0: -4, z1: 2 },
+] as const
+
+export function starterFloor(x: number, z: number) {
+  return Math.hypot(x - homeX, z) <= islandRadius - .22 ||
+    approach.some(a => x >= a.x0 + .22 && x <= a.x1 - .22 && z >= a.z0 + .22 && z <= a.z1 - .22) ||
+    (Math.abs(x) <= 2.25 && z >= -28 && z <= -20)
+}
+
+export const starterPath = [[homeX,homeZ],[homeX,spineZ+.2],[.35,spineZ],[0,-25]] as const
+
+// Arc-length sampling keeps the tour out of the empty space inside the L.
+export function starterView(t: number) {
+  const segments = starterPath.slice(1).map(([x,z],i) =>
+    Math.hypot(x - starterPath[i][0], z - starterPath[i][1]))
+  const total = segments.reduce((a,b)=>a+b,0)
+  const point = (fraction: number) => {
+    let left = Math.min(1, Math.max(0, fraction)) * total
+    for (let i=0;i<segments.length;i++) {
+      const length = segments[i]
+      if(left <= length || i===segments.length-1) {
+        const [x,z]=starterPath[i], [nx,nz]=starterPath[i+1]
+        const k=Math.min(1,left/length)
+        return { x:x+(nx-x)*k, z:z+(nz-z)*k }
+      }
+      left-=length
+    }
+    return { x: 0, z: -25 }
+  }
+  const p=point(t), a=point(t-.025), b=point(t+.04)
+  return {...p,yaw:Math.atan2(a.x-b.x,a.z-b.z)}
+}

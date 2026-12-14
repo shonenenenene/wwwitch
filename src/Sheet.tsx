@@ -3,7 +3,7 @@ import { displayName, jobs, links, records } from './profile'
 import { Bonsai, Desk, Report } from './FieldNotes'
 import s from './Sheet.module.css'
 
-export type Page = 'contacts' | 'resume' | 'controls' | 'desk' | 'tree' | 'report'
+export type Page = 'contacts' | 'resume' | 'controls' | 'desk' | 'tree' | 'shed' | 'report'
 type SheetProps = {
   page: Page
   touch: boolean
@@ -64,7 +64,7 @@ export function Sheet({ page, touch, paused, close, play, navigate, inWorld, pre
     ref.current?.scrollTo(0, 0)
     ref.current?.focus()
   }, [page])
-  const titles = { resume: 'Резюме', contacts: 'Связь', controls: 'Шахта', desk: 'Рабочее место', tree: 'Теплица', report: 'Запись до аварии' }
+  const titles = { resume: 'Резюме', contacts: 'Связь', controls: 'Шахта', desk: 'Рабочее место', tree: 'Бонсай', shed: 'Мастерская', report: 'Запись до аварии' }
   return (
     <dialog ref={ref} className={s.sheet} aria-labelledby="page-heading" onCancel={ev => { ev.preventDefault(); close() }}
       onClick={ev => {
@@ -74,6 +74,13 @@ export function Sheet({ page, touch, paused, close, play, navigate, inWorld, pre
       <section>
         {page === 'desk' ? <Desk navigate={navigate} close={close}/>
         : page === 'tree' ? <Bonsai close={close}/>
+        : page === 'shed' ? <>
+          <h2 id="page-heading">Мастерская</h2>
+          <small>Наряд на ремонт · 04</small>
+          <p className={s.lead}>На верстаке разобранный электромотор. На валу свежая смазка, рядом лежит старый подшипник.</p>
+          <p>«Подшипник заменил. С утра проверю под нагрузкой. Кто брал съёмник, повесьте обратно, пожалуйста».</p>
+          <button className={s.action} onClick={close}>Вернуться во двор →</button>
+        </>
         : page === 'report' ? <Report close={close}/>
         : page === 'resume' ? <Resume report={() => navigate('report')}/> : page === 'contacts' ? <>
           <h2 id="page-heading">Контакты</h2>
@@ -81,7 +88,7 @@ export function Sheet({ page, touch, paused, close, play, navigate, inWorld, pre
           <Contacts/>
         </> : <>
           <h2 id="page-heading">Управление</h2>
-          <p>Вы управляете поисковым роботом. Слева в вагончике остался журнал инженера. Справа за окном растёт бонсай. Пройдите прямо под оранжевой лампой и встаньте в центре лифта. Он спустится сам. Дальше идите по белым огням к водосбросу. За краем вас подхватит течение.</p>
+          <p>Вы управляете поисковым роботом. Слева в вагончике остался журнал инженера. С крыльца справа видны бонсай и лавка, слева открыта мастерская. Идите прямо до поперечного моста и поверните налево. Под оранжевой лампой пройдите в центр лифта «01». Он спустится сам. Дальше идите по белым огням к водосбросу. За краем вас подхватит течение.</p>
           <dl>{(touch ? [
             ['Левый круг', 'Идти, дальше от центра — бежать'], ['Свайп', 'Осмотреться'], ['Кнопка у предмета', 'Осмотреть'], ['↑', 'Прыгнуть'], ['Ⅱ', 'Пауза и меню'],
           ] : [

@@ -9,14 +9,15 @@ const front = -lift.exit
 // Пока кабина наверху, бетонный простенок скрывает мост и небо шахты.
 export function liftShaft({ stone, metal, stencil, white }: Kit) {
   const lintel = lift.bottom + 5.6
-  stone.box(0, lintel + 14, front - 2, 19, 28, 4, 0x70716b, 5)
-  stone.box(0, lintel + .26, front - 2, 19, .52, 4.12, 0x414442)
-  stone.box(0, -21, -lift.entry + 1.5, 15, 42, 3, 0x565854)
-  stone.box(0, 7.3, -lift.center, 13, 3, length, 0x494c49)
+  stone.box(0, lintel + 14, front - 2, 14, 28, 4, 0x70716b, 5)
+  stone.box(0, lintel + .26, front - 2, 14, .52, 4.12, 0x414442)
+  // Не выносить подпорные блоки сквозь криволинейную стенку наружу.
+  stone.box(0, -21.5, -lift.entry + .35, 5.1, 41.8, .7, 0x565854)
+  stone.box(0, 7.3, -lift.center, 7.4, 3, length, 0x494c49)
   for (const sign of [-1, 1]) {
     const x = sign * half
-    stone.box(x + sign * 2.8, -9, -lift.center, 4.5, 52, length + 4, 0x62625f, 6)
-    stone.box(x + sign * 3.5, -14, front - 2, 7, 37, 4, 0x767a78, 6)
+    stone.box(x + sign * .9, -9, -lift.center, .7, 52, length, 0x62625f, 6)
+    stone.box(x + sign * 2.25, -14, front - 2, 4.5, 37, 4, 0x767a78, 6)
     for (const z of [front + .55, -lift.entry - .55]) {
       metal.box(x + sign * .34, -9, z, .43, 40, .52, 0x292c2d)
       metal.box(x + sign * .12, -9, z, .1, 40, .2, 0x8e9394)

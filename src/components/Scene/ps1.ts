@@ -1,4 +1,5 @@
 import { Vector4, NearestFilter, type Material, type Texture } from 'three'
+import { overcastGLSL, weatherMap } from './overcast.ts'
 
 export type PS1MaterialOptions = {
   colorLevels?: number
@@ -7,7 +8,10 @@ export type PS1MaterialOptions = {
 }
 
 export function lightingUniforms() {
-  return { climate: { value: new Vector4(1, 0, 0, 0) }, seconds: { value: 0 }, shadowX: { value: 0 } }
+  return {
+    climate: { value: new Vector4(1, 0, 0, 0) }, seconds: { value: 0 }, shadowX: { value: 0 },
+    overcast: { value: weatherMap() },
+  }
 }
 
 // Оставляем перспективную интерполяцию UV и проекцию вершин Three.js.
@@ -47,6 +51,7 @@ export const shaftMist = `
   float openShaft() {
     return smoothstep(20.,32.,-cameraPosition.z) * (1.-smoothstep(288.,350.,-cameraPosition.z));
   }
+  ${overcastGLSL}
   vec3 shaftHorizon(vec3 dir, float glow) {
     float edge = smoothstep(-.48,.15,dir.y) * (1.-smoothstep(.42,.93,dir.y));
     return vec3(.016,.022,.03) + vec3(.045,.055,.072)*edge + vec3(.21,.24,.27)*glow + climate.w*.56;
@@ -57,7 +62,7 @@ const atmosphere = `
   vec3 ray = vShaft - cameraPosition;
   float dist = max(length(ray), 0.001);
   vec3 dir = ray / dist;
-  float garden = climate.x * (1.-.94*smoothstep(21.,43.,-vShaft.z));
+  float garden = climate.x; // Upper haze follows the lift, not the distant facade.
   float wet = climate.y, day = climate.z, flash = climate.w;
   float night = max(0., 1. - garden - day - wet);
   float depth = max(cameraPosition.y - vShaft.y - 2., 0.);
@@ -83,7 +88,7 @@ const atmosphere = `
   float deep = smoothstep(0.,48.,-p.y-36.);
   vec3 rgb = gl_FragColor.rgb;
   float signal = smoothstep(.91,1.,max(rgb.r,rgb.b));
-  vec3 tint = garden * mix(vec3(.58,.65,.58),vec3(1.48,1.34,.98), lit*patio+.27*(1.-patio))
+  vec3 tint = garden * mix(vec3(.58,.65,.58),vec3(1.23,1.24,1.06), lit*patio+.27*(1.-patio))
             + night * vec3(.51,.542,.55) * (1. - shade*.58 + flash*1.55)
             + wet * vec3(.21,.56,.72) * (.44+.4*pool+.4*(1.-deep))
             + day * mix(vec3(.76,.86,.92), vec3(1.67,1.56,1.24), shade);
@@ -91,7 +96,7 @@ const atmosphere = `
   // У подножия стен свет гаснет. У воды по ним идут слабые блики.
   float ao = clamp((p.y+.2)*.7,.0,1.);
   shaded *= mix(1.,.75+ao*.25, garden * smoothstep(1.8,4.,abs(p.x)));
-  float flicker = wet*(.16+.21*(1.-deep)) + garden*(1.-ao)*smoothstep(1.3,2.3,abs(p.x))*patio*.37;
+  float flicker = wet*(.16+.21*(1.-deep));
   shaded += vec3(.21,.56,.64)*(pool*pool*pool+.53*lace*pool)*flicker;
   shaded *= 1. - .82 * shadow * wet;
   // Вода остаётся в выбоинах на настиле после грозы.
@@ -104,12 +109,17 @@ const atmosphere = `
   shaded += vec3(.71,.81,.82)*sheen*(day*slick*(.16+.53*puddles)+rain*(.07+.15*puddles+.42*flash));
   float opening = openShaft();
   shaded *= 1. - night*opening*.78*smoothstep(22.,88.,dist);
-  float haze = max(dist - 3., 0.) * (garden*.031 + night*mix(.014,.009,opening) + wet*.018 + day*.009)
+  float haze = max(dist - 3., 0.) * (night*mix(.014,.009,opening) + wet*.018 + day*.009)
              + depth * (.036+.056*day);
+  if (garden > 0.) {
+    haze += garden * gardenDensity(p,dir,dist);
+    float light = gardenLight(p);
+    shaded += garden * (1.-signal) * light * (rgb*.46 + vec3(.063,.074,.058));
+  }
   float f = 1.-exp(-pow(haze,1.54));
   f = mix(f, f*.44, wet*(1.-smoothstep(20.,59.,dist)));
   float top = smoothstep(-.55,.7,dir.y);
-  vec3 mist = garden * mix(vec3(.46,.51,.42),vec3(1.,.94,.72),.4*top+glow*.6)
+  vec3 mist = garden * gardenHorizon(dir,glow)
             + night * mix(vec3(.026,.034,.047) + vec3(.19,.21,.23)*glow + flash*.56, shaftHorizon(dir,glow), opening)
             + wet * mix(vec3(.026,.139,.21),vec3(.41,.78,.96),top*top)
             + day * mix(vec3(.74,.82,.83),vec3(1.,.975,.88),glow+.2);
@@ -117,7 +127,7 @@ const atmosphere = `
   float axis = (dir.x - .6*dir.y)/(abs(dir.z)+.32);
   float shafts = .48 + .26*sin(axis*78.+sin(axis*36.)) + .08*cos(axis*270.) + .18*sin(axis*21.);
   float base = smoothstep(.1,.77,dir.y);
-  vec3 veil = vec3(1.,.89,.59)*glow*(.09+.23*shafts)*(garden+day)
+  vec3 veil = glow*(.09+.23*shafts)*vec3(1.,.89,.59)*day
             + vec3(.28,.77,1.)*wet*shafts*(.14*base+.03);
   gl_FragColor.rgb = mix(shaded, mist, f) + veil*smoothstep(.8,13.,dist);
 `

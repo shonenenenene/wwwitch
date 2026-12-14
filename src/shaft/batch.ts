@@ -31,6 +31,18 @@ export class Batch {
     for (const index of faces) this.indices.push(base + index)
   }
 
+  // Use world-space UVs so tiled horizontal slabs share one continuous grid.
+  planarTriangle(a: XYZ, b: XYZ, c: XYZ, color: number, tile: number) {
+    const base = this.positions.length / 3
+    tint.setHex(color)
+    for (const [x, y, z] of [a, b, c]) {
+      this.positions.push(x, y, z)
+      this.colors.push(tint.r, tint.g, tint.b)
+      this.uvs.push(x / tile, z / tile)
+    }
+    this.indices.push(base, base + 1, base + 2)
+  }
+
   quad(a: XYZ, b: XYZ, c: XYZ, d: XYZ, color: number, u = 1, v = 1) {
     const base = this.positions.length / 3
     this.positions.push(...a, ...b, ...c, ...d)
@@ -38,6 +50,18 @@ export class Batch {
     for (let i = 0; i < 4; i++) this.colors.push(tint.r, tint.g, tint.b)
     this.uvs.push(0, 0, u, 0, u, v, 0, v)
     this.indices.push(base, base + 1, base + 2, base, base + 2, base + 3)
+  }
+
+  // Прямоугольник атласа 1024², начало координат в левом верхнем углу.
+  patch(center: XYZ, across: XYZ, up: XYZ, rect: readonly number[], color = 0xffffff) {
+    const [x,y,z] = center
+    const point = (u:number,v:number):XYZ => [
+      x+across[0]*u+up[0]*v,y+across[1]*u+up[1]*v,z+across[2]*u+up[2]*v,
+    ]
+    const [l,t,r,b] = rect.map(n=>n/1024)
+    const offset = this.uvs.length
+    this.quad(point(-.5,-.5),point(.5,-.5),point(.5,.5),point(-.5,.5),color)
+    this.uvs.splice(offset,8,l,1-b,r,1-b,r,1-t,l,1-t)
   }
 
   // Квадратное сечение подходит и для тонких проводов, и для раскосов моста.

@@ -1,5 +1,7 @@
 import { clamp, drain, end, exit, heading, lift, routeAt, smooth } from './route.ts'
 
+import { starterView } from './starter.ts'
+
 export type Mode = 'title' | 'landing' | 'play' | 'tour' | 'pause' | 'finish'
 export const duration = 60
 export const liftStart = 5.6
@@ -31,6 +33,10 @@ export function tourView(t: number, reduced = false) {
   if (reduced) {
     t = [0, 4, 6, 8, 10, 12, 15, 20, 23, 24, 26, 30, 34, 38, 43, 48, 53, 56, 60]
       .filter(mark => mark <= t).at(-1) ?? 0
+  }
+  if (t < liftStart) {
+    const p = starterView(t / liftStart)
+    return { s: -p.z || 0, x: p.x, y: 1.7, liftProgress: 0, pitch: .04, yaw: p.yaw }
   }
   const i = keys.findIndex(k => k[0] > t)
   const b = i < 0 ? keys.at(-1)! : keys[i]

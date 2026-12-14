@@ -95,7 +95,7 @@ export class Soundscape {
     }
     this.filter!.frequency.setTargetAtTime(14500 - 14150 * w.water, now, .075)
     this.drone!.gain.setTargetAtTime(.17 + w.night + w.water * .57, now, .33)
-    const stream = w.garden * .058 + (1 - w.water) * Math.max(0, 1 - Math.abs(w.s - exit) / 18) * .11
+    const stream = (1 - w.water) * Math.max(0, 1 - Math.abs(w.s - exit) / 18) * .11
     this.weatherGain!.gain.setTargetAtTime(stream + w.rain * .33 + w.spray * .89, now, .07)
     this.melody!.gain.setTargetAtTime(.8 - w.night * .49, now, .5)
     if (w.flash > .3 && !this.lastFlash) {

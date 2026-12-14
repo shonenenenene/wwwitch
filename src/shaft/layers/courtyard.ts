@@ -1,50 +1,41 @@
 import type { Kit } from '../architecture'
-import { cabin } from '../home.ts'
-import { randomSequence } from '../random.ts'
-import { courtyardPier, spring } from '../route.ts'
+import { liftDrum } from './liftDrum.ts'
+import { homeX, spineZ } from '../starter.ts'
+import { islandDeck } from './islandDeck.ts'
+import { islandLandmarks } from './islandLandmarks.ts'
+import { islandBackdrop } from './islandBackdrop.ts'
+import { islandServiceyard } from './islandServiceyard.ts'
 
-export function courtyard({stone, metal, stencil, red}: Kit) {
-  const rand = randomSequence(383)
-  const block = stone.box.bind(stone)
-  // Двор с мелким бассейном и утопленным в стену порталом.
-  block(0,-1.23,1,16,1.3,25,0x636347,5)
-  block(0,-.51,(9+cabin.deck)/2,15,1,9-cabin.deck,0x75796a,5)
-  for (let i=0;i<8;i++) {
-    const z=1-i*1.72
-    block(0,-.33,z,2.95,.66,1.69,0xb3af94,4)
-    for (const sign of [-1,1]) block(sign*1.56,-.26,z,.16,.56,1.68,0x89887a,4)
+export function courtyard(kit: Kit) {
+  const {stone,metal}=kit
+  const block=stone.box.bind(stone)
+  islandDeck(kit)
+  block(homeX,-31,1,6.6,61,6.2,0x59645f,6)
+  block(homeX+1,-72,1.3,4.5,31,4.1,0x4e5e58,6)
+  for(const s of [-1,1]) {
+    block(homeX+s*4.4,-3.1,-.8,4.8,3.2,13.8,0x63736a)
+    stone.box(homeX+s*5.7,-9,2,2.1,13,6.4,0x54675b,5)
+    metal.beam([homeX+s*8.6,-1.7,-5.7],[homeX+s*3.1,-10,-1.1],.26,0x3e5149)
   }
-  block(0,-.74,-17,5,1.47,10,0x8c8d7e,5)
-  for (const sign of [-1,1]) {
-    block(sign*9,13,0,3,44,26,sign===1?0x77796a:0x43453b)
-    block(sign*5.7,7,-16,6.4,16,8,0x999780,7)
-    block(sign*7.4,2,-17,1.3,40,9,0x656457)
-    block(sign*3,3,-11.68,1,8,1,0x838470,4)
-    metal.box(sign*2.4,2.1,-13.7,.07,4.2,.22,0xff9f3c)
-    metal.box(sign*2.49,2.1,-13.7,.09,4.5,.4,0x493e32)
-    for (let i=0;i<5;i++) {
-      block(sign*7.25,5,8-i*4.8,.75,18+rand()*12,.88,0x6a6b5b)
-      block(sign*6.86,-.56,-8+i*4,1.42,1.26,4,0x535643)
-    }
+
+  // Перекрёсток читается по швам и редким утопленным светильникам, не по интерфейсу.
+  for(let x=-18;x<=27;x+=2.8) {
+    metal.box(x,.006,spineZ-2.45,.52,.021,.12,0xb7bba2)
+    if(Math.round((x+18)/2.8)%3===0) block(x,-13,spineZ,1.9,25,3.1,0x5c6760)
   }
-  block(0,7.8,-16,5.1,5,8,0x777965)
-  block(0,6,-11.66,7,1.5,1.05,0xa8a792,6)
-  block(-3.9,10,-10,2.6,25,2.8,0x5c6356)
-  block(courtyardPier.x,7,courtyardPier.z,courtyardPier.width,19,courtyardPier.depth,0x3f4339)
-  block(0,6.9,9.7,21,19,2,0x555648)
-  block(0,11.3,-4.5,15,1.6,1.3,0x737765)
-  block(0,12.4,2,15,1.8,3,0x7d7a68)
-  for (let k=0;k<6;k++) block(4+k*.55,5.82,-11.94,.07,11.8,.22,0x55584c)
-  stencil.quad([-.66,5.34,-11.1],[.66,5.34,-11.1],[.66,6.66,-11.1],[-.66,6.66,-11.1],0xf4ecd1)
-  metal.box(3.43,2.69,-11.09,.12,4.96,.07,0xf56b27)
-  metal.box(0,5.15,-11.42,1.92,.17,.18,0x121412)
-  metal.box(0,5.11,-11.29,1.62,.083,.086,0xff6532)
-  red.push([0,5.1,-11.2])
-  // Водосброс во дворе повторяет силуэт больших шлюзов в шахте.
-  const { x, z, lip } = spring
-  block(x,lip-.75,z,2.7,1.44,1.45,0x787c67,3)
-  block(x,lip+.08,z-.17,1.42,.3,1.04,0x242a24,3)
-  block(x,lip+.38,z,2.7,.3,1.54,0x979780,3)
-  block(x,lip-.09,z+.36,1.65,.16,.9,0x474b41,3)
-  for (const sign of [-1,1]) block(x+sign*1.02,lip+.09,z,.66,.28,1.54,0x6a6e5f,3)
+  for(const z of [-6,-8,-10,-12,-14,-19,-21]) {
+    const x=z>-16 ? homeX : 0
+    metal.box(x+1.6,.02,z,.105,.028,.58,0xb5bc9b)
+  }
+  // Низкие фонари обозначают поворот влево, не перекрывая саму развилку.
+  for(const x of [22.8,17,10.5,4]) {
+    metal.box(x,.23,spineZ-2.68,.22,.46,.24,0x46534a)
+    metal.box(x,.49,spineZ-2.63,.18,.082,.14,0xffc694)
+  }
+
+  liftDrum(kit)
+  islandBackdrop(kit)
+
+  islandLandmarks(kit)
+  islandServiceyard(kit)
 }

@@ -1,22 +1,32 @@
-export const flightDuration = 3
-export const landingDuration = 1.35
+import { homeX, homeZ } from '../shaft/starter.ts'
 
-// Наблюдение и высадка идут по разным часам. Сколько бы ни стояло меню,
-// дрон не снижается до команды. Ось взгляда всегда вертикальна.
+export const flightDuration = 2.8
+export const landingDuration = 3.2
+
+const unit = (value: number) => Math.min(1, Math.max(0,value))
+const ease = (value: number) => {
+  const t = unit(value)
+  return t*t*t*(t*(t*6-15)+10)
+}
+const interval = (from: number, to: number, value: number) => ease((value-from)/(to-from))
+const hoverY=5.1, hoverZ=-10.55, eyeY=1.7
+
+// The scene never changes: first find the actual cabin, then descend in front of it,
+// turn slowly towards the route and back through the open doorway at eye height.
 export function droneView(seconds: number, portrait: boolean, reduced = false, landing = 0) {
-  const t = reduced ? 1 : Math.max(0, Math.min(1, seconds / flightDuration))
-  const travel = (1 - t) * (1 - t*t)
-  const k = Math.max(0, Math.min(1, landing / landingDuration))
-  const descent = k*k*(3 - 2*k)
-  const offset = Math.max(0, 1 - k*1.6)
+  const t = reduced ? 1 : unit(seconds / flightDuration)
+  const travel = 1-ease(t)
+  const k = unit(landing / landingDuration)
+  const orbitX = 8.6*travel
+  const x = homeX + orbitX
+  const y = k === 1 ? eyeY : hoverY + 9.2*travel - (hoverY-eyeY)*interval(.02,.62,k)
+  const z = k === 1 ? homeZ : hoverZ+(homeZ-hoverZ)*ease(k) - 1.3*travel
+  const turn = interval(.06,.89,k)
+  const pitch = k === 1 ? 0 : -Math.atan2(y-.8,Math.hypot(orbitX, homeZ+.65-z)) * (1-turn)
+  const yaw = Math.atan2(orbitX,z-homeZ-.65) + Math.PI*turn
+  const framing = portrait ? 70 : 61
   return {
-    x: 16 * travel,
-    y: 108 * Math.pow(4 / 108, descent),
-    z: 61 * travel,
-    pitch: -Math.PI / 2,
-    fov: portrait ? 61 : 46,
-    offsetX: portrait || !offset ? 0 : -.225 * offset,
-    offsetY: portrait ? .23 * offset : .015 * offset,
+    x, y, z, pitch, yaw, fov: framing + (74-framing)*interval(.06,.95,k),
     found: t === 1,
   }
 }

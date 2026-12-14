@@ -2,10 +2,11 @@ import {
   AdditiveBlending, BackSide, BufferGeometry, Float32BufferAttribute, Mesh, Points, ShaderMaterial,
   SphereGeometry,
 } from 'three'
-import { randomSequence } from './random'
+import { randomSequence } from './random.ts'
 import type { XYZ } from './batch'
-
-import { shaftMist, type lightingUniforms } from '@/components/Scene/ps1'
+import { cabin } from './home.ts'
+import { homeX } from './starter.ts'
+import { shaftMist, type lightingUniforms } from '../components/Scene/ps1.ts'
 
 export function makeSky(lighting: ReturnType<typeof lightingUniforms>) {
   const sky = new Mesh(new SphereGeometry(480, 32, 18), new ShaderMaterial({
@@ -31,6 +32,12 @@ export function makeSky(lighting: ReturnType<typeof lightingUniforms>) {
       void main() {
         vec3 dir = normalize(vDir);
         vec3 sun = normalize(vec3(.32,.54,-1.));
+        float horizonGlow = pow(max(dot(dir,sun),0.),8.);
+        if (climate.x >= 1.) {
+          vec3 overcastSky = gardenHorizon(dir,horizonGlow);
+          gl_FragColor = vec4(floor(overcastSky*46.+.5)/46.,1.);
+          return;
+        }
         vec2 p = dir.xz / (max(dir.y,0.) + .13);
         p.y *= 2.8; p.x += seconds*.009;
         float clouds = noise(p*1.6)*.52 + noise(p*4.4)*.26 + noise(p*11.)*.14 + noise(p*27.)*.08;
@@ -41,15 +48,18 @@ export function makeSky(lighting: ReturnType<typeof lightingUniforms>) {
         vec3 daylight = mix(vec3(.85,.89,.87), vec3(.24,.34,.44), smoothstep(.025,.7,dir.y));
         daylight += (clouds-.5)*smoothstep(.0,.24,dir.y)*1.13;
         daylight += vec3(.48,.4,.29)*glow + .58*exp(-d*d*36.);
-        vec3 sky = climate.x * mix(vec3(.53,.61,.52),vec3(.99,.93,.7),.55*above+.45*glow)
+        vec3 sky = climate.x * gardenHorizon(dir,horizonGlow)
           + climate.y * mix(vec3(.026,.139,.21),vec3(.41,.78,.96),above*above)
           + climate.z * daylight
           + night*mix((vec3(.025,.032,.04)+vec3(.16,.18,.22)*glow+climate.w*.56)*(.5+clouds),
-                      shaftHorizon(dir,pow(max(dot(dir,sun),0.),8.)),openShaft());
-        gl_FragColor = vec4(floor(sky * 47.) / 47.,1.);
+                      shaftHorizon(dir,horizonGlow),openShaft());
+        // Наверху квантуем так же, как бетон: без контура на границе тумана.
+        float levels = mix(47.,46.,climate.x);
+        gl_FragColor = vec4(floor(sky * levels + .5*climate.x) / levels,1.);
       }
     `,
   }))
+  sky.material.addEventListener('dispose', () => lighting.overcast.value.dispose())
   sky.frustumCulled = false
   sky.renderOrder = 10
   return sky
@@ -86,26 +96,74 @@ export function lights(positions: XYZ[], red: boolean) {
   return new Points(geometry, material)
 }
 
-export function dust() {
+export function dust(lighting: ReturnType<typeof lightingUniforms>) {
   const rand = randomSequence(1134)
   const geometry = new BufferGeometry()
+  // Первые 420 точек — прежняя пыль нижней шахты. Второй поток гаснет при спуске.
   const points = Array.from({ length: 420 }, () => [(rand() - .5) * 32, rand() * 18, rand() * 36])
+  const flutter = new Float32Array((points.length+1080)*2)
+  for (let i=0; i<1080; i++) {
+    flutter[points.length*2] = .12+.88*rand()
+    flutter[points.length*2+1] = rand()*6.283
+    points.push([rand()*30,rand()*13,rand()*30])
+  }
   geometry.setAttribute('position', new Float32BufferAttribute(points.flat(), 3))
+  geometry.setAttribute('flutter', new Float32BufferAttribute(flutter, 2))
   const material = new ShaderMaterial({
-    uniforms: { time: { value: 0 } },
+    uniforms: { time: { value: 0 }, climate: lighting.climate },
     vertexShader: `
       uniform float time;
-      varying float alpha;
+      uniform vec4 climate;
+      attribute vec2 flutter;
+      varying float alpha, flake, tilt;
       void main() {
-        vec3 pos = vec3(mod(position.x-cameraPosition.x+time*.22,32.)-16.,mod(position.y-cameraPosition.y-time*.1,18.)-6.,
-                        mod(position.z-cameraPosition.z,36.)-18.);
-        vec4 mv = viewMatrix*vec4(pos+cameraPosition,1.);
+        flake = flutter.x;
+        tilt = 0.;
+        if ((flake > 0. && climate.x == 0.) || (flake == 0. && climate.x == 1.)) {
+          gl_Position = vec4(3.,3.,1.,1.);
+          gl_PointSize = 1.;
+          alpha = 0.;
+          return;
+        }
+        if (flake == 0.) {
+          vec3 pos = vec3(mod(position.x-cameraPosition.x+time*.22,32.)-16.,mod(position.y-cameraPosition.y-time*.1,18.)-6.,
+                          mod(position.z-cameraPosition.z,36.)-18.);
+          vec4 mv = viewMatrix*vec4(pos+cameraPosition,1.);
+          gl_Position = projectionMatrix*mv;
+          gl_PointSize = 1.+step(-4.,mv.z);
+          alpha = (1.-smoothstep(3.,16.,length(pos)))*smoothstep(.2,1.3,-mv.z)*.68*(1.-climate.x);
+          return;
+        }
+        float motion = flutter.y + time*(.64+.47*flake);
+        vec3 wind = vec3(.32+flake*.16,-.062-flake*.16,-.085)*time;
+        wind += vec3(.29*sin(motion),.13*cos(motion),.31*sin(.47*motion));
+        vec3 span = vec3(30.,13.,30.);
+        vec3 pos = mod(position+wind-cameraPosition,span)-span*.5;
+        vec3 world = pos+cameraPosition;
+        vec4 mv = viewMatrix*vec4(world,1.);
         gl_Position = projectionMatrix*mv;
-        gl_PointSize = 1.+step(-4.,mv.z);
-        alpha = (1.-smoothstep(3.,16.,length(pos)))*smoothstep(.2,1.3,-mv.z);
+        gl_PointSize = clamp((7.+14.*flake)/max(-mv.z,.1),1.25,5.4);
+        tilt = .75*sin(motion);
+        float mask = smoothstep(.5,1.7,-mv.z)*(1.-smoothstep(6.,14.,length(pos)));
+        mask *= 1.-smoothstep(5.,6.5,abs(pos.y));
+        if (abs(world.x-${homeX.toFixed(2)})<${cabin.half} &&
+            world.z>${cabin.front} && world.z<${cabin.back} && world.y<${cabin.height}) mask=0.;
+        alpha = climate.x*mask*(.46+.33*flake+.13*sin(motion*1.5));
       }
     `,
-    fragmentShader: `varying float alpha; void main(){gl_FragColor=vec4(.95,.86,.73,alpha*.68);}`,
+    fragmentShader: `
+      varying float alpha, flake, tilt;
+      void main(){
+        if (flake == 0.) {
+          gl_FragColor = vec4(.95,.86,.73,alpha);
+          return;
+        }
+        vec2 uv = gl_PointCoord-.5;
+        uv.x = (uv.x+uv.y*tilt)*1.3;
+        float edge = 1.-smoothstep(.18,.56,length(uv));
+        vec3 tone = mix(vec3(.69,.77,.71),vec3(.94,.91,.77),flake);
+        gl_FragColor = vec4(tone,alpha*edge);
+      }`,
     transparent: true, depthWrite: false,
   })
   const mesh = new Points(geometry, material)

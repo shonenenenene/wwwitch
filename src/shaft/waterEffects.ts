@@ -10,16 +10,16 @@ import { smooth, waterLevel } from './route'
 
 type Scalar = { value: number }
 
-export function makeSpray(flows: Cascade[], small: boolean, seconds: Scalar, flash: Scalar) {
+export function makeSpray(flows: Cascade[], seconds: Scalar, flash: Scalar) {
   const rand = randomSequence(910)
   const geometry = new BufferGeometry()
   const positions = [], seeds = []
   for (const f of flows) {
-    for (let i = 0; i < (small ? 100 : 180); ++i) {
+    for (let i = 0; i < 180; ++i) {
       const along = (rand() - .5) * f.width
       positions.push(
         f.x + f.dx * f.reach + along * f.dz,
-        small ? f.bottom + .05 : waterLevel,
+        waterLevel,
         f.z + f.dz * f.reach - along * f.dx,
       )
       seeds.push(rand(), rand(), rand(), i % 5 === 0 ? 1 : 0)
@@ -28,7 +28,7 @@ export function makeSpray(flows: Cascade[], small: boolean, seconds: Scalar, fla
   geometry.setAttribute('position', new Float32BufferAttribute(positions, 3))
   geometry.setAttribute('seed', new Float32BufferAttribute(seeds, 4))
   const fog = new Points(geometry, new ShaderMaterial({
-    uniforms: { seconds, flash, scale: { value: small ? .085 : 1 } },
+    uniforms: { seconds, flash, scale: { value: 1 } },
     transparent: true, depthWrite: false,
     vertexShader: `
       uniform float seconds, scale;

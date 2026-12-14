@@ -12,7 +12,7 @@ function move(p, input, seconds) {
 }
 
 test('Можно отступить с порога, а стоя в центре — доехать без ввода', () => {
-  const p = { ...spawn(), z: -lift.entry - .4 }
+  const p = { ...spawn(), x: 0, z: -lift.entry - .4 }
   const input = { ...neutral(), forward: -1 }
   move(p, input, .4)
   assert.ok(-p.z < lift.entry && p.liftProgress === 0)
@@ -43,7 +43,7 @@ test('Можно отступить с порога, а стоя в центре
 })
 
 test('Прыжок с разбега не проскакивает лифт. Возврат во время спуска начинает путь в саду', () => {
-  const p = { ...spawn(), z: -lift.entry }
+  const p = { ...spawn(), x: 0, z: -lift.entry }
   const input = { ...neutral(), jump: true, run: true, forward: 1 }
   move(p, input, .55)
   assert.ok(-p.z >= lift.center && -p.z < lift.exit && !p.grounded && p.liftProgress === 0)
@@ -54,7 +54,7 @@ test('Прыжок с разбега не проскакивает лифт. В�
 })
 
 test('Платформа, камера, освещение и ограждение синхронны при проходе и перемотке', () => {
-  const p = { ...spawn(), z: -lift.center }
+  const p = { ...spawn(), x: 0, z: -lift.center }
   const input = { ...neutral(), forward: 1, run: true }
   const frames = Math.round(lift.seconds * 120)
   let garden = 1

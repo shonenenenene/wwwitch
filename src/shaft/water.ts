@@ -1,14 +1,13 @@
 import {
   BufferGeometry, DoubleSide, Float32BufferAttribute, Group, Matrix4, Mesh, PlaneGeometry,
-  ShaderMaterial, UnsignedByteType, Vector2, Vector4,
+  ShaderMaterial, UnsignedByteType, Vector4,
 } from 'three'
 import { Reflector } from 'three/addons/objects/Reflector.js'
 import type { Weather } from './journey'
-import { basinHeight, drain, drainCenter, pondLevel, routeAt, spring, streamStart, waterLevel } from './route'
+import { basinHeight, drain, drainCenter, routeAt, streamStart, waterLevel } from './route'
 import { curtainFragment, mirrorFragment, mirrorVertex, surfaceVertex, vortexFragment } from './waterShaders'
 import { makePrecipitation, makeSpray, waterLens } from './waterEffects'
 
-const impact = new Vector2(spring.x, spring.z + .76 + spring.reach)
 const lip = routeAt(drain).y + .042
 const sheet = { transparent: true, depthWrite: false, side: DoubleSide, forceSinglePass: true }
 
@@ -60,7 +59,7 @@ export function waterFeatures() {
   const common = { seconds, flash, wakes: { value: wakes } }
   const weather = makePrecipitation(seconds)
   const lens = waterLens()
-  const drainGroup = new Group(), courtyard = new Group()
+  const drainGroup = new Group()
 
   // Один буфер на все три плоских участка. Обновляем его только там,
   // где поверхность в поле зрения. Под водой рисуем нижнюю грань без отражения.
@@ -74,8 +73,8 @@ export function waterFeatures() {
   const target = mirror.getRenderTarget()
   target.texture.type = UnsignedByteType
   const mirrorMat = mirror.material as ShaderMaterial
-  const garden = { value: 1 }, flood = { value: 0 }
-  Object.assign(mirrorMat.uniforms, common, { garden, flood, spring: { value: impact } })
+  const flood = { value: 0 }
+  Object.assign(mirrorMat.uniforms, common, { flood })
   Object.assign(mirrorMat, sheet)
   mirror.rotation.x = -Math.PI / 2
   mirror.renderOrder = 1
@@ -101,13 +100,13 @@ export function waterFeatures() {
   basin.renderOrder = 1
   drainGroup.add(basin)
 
-  function addFalls(parent: Group, flows: Cascade[], small: boolean) {
+  function addFalls(parent: Group, flows: Cascade[]) {
     const mesh = new Mesh(cascadeGeometry(flows), new ShaderMaterial({
-      ...sheet, uniforms: { ...common, small: { value: Number(small) } },
+      ...sheet, uniforms: { ...common },
       vertexShader: surfaceVertex, fragmentShader: curtainFragment,
     }))
     mesh.renderOrder = 2
-    parent.add(mesh, makeSpray(flows, small, seconds, flash))
+    parent.add(mesh, makeSpray(flows, seconds, flash))
   }
   const falls: Cascade[] = []
   for (const side of [-1, 1]) {
@@ -120,11 +119,8 @@ export function waterFeatures() {
     falls.push({ x: side * 17, y: 29, z: -552, width: 18, reach: 10, dx: 0, dz: 1, bottom: waterLevel - 1 })
   }
   falls.push({ x: 0, y: lip, z: -drain, width: 12, reach: 7, dx: 0, dz: -1, bottom: waterLevel - 1 })
-  addFalls(drainGroup, falls, false)
-  addFalls(courtyard, [{
-    x: spring.x, y: spring.lip, z: spring.z + .76, width: 1.22, reach: spring.reach, dx: 0, dz: 1, bottom: pondLevel - .05,
-  }], true)
-  root.add(courtyard, drainGroup, mirror, weather.root, lens.mesh)
+  addFalls(drainGroup, falls)
+  root.add(drainGroup, mirror, weather.root, lens.mesh)
   let cursor = 0
   return {
     root,
@@ -136,16 +132,11 @@ export function waterFeatures() {
       const { s } = w
       seconds.value = t
       flash.value = w.flash
-      courtyard.visible = w.garden > 0
       drainGroup.visible = s > 348 && s < 625
-      garden.value = Number(courtyard.visible)
       flood.value = Number(drainGroup.visible)
-      mirror.visible = courtyard.visible || (drainGroup.visible && s < drain + 9) ||
+      mirror.visible = (drainGroup.visible && s < drain + 9) ||
         (s > 817 && s < 1070 && w.depth < 19)
-      if (courtyard.visible) {
-        mirror.scale.set(15, 13.5, 1)
-        mirror.position.set(0, pondLevel, -5.25)
-      } else if (drainGroup.visible) {
+      if (drainGroup.visible) {
         mirror.scale.set(12, drain - streamStart, 1)
         mirror.position.set(0, lip, -(streamStart + drain) / 2)
       } else {

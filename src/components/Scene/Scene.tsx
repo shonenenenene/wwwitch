@@ -2,8 +2,7 @@ import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { PerspectiveCamera } from 'three'
 import { buildShaft } from '@/shaft/architecture'
-import { buildRooftop } from '@/intro/rooftop'
-import { landingDuration } from '@/intro/flight'
+import { droneView, flightDuration, landingDuration } from '@/intro/flight'
 import { advanceTour, duration, tourView, usesTourCamera, type Mode } from '@/shaft/tour'
 import { end, layerAt } from '@/shaft/route'
 import { nearby } from '@/shaft/home'
@@ -34,9 +33,8 @@ type Props = {
 }
 
 function Shaft({ mode, input, player, reduced, sound, onLayer, onNearby, onFinish, tour, slider, hidden, onReady, onError, found, onFound, onLanded }: Props) {
-  const { scene, gl, size, setDpr, camera, clock, advance, invalidate } = useThree()
+  const { scene, gl, size, setDpr, camera, clock, advance } = useThree()
   const shaft = useRef<ReturnType<typeof buildShaft> | null>(null)
-  const rooftop = useRef<ReturnType<typeof buildRooftop> | null>(null)
   const flight = useRef(0)
   const landing = useRef(0)
   const lastLayer = useRef(-1)
@@ -44,12 +42,6 @@ function Shaft({ mode, input, player, reduced, sound, onLayer, onNearby, onFinis
   const time = useRef(0)
   const previous = useRef<Weather | undefined>(undefined)
   const ready = useRef(false)
-
-  // И пауза, и остановившийся дрон рисуются по запросу. Возврат в меню
-  // требует одного нового кадра, даже если размеры окна не менялись.
-  useLayoutEffect(() => {
-    if (mode === 'title' && !hidden && !manualFrames) invalidate()
-  }, [mode, hidden, invalidate])
 
   // В режиме проверки Playwright продвигает те же кадры, что и обычный рендер.
   useEffect(() => {
@@ -79,17 +71,13 @@ function Shaft({ mode, input, player, reduced, sound, onLayer, onNearby, onFinis
 
   useLayoutEffect(() => {
     const world = buildShaft()
-    const roof = buildRooftop()
-    rooftop.current = roof
     shaft.current = world
-    world.root.visible = false
-    scene.add(world.root, roof.root)
+    scene.add(world.root)
     const canvas = gl.domElement
     canvas.addEventListener('webglcontextlost', onError)
     return () => {
       canvas.removeEventListener('webglcontextlost', onError)
-      scene.remove(world.root, roof.root)
-      roof.dispose()
+      scene.remove(world.root)
       world.dispose()
     }
   }, [scene, gl, onError])
@@ -97,36 +85,35 @@ function Shaft({ mode, input, player, reduced, sound, onLayer, onNearby, onFinis
   useFrame(({ camera, size }, delta) => {
     if (!(camera instanceof PerspectiveCamera)) return
     if (hidden || mode === 'pause') return
-    const roof = rooftop.current, world = shaft.current
-    if (!roof || !world) return
-    roof.root.visible = mode === 'title' || mode === 'landing'
-    world.root.visible = !roof.root.visible
-    if (roof.root.visible) {
-      scene.background = roof.sky
-      if (mode === 'landing') {
-        landing.current += Math.min(delta, .1)
-        roof.frame(camera, size.width, size.height, flight.current, true, landing.current)
-        if (reduced || landing.current >= landingDuration) onLanded()
-        return
+    const world = shaft.current
+    if (!world) return
+    const dt = Math.min(delta, .1)
+    time.current += dt
+    if (mode === 'title' || mode === 'landing') {
+      if (mode === 'title') landing.current = 0
+      const scanned = found || reduced || flight.current >= flightDuration
+      if (!scanned) flight.current = Math.min(flightDuration, flight.current + dt)
+      else if (mode === 'landing') landing.current = Math.min(landingDuration, landing.current + dt)
+      const view = droneView(flight.current, size.width <= size.height, reduced || found, landing.current)
+      camera.position.set(view.x, view.y, view.z)
+      camera.rotation.set(view.pitch, view.yaw, 0, 'YXZ')
+      if (view.fov !== camera.fov) {
+        camera.fov = view.fov
+        camera.updateProjectionMatrix()
       }
-      landing.current = 0
-      if (ready.current && !found) flight.current += Math.min(delta, .25)
-      const detected = roof.frame(camera, size.width, size.height, flight.current, reduced || found)
-      if (!found && detected) onFound()
+      const atmosphere = weather(-view.z, view.y, time.current, reduced, view.x, 0)
+      world.update(reduced ? 0 : time.current, gl.domElement.height, reduced, atmosphere, !ready.current)
+      sound.update(atmosphere, false)
+      previous.current = undefined
+      lastItem.current = null
+      if (!found && view.found) onFound()
       if (!ready.current) {
         ready.current = true
         onReady()
       }
+      if (mode === 'landing' && (reduced || landing.current >= landingDuration)) onLanded()
       return
     }
-    if (camera.view?.enabled) {
-      scene.background = null
-      camera.clearViewOffset()
-      lastItem.current = null
-      previous.current = undefined
-    }
-    const dt = Math.min(delta, .1)
-    time.current += dt
     if (mode === 'play') {
       const wasGrounded = player.grounded
       const travel = player.travel
@@ -203,7 +190,7 @@ export default function Scene(props: Props) {
   return (
     <Canvas className={styles.canvas}
       dpr={.86}
-      frameloop={manualFrames ? 'never' : props.hidden || props.mode === 'pause' || (props.found && props.mode === 'title') ? 'demand' : 'always'}
+      frameloop={manualFrames ? 'never' : props.hidden || props.mode === 'pause' || (props.reduced && props.found && props.mode === 'title') ? 'demand' : 'always'}
       camera={{ near: .045, far: 550, fov: 62 }}
       gl={{ antialias: false, alpha: false, powerPreference: 'high-performance' }}
       flat

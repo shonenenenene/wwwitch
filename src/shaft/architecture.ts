@@ -1,13 +1,27 @@
 import { Group, LineSegments, Mesh, Points, type Material } from 'three'
 import { Batch, type XYZ } from './batch'
 import { dust, lights, makeSky } from './air'
-import { makeMaterials } from './materials'
+import { makeMaterials, yardMaterials } from './materials'
 import { lift, sections, routeAt } from './route'
 import { shadowPosition, type Weather } from './journey'
 import { makeShadow } from './layers/shadow'
 import { waterFeatures } from './water'
+import { yardLight } from './layers/yardLight'
 import { courtyard } from './layers/courtyard'
-import { bridgePipe, greenhouse } from './layers/home'
+import { upperTransfer } from './layers/upperTransfer'
+import { sectorSigns } from './sectorSigns'
+import { homeX, homeZ } from './starter'
+import { bridgePipe } from './layers/home'
+import { repairShed } from './layers/repairShed'
+import { yardBonsai } from './layers/yardBonsai'
+import { diagnosticCart, rearYardProps } from './layers/rearYardProps'
+import { salvageBench } from './layers/salvageBench'
+import { cartTools, looseTools, shopTools } from './layers/looseTools'
+import { livedInYard, teaBreak, workshopApron } from './layers/yardDetails'
+import { cartPivot, repairShedSite, seatPivot, pivotPoint, type Pivot } from './repairYard'
+import { workshop } from './layers/workshop'
+import { garageLight } from './layers/garageLight'
+import { serviceCourt } from './layers/serviceCourt'
 import { trailer } from './cabin'
 import { liftCar, liftShaft } from './layers/lift'
 import { canyon, skyline, submerged } from './layers/structures'
@@ -16,6 +30,8 @@ export type Kit = {
   stone: Batch
   metal: Batch
   foliage: Batch
+  photos: Batch
+  posters: Batch
   white: XYZ[]
   red: XYZ[]
   stencil: Batch
@@ -72,26 +88,63 @@ function path(kit: Kit, start: number, stop: number) {
 export function buildShaft() {
   const root = new Group()
   const mats = makeMaterials()
+  const screen = new Batch()
+  const cabin = trailer(screen, mats.lighting)
+  const yard = yardMaterials(mats.lighting,cabin.material.map!)
   const red: XYZ[] = [], white: XYZ[] = []
   const zones: { group: Group, near: number, far: number }[] = []
-  function zone(near: number, far: number, stencil: number, build: (kit: Kit) => void) {
+  function zone(near: number, far: number, stencil: number, build: (kit: Kit) => void, masonry = mats.stone) {
     const group = new Group()
-    const kit = { stone: new Batch(), metal: new Batch(), foliage: new Batch(), stencil: new Batch(), red, white }
+    const kit = { stone: new Batch(), metal: new Batch(), foliage: new Batch(),
+      photos: new Batch(), posters: new Batch(), stencil: new Batch(), red, white }
     build(kit)
-    kit.stone.attach(group, mats.stone)
+    kit.stone.attach(group, masonry)
     kit.metal.attach(group, mats.plain)
     kit.foliage.attach(group, mats.leaves)
+    kit.photos.attach(group,yard.photos)
+    kit.posters.attach(group,yard.posters)
     kit.stencil.attach(group, mats.numbers[stencil])
     root.add(group)
     zones.push({ group, near, far })
     return group
   }
-  const home = zone(-30, 80, 0, kit => {
-    courtyard(kit)
-    greenhouse(kit.metal,kit.foliage)
+  zone(-30, 76, 0, courtyard).add(yardLight())
+  const transfer = zone(-30, lift.exit + 1, 0, upperTransfer, mats.castConcrete)
+  transfer.add(...sectorSigns(mats.lighting))
+  // Собираем мастерскую, лавку и тележку в собственных осях. Тот же поворот у коллизий.
+  function place(pivot: Pivot, build: (kit: Kit) => void) {
+    const group = zone(-30, lift.exit + 1, 0, build)
+    const [x,z] = pivotPoint(pivot,0,0)
+    group.position.set(x,0,z)
+    group.rotation.y = pivot.yaw
+    return group
+  }
+  const bulbs: XYZ[] = []
+  const garage=place(repairShedSite, kit => {
+    repairShed(kit)
+    workshopApron(kit)
+    shopTools(kit)
+    workshop(kit,bulbs)
   })
-  const screen = new Batch()
-  home.add(trailer(screen))
+  garageLight(garage,bulbs)
+  place(cartPivot, kit => {
+    diagnosticCart(kit)
+    cartTools(kit)
+  })
+  place(seatPivot, kit => {
+    salvageBench(kit)
+    teaBreak(kit)
+  })
+  zone(-30, lift.exit + 1, 0, kit => {
+    yardBonsai(kit)
+    rearYardProps(kit)
+    livedInYard(kit)
+    looseTools(kit)
+    serviceCourt(kit)
+  })
+  const home = zone(-30, 76, 0, () => {})
+  home.position.set(homeX,0,homeZ)
+  home.add(cabin)
   screen.attach(home,mats.terminal)
   const station = zone(-30, 250, 0, kit => {
     liftShaft(kit)
@@ -104,7 +157,8 @@ export function buildShaft() {
   gateMetal.attach(gate, mats.plain)
   car.add(gate)
   station.add(car)
-  zone(-10, 620, 0, kit => {
+  // The lower canyon wall would close the fog slit behind the upper footbridge.
+  zone(lift.center, 620, 0, kit => {
     path(kit, lift.exit, 535)
     canyon(kit)
   })
@@ -117,7 +171,7 @@ export function buildShaft() {
     skyline(kit)
   })
 
-  const sky = makeSky(mats.lighting), motes = dust()
+  const sky = makeSky(mats.lighting), motes = dust(mats.lighting)
   const beacons = [lights(red, true), lights(white, false)]
   const water = waterFeatures()
   const shadow = makeShadow()

@@ -1,5 +1,6 @@
 import { checkpoints, clamp, courtyardWalls, depthAt, end, heading, lift, liftPose, routeAt } from './route.ts'
 import { jumpLimit } from './home.ts'
+import { homeX, homeZ, islandRadius, starterFloor } from './starter.ts'
 
 export type Input = {
   forward: number
@@ -18,7 +19,7 @@ export function spawn(checkpoint = 0) {
   const s = checkpoints[checkpoint]
   const { x, y } = routeAt(s)
   return {
-    x, y, z: -s, vx: 0, vy: 0, vz: 0, grounded: true,
+    x: checkpoint === 0 ? homeX : x, y, z: checkpoint === 0 ? homeZ : -s, vx: 0, vy: 0, vz: 0, grounded: true,
     grace: .09, travel: 0, checkpoint, falling: false, boost: 0,
     liftProgress: s < lift.center ? 0 : 1,
   }
@@ -62,19 +63,36 @@ export function step(p: Player, input: Input, dt: number) {
   const before = routeAt(-p.z, p.liftProgress)
   const prevX = p.x, prevZ = p.z
   const downstairs = p.liftProgress === 1
-  const minS = downstairs ? lift.entry + .35 : -8.5
+  const minS = downstairs ? lift.entry + .35 : -islandRadius
   const maxS = downstairs ? end + 7 : lift.exit - .65
   let s = clamp(-p.z - p.vz * dt, minS, maxS)
   let next = routeAt(s, p.liftProgress)
   let x = p.x + p.vx * dt
-  if (s < 14) {
-    for (const [cx, cz, w, d] of courtyardWalls) {
-      if (Math.abs(x - cx) >= w / 2 + .22 || Math.abs(-s - cz) >= d / 2 + .22) continue
-      if (Math.abs(p.x - cx) >= w / 2 + .22) x = p.x
-      else {
-        s = -p.z
-        next = before
+  const atStart = !downstairs && Math.min(-p.z, s) < lift.entry
+  if (atStart) {
+    // Keep side routes on the deck; only the centre throat connects to the lift.
+    if (!starterFloor(x, -s)) {
+      if (starterFloor(p.x, -s)) x = p.x
+      else if (starterFloor(x, p.z)) s = -p.z
+      else { x = p.x; s = -p.z }
+      next = routeAt(s, p.liftProgress)
+    }
+    for (const [cx, cz, w, d, angle=0] of courtyardWalls) {
+      // Проверка в осях предмета позволяет скользить вдоль косой стены.
+      const cos = Math.cos(angle), sin = Math.sin(angle)
+      const u = (x-cx)*cos + (s+cz)*sin
+      const v = (x-cx)*sin - (s+cz)*cos
+      if (Math.abs(u) >= w/2+.22 || Math.abs(v) >= d/2+.22) continue
+      const du = (p.x-x)*cos - (p.z+s)*sin
+      const dv = (p.x-x)*sin + (p.z+s)*cos
+      if (Math.abs(u+du) >= w/2+.22) {
+        x += du*cos
+        s += du*sin
+      } else {
+        x += dv*sin
+        s -= dv*cos
       }
+      next = routeAt(s,p.liftProgress)
     }
   }
 
@@ -102,7 +120,7 @@ export function step(p: Player, input: Input, dt: number) {
   const inside = Math.abs(p.x - before.x) <= before.width / 2
   const solid = next.span.border === 'wall' || next.span.border === 'lift' ||
     (next.span.border === 'rail' && inside && p.y < next.y + 1.03)
-  if (solid && !p.falling) {
+  if (solid && !p.falling && (!atStart || s >= lift.entry)) {
     const margin = next.span.border === 'lift' ? .5 : .25
     x = next.x + clamp(dx, margin - half, half - margin)
   }
@@ -110,13 +128,13 @@ export function step(p: Player, input: Input, dt: number) {
   p.z = -s
   p.vy -= (wet ? 7 : 21) * dt
   p.y += p.vy * dt
-  const limit = jumpLimit(x, p.z)
+  const limit = atStart ? jumpLimit(x - homeX, p.z) : Infinity
   if (p.y > limit) {
     p.y = limit
     p.vy = Math.min(0, p.vy)
   }
   if (p.y < next.y - .35) p.falling = true
-  const onFloor = !p.falling && Math.abs(x - next.x) <= half
+  const onFloor = !p.falling && (atStart && s < lift.entry ? starterFloor(x, p.z) : Math.abs(x - next.x) <= half)
   p.grounded = onFloor && (p.grounded || (p.vy <= 0 && p.y <= next.y))
   if (p.grounded) {
     p.y = next.y

@@ -8,9 +8,8 @@ export function kitchen(m: CabinMesh) {
   const [x,z,w,d] = furniture.kitchen
   const face=z-d/2
   // Низ и навесная секция. Справа от входящего стоит низкий холодильник.
-  b(x,.46,z,w,.87,d,'birch')
+  b(x,.3725,z,w,.695,d,'birch')
   b(x,.08,face,w,.11,.015,0x48392b)
-  b(.38,.918,z,1.44,.05,d+.05,chrome)
   for(const cx of [.746,.018]) {
     b(cx,.5,face-.014,.704,.77,.038,'wood',1.17)
     b(cx+.33,.78,face-.05,.025,.048,.022,knob)
@@ -46,14 +45,33 @@ export function kitchen(m: CabinMesh) {
   b(.122,1.126,1.315,.73,.339,.022,'wood',.84)
 
   // Раковина, подвесной бачок, маленькое зеркало и вытяжка.
-  b(.755,.947,.976,.57,.012,.42,0x646563)
-  for(const s of [-1,1]){
-    b(.755+s*.274,.958,.976,.019,.017,.427,chrome)
-    b(.755,.958,.976+s*.204,.562,.017,.019,chrome)
+  // Проём в столешнице и корпусе: четыре полосы вокруг настоящей чаши.
+  const sinkX=.755, sinkZ=.976, halfW=.265, halfD=.195
+  const left=sinkX-halfW, right=sinkX+halfW, near=sinkZ-halfD, far=sinkZ+halfD
+  function surround(x0:number,x1:number,z0:number,z1:number,y:number,h:number,finish:'birch'|number) {
+    b((x0+left)/2,y,(z0+z1)/2,left-x0,h,z1-z0,finish)
+    b((right+x1)/2,y,(z0+z1)/2,x1-right,h,z1-z0,finish)
+    b(sinkX,y,(z0+near)/2,halfW*2,h,near-z0,finish)
+    b(sinkX,y,(far+z1)/2,halfW*2,h,z1-far,finish)
   }
-  m.top(.755,.955,.976,.537,.389,'basket')
-  b(.691,1.47,1.207,.318,.305,.237,0x097abf)
-  r([.691,1.619,1.207],[.691,1.7,1.207],.068,0x574fa3,9,.057)
+  surround(x-w/2,x+w/2,face,z+d/2,.8075,.175,'birch')
+  surround(-.34,1.1,face-.025,z+d/2+.025,.918,.05,chrome)
+  const rim=.958, floor=.764
+  for(const s of [-1,1]){
+    b(sinkX+s*(halfW+.009),.951,sinkZ,.022,.016,.43,0xc0c7ca)
+    b(sinkX,.951,sinkZ+s*(halfD+.009),.53,.016,.022,0xd3d9d9)
+    const edge=sinkX+s*halfW, base=edge-s*.045
+    m.face([edge,rim,near],[edge,rim,far],[base,floor,far-.045],[base,floor,near+.045],
+      s===1 ? 0x7d8b94 : 0x52636c)
+    const lip=sinkZ+s*halfD, foot=lip-s*.045
+    m.face([left,rim,lip],[right,rim,lip],[right-.045,floor,foot],[left+.045,floor,foot],
+      s===1 ? 0x61717a : 0x8c979b)
+  }
+  m.top(sinkX,floor,sinkZ,2*(halfW-.045),2*(halfD-.045),0x526068)
+  r([sinkX,floor,sinkZ],[sinkX,floor+.003,sinkZ],.044,chrome,10)
+  r([sinkX,floor+.003,sinkZ],[sinkX,floor+.005,sinkZ],.032,dark,10)
+  b(.691,1.47,1.207,.318,.305,.237,0x5395ae)
+  r([.691,1.619,1.207],[.691,1.7,1.207],.068,0x6e718c,9,.057)
   b(.691,1.348,1.062,.037,.041,.087,porcelain)
   b(.691,1.322,1.024,.033,.059,.034,porcelain)
   b(.691,1.38,1.049,.016,.044,.023,0x243b84)

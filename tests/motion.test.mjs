@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { neutral, spawn, step } from '../src/shaft/motion.ts'
-import { courtyardPier } from '../src/shaft/route.ts'
+import { yardProps } from '../src/shaft/repairYard.ts'
 
 function move(p, keys, n) {
   for (let i = 0; i < n; i++) if (step(p, keys, 1 / 120)) return true
@@ -42,10 +42,10 @@ test('Идя назад после погружения, нельзя попас
   assert.ok(-p.z >= 535 && p.grounded)
 })
 
-test('В саду нельзя пройти сквозь основание стены слева', () => {
+test('У стены объявлений можно подойти вплотную к стенду', () => {
   const p = { ...spawn(), z: -4 }
-  move(p, { ...neutral(), side: -1 }, 200)
-  const wallEdge = courtyardPier.x + courtyardPier.width / 2
+  move(p, { ...neutral(), side: -1 }, 320)
+  const wallEdge = yardProps.board[0] + yardProps.board[2] / 2
   assert.ok(p.x > wallEdge + .21 && p.x < wallEdge + .35)
 })
 

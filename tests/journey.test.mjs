@@ -2,15 +2,19 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { spawn, neutral, step } from '../src/shaft/motion.ts'
 import { routeAt, lift, drain, waterLevel, exit, end } from '../src/shaft/route.ts'
+import { starterPath } from '../src/shaft/starter.ts'
 
 function walk(run, dt = 1 / 120) {
   const p = spawn()
   const keys = { ...neutral(), forward: 1, run }
   const crossings = new Map()
-  let land = false, submerged = false, time = 0
+  let land = false, submerged = false, time = 0, turn = 1
   while (-p.z < end && time < 450) {
     const s = -p.z
-    keys.yaw = Math.atan2(p.x - routeAt(s + 2).x, 2)
+    const mark = starterPath[turn]
+    if (turn < 3 && Math.hypot(p.x-mark[0],p.z-mark[1]) < .24) turn++
+    const next = starterPath[turn]
+    keys.yaw = turn < 3 ? Math.atan2(p.x-next[0],p.z-next[1]) : Math.atan2(p.x - routeAt(s + 2).x, 2)
     assert.equal(step(p, keys, dt), false, 'Unexpected reset at ' + s)
     if (p.grounded && p.y < -8 && s < 80) land = true
     if (p.grounded && p.y < waterLevel - 8) submerged = true

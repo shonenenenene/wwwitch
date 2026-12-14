@@ -4,13 +4,22 @@
   overflow: hidden;
   isolation: isolate;
   outline: none;
-  background: #191b18 url('/drone.jpg') center / cover no-repeat;
+  background: #202824;
   font-size: clamp(12px, .95vw, 17px);
   text-transform: uppercase;
   letter-spacing: .065em;
   user-select: none;
 }
-.app[data-ready=false] canvas { visibility: hidden }
+.app[data-failed=true] { background: #202824 url('/drone.jpg') center / cover no-repeat }
+.app canvas { opacity: 1; transition: opacity .38s ease; }
+.app[data-ready=false] canvas { opacity: 0 }
+.menuShell { position: absolute; inset: 0; pointer-events: none; transition: opacity .42s ease; }
+.menuShell button { pointer-events: auto }
+.menuShell[data-deploying=true] { opacity: 0 }
+.menuShell[data-deploying=true] button { pointer-events: none }
+@media (prefers-reduced-motion: reduce) {
+  .app canvas, .menuShell { transition: none }
+}
 .shade, .look {
   position: absolute;
   inset: 0;
@@ -26,10 +35,11 @@
 .app[data-play="true"] .shade {
   background: radial-gradient(ellipse, transparent 44%, #090a0866), linear-gradient(#0006, transparent 18%, transparent 84%, #0008);
 }
-.app[data-scanning=true] .shade {
-  background: radial-gradient(ellipse at 60% 48%, transparent 30%, #0609077a 100%),
-    linear-gradient(#06090888,transparent 25%,transparent 78%,#06090890);
+.app[data-intro=true] .shade {
+  background: linear-gradient(90deg, #08100b8a,transparent 56%),
+    linear-gradient(#07110bb3, transparent 26%, transparent 50%, #08100cc4);
 }
+.app[data-intro=true][data-play=true] .shade { opacity: .63; transition: opacity .4s ease; }
 .header, .footer, .hud {
   position: absolute;
   left: max(var(--edge), env(safe-area-inset-left));
@@ -199,7 +209,10 @@
 .jump { right: var(--edge); width: 68px; height: 68px; font-size: 30px }
 
 @media (max-aspect-ratio: 1/1) {
-  .app { background-image: url('/drone-portrait.jpg') }
+  .app[data-failed=true] { background-image: url('/drone-portrait.jpg') }
+  .app[data-intro=true] .shade {
+    background: linear-gradient(180deg, #07100db8,transparent 22%, transparent 46%,#07100cdd);
+  }
   .hero { top: auto; bottom: 16%; transform: none; left: var(--edge) }
   .hero h1 { font-size: min(17vw,12svh) }
   .shade { background: linear-gradient(180deg, #080907ce, transparent 20%, transparent 30%, #06070499 59%, #070805e8), linear-gradient(70deg,#070805bf,transparent 58%) }

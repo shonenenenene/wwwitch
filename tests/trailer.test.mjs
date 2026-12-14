@@ -20,6 +20,13 @@ test('Из двора через открытый проём видна кухн
   try {
     assert.ok(geometry.attributes.position.array.every(Number.isFinite))
     assert.ok(geometry.attributes.uv.array.every(v => v >= 0 && v <= 1))
+    // Столешница не должна перекрывать чашу; передняя кромка сиденья плавно поднимается.
+    const heightAt = (x,z) => cast([x,1.1,z],[0,-1,0]).y
+    const basin = heightAt(.68,.95)
+    assert.ok(basin > .7 && heightAt(.4,.95) - basin > .12)
+    const [sx,sz,,depth] = furniture.sofa
+    const front = sz - depth/2
+    assert.ok(heightAt(sx,front+.04) < heightAt(sx,front+.1) - .01)
     for (const x of [-cabin.door/2, 0, cabin.door/2]) {
       const first = cast([x,.72,porch.end-.5],[0,0,1])
       assert.ok(Math.abs(first.z - furniture.kitchen[1]) < .5)

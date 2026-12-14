@@ -1,12 +1,12 @@
 import { homeWalls } from './home.ts'
+import { yardWalls } from './repairYard.ts'
+import { bulkheadX, gateX, homeX, homeZ, spineZ } from './starter.ts'
 
 // Метры вдоль оси −Z. Единый профиль для коллизий, геометрии и автотура.
 export const lift = { entry: 22, center: 25, exit: 28, width: 5, bottom: -12, seconds: 3.6 }
 export const drain = 505
 export const drainCenter = drain + 20
 export const waterLevel = -38
-export const pondLevel = -.058
-export const spring = { x: 3.94, z: -9.45, lip: .83, reach: 1.11 }
 export const streamStart = 456
 export const exit = 884
 export const end = 1320
@@ -85,14 +85,11 @@ export function routeAt(s: number, liftProgress = s < lift.center ? 0 : 1) {
 
 export const checkpoints = [0, lift.center, 124, 191, 289, 353, 419, 479, 548, 638, 744, 823, 912, 1022, 1163, 1255]
 
-// x, z, ширина и глубина препятствий во дворе.
-export const courtyardPier = { x: -6.53, z: -4, width: 1.94, depth: 3.2 }
+// x, z, ширина, глубина и необязательный угол поворота во дворе.
 export const courtyardWalls = [
-  ...homeWalls,
-  [spring.x, spring.z, 2.7, 1.54],
-  [courtyardPier.x, courtyardPier.z, courtyardPier.width, courtyardPier.depth],
-  [-3.9, -10, 2.6, 2.8],
-  [-3,-11.68,1,1], [3,-11.68,1,1],
+  ...homeWalls.map(([x,z,w,d]) => [x+homeX,z+homeZ,w,d]),
+  ...yardWalls,
+  [gateX-.10, spineZ, .20, 6], [bulkheadX+.3, -1, .60, 6],
 ]
 
 export function heading(s: number) {

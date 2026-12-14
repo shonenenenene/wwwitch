@@ -1,4 +1,6 @@
+import { homeZ } from '../src/shaft/starter.ts'
 import assert from 'node:assert/strict'
+import { starterFloor } from '../src/shaft/starter.ts'
 import test from 'node:test'
 import { advanceTour, tourView, duration, usesTourCamera } from '../src/shaft/tour.ts'
 import { end, waterLevel, routeAt } from '../src/shaft/route.ts'
@@ -8,7 +10,7 @@ test('Pause, sheet, hidden tab, end and restart', () => {
   assert.equal(advanceTour(21, .5, 'tour', true), 21)
   assert.equal(advanceTour(21, .5, 'tour', false), 21.5)
   assert.equal(advanceTour(duration, .5, 'tour', false), duration)
-  assert.equal(tourView(0).s, 0)
+  assert.equal(tourView(0).s, -homeZ)
   assert.equal(tourView(duration).s, end)
 })
 
@@ -26,7 +28,7 @@ test('The camera crosses the water twice and stays inside the walkable corridor'
     assert.ok(view.s >= prev.s && view.s - prev.s < 1)
     assert.ok(Math.abs(view.y - prev.y) < .9)
     const floor = routeAt(view.s)
-    assert.ok(Math.abs(view.x - floor.x) < floor.width / 2)
+    assert.ok(view.s < 22 ? starterFloor(view.x,-view.s) : Math.abs(view.x - floor.x) < floor.width / 2)
     prev = view
   }
   assert.equal(passes, 2)
