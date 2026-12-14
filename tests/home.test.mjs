@@ -9,6 +9,28 @@ function move(p, direction, frames = 120) {
   for (let i = 0; i < frames; i++) step(p, keys, 1 / 120)
 }
 
+test('От двери можно осмотреть кухню и пройти по центральному проходу в оба конца', () => {
+  const p = { ...spawn(), z: -4.5 }
+  move(p, { forward: -1 }, 156)
+  assert.ok(p.z > 0 && p.z < .65)
+  for (const sign of [-1, 1]) {
+    const visitor = spawn()
+    move(visitor, { side: sign })
+    assert.ok(sign * visitor.x > 3 && sign * visitor.x < cabin.half)
+    move(visitor, { forward: -1 })
+    assert.ok(visitor.z > 0 && visitor.z < .65)
+  }
+})
+
+test('Прыжок из вагончика не поднимает камеру в потолок и крышу крыльца', () => {
+  for (const z of [0, cabin.front, cabin.front - .92]) {
+    const p = { ...spawn(), z }
+    move(p, { jump: true }, 16)
+    assert.ok(p.y > 0)
+    assert.ok(p.y + 1.7 < (z === 0 ? 2.45 : 2.18))
+  }
+})
+
 test('Игрок может осмотреть стол со старта, прижаться к окну и вернуться', () => {
   const p = spawn()
   assert.equal(nearby(p.x,p.z), 'desk')

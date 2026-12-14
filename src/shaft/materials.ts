@@ -2,6 +2,7 @@ import {
   DoubleSide, CanvasTexture, MeshBasicMaterial, NearestMipmapLinearFilter, RepeatWrapping, SRGBColorSpace,
 } from 'three'
 import { applyPS1Material, applyPS1TextureFiltering, lightingUniforms } from '@/components/Scene/ps1'
+import { displayName } from '../profile'
 
 import { randomSequence } from './random'
 
@@ -25,12 +26,12 @@ function material(lighting: Lighting, ctx?: CanvasRenderingContext2D, masonry = 
     }
   }
   const mat = new MeshBasicMaterial({ vertexColors: true, map, alphaTest: ctx && !masonry ? .5 : 0, toneMapped: false })
-  applyPS1Material(mat, { grid: 810, colorLevels: 46, affine: masonry ? .065 : 0, shaft: true, lighting })
+  applyPS1Material(mat, { colorLevels: 46, shaft: true, lighting })
   return mat
 }
 
 // Несколько масштабов пятен, стыки плит, следы от опалубки и стока воды.
-function concrete(lighting: Lighting) {
+export function concreteSurface() {
   const rand = randomSequence(8732)
   const c = surface(512)
   c.fillStyle = '#ddd'
@@ -67,7 +68,7 @@ function concrete(lighting: Lighting) {
       }
     }
   }
-  return material(lighting, c, true)
+  return c
 }
 
 function stencil(lighting: Lighting, number: string) {
@@ -95,14 +96,14 @@ export function makeMaterials() {
   screen.fillStyle = '#acffda'
   screen.scale(1,1.65)
   screen.font = 'bold 16px monospace'
-  screen.fillText('Д. СЫТАЕВ  /  00', 16, 29)
+  screen.fillText(`${displayName}  /  00`, 16, 29)
   screen.fillRect(16, 39, 224, 2)
   screen.fillText('> АРХИВ СМЕН', 16, 74)
   screen.fillText('  РЕЗЮМЕ', 16, 97)
   screen.fillStyle = '#ffae62'
   screen.fillText('! НЕТ ПОДАЧИ ВОДЫ', 16, 137)
   return {
-    lighting, leaves, terminal: material(lighting, screen), plain: material(lighting), stone: concrete(lighting),
+    lighting, leaves, terminal: material(lighting, screen), plain: material(lighting), stone: material(lighting, concreteSurface(), true),
     numbers: ['01', '02', '03'].map(n => stencil(lighting, n)),
   }
 }

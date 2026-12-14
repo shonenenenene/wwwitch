@@ -4,14 +4,14 @@
   overflow: hidden;
   isolation: isolate;
   outline: none;
-  background: #191b18 url('/cabin.jpg') center / cover no-repeat;
+  background: #191b18 url('/drone.jpg') center / cover no-repeat;
   font-size: clamp(12px, .95vw, 17px);
   text-transform: uppercase;
   letter-spacing: .065em;
   user-select: none;
 }
 .app[data-ready=false] canvas { visibility: hidden }
-.shade, .grain, .look {
+.shade, .look {
   position: absolute;
   inset: 0;
   pointer-events: none;
@@ -26,10 +26,9 @@
 .app[data-play="true"] .shade {
   background: radial-gradient(ellipse, transparent 44%, #090a0866), linear-gradient(#0006, transparent 18%, transparent 84%, #0008);
 }
-.grain {
-  opacity: .11;
-  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 170 170' xmlns='http://www.w3.org/2000/svg' width='170' height='170'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Cpath d='M0 0H170V170H0z' filter='url(%23n)'/%3E%3C/svg%3E");
-  mix-blend-mode: screen;
+.app[data-scanning=true] .shade {
+  background: radial-gradient(ellipse at 60% 48%, transparent 30%, #0609077a 100%),
+    linear-gradient(#06090888,transparent 25%,transparent 78%,#06090890);
 }
 .header, .footer, .hud {
   position: absolute;
@@ -135,8 +134,7 @@
 @keyframes wave { to { scale: 1 .35 } }
 .sector { font-size: .89em; letter-spacing: .12em; gap: 12px }
 .sector i { width: 7px; height: 7px; background: var(--orange) }
-.look { pointer-events: auto; touch-action: none; cursor: grab }
-.look:active { cursor: grabbing }
+.look { pointer-events: auto; touch-action: none; cursor: crosshair }
 .goal {
   position: absolute;
   margin-top: 6px;
@@ -201,7 +199,7 @@
 .jump { right: var(--edge); width: 68px; height: 68px; font-size: 30px }
 
 @media (max-aspect-ratio: 1/1) {
-  .app { background-image: url('/cabin-portrait.jpg') }
+  .app { background-image: url('/drone-portrait.jpg') }
   .hero { top: auto; bottom: 16%; transform: none; left: var(--edge) }
   .hero h1 { font-size: min(17vw,12svh) }
   .shade { background: linear-gradient(180deg, #080907ce, transparent 20%, transparent 30%, #06070499 59%, #070805e8), linear-gradient(70deg,#070805bf,transparent 58%) }
@@ -237,6 +235,7 @@
 }
 
 @media (max-width: 650px) and (orientation: portrait) {
+  .role { letter-spacing: .075em; font-size: min(2.8vw, 11px); gap: 9px }
   .actions { margin-top: 24px; flex-direction: column; align-items: stretch }
   .hero { right: var(--edge); bottom: 14% }
   .primary, .secondary { justify-content: space-between; padding: 0 18px; font-size: 12px }
@@ -244,6 +243,16 @@
   .sector { font-size: 10px; gap: 5px }
   .help { flex-direction: row; font-size: 0 }
   .hud { font-size: 10px }
+}
+@media (max-width: 890px) and (orientation: landscape) {
+  .role { font-size: 9px; gap: 8px; letter-spacing: .06em }
+  .actions { gap: 6px }
+  .primary, .secondary { padding-inline: 9px; font-size: 10px; gap: 6px }
+}
+@media (max-height: 780px) and (orientation: portrait) {
+  .hero h1 { font-size: min(17vw,9.6svh) }
+  .actions { margin-top: 16px }
+  .primary, .secondary { height: 45px }
 }
 @media (max-height: 580px) and (orientation: portrait) {
   .hero h1 { font-size: 10svh }

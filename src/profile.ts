@@ -1,3 +1,5 @@
+export const displayName = 'skate witches'
+
 export const records = [
   {
     period: '2022 — 2025',
@@ -35,6 +37,5 @@ export const jobs = [
 
 export const links = [
   ['Telegram', '@shonethegrappler', 'https://t.me/shonethegrappler'],
-  ['Почта', 'danya.sytaev@gmail.com', 'mailto:danya.sytaev@gmail.com'],
   ['GitHub', 'shonenenenene', 'https://github.com/shonenenenene'],
 ]

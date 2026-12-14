@@ -7,8 +7,8 @@ import { shadowPosition, type Weather } from './journey'
 import { makeShadow } from './layers/shadow'
 import { waterFeatures } from './water'
 import { courtyard } from './layers/courtyard'
-import { bridgePipe, trailer } from './layers/home'
-import { desk } from './home'
+import { bridgePipe, greenhouse } from './layers/home'
+import { trailer } from './cabin'
 import { liftCar, liftShaft } from './layers/lift'
 import { canyon, skyline, submerged } from './layers/structures'
 
@@ -88,11 +88,10 @@ export function buildShaft() {
   }
   const home = zone(-30, 80, 0, kit => {
     courtyard(kit)
-    trailer(kit)
+    greenhouse(kit.metal,kit.foliage)
   })
   const screen = new Batch()
-  screen.quad([desk.x-.47,1.18,-1.34],[desk.x+.47,1.18,-1.34],
-    [desk.x+.47,1.74,-1.34],[desk.x-.47,1.74,-1.34],0xffffff)
+  home.add(trailer(screen))
   screen.attach(home,mats.terminal)
   const station = zone(-30, 250, 0, kit => {
     liftShaft(kit)

@@ -2,6 +2,8 @@ import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { PerspectiveCamera } from 'three'
 import { buildShaft } from '@/shaft/architecture'
+import { buildRooftop } from '@/intro/rooftop'
+import { landingDuration } from '@/intro/flight'
 import { advanceTour, duration, tourView, usesTourCamera, type Mode } from '@/shaft/tour'
 import { end, layerAt } from '@/shaft/route'
 import { nearby } from '@/shaft/home'
@@ -25,18 +27,29 @@ type Props = {
   onLayer: (index: number) => void
   onNearby: (item: ReturnType<typeof nearby>) => void
   onReady: () => void
+  found: boolean
+  onFound: () => void
+  onLanded: () => void
   onError: () => void
 }
 
-function Shaft({ mode, input, player, reduced, sound, onLayer, onNearby, onFinish, tour, slider, hidden, onReady, onError }: Props) {
-  const { scene, gl, size, setDpr, camera, clock, advance } = useThree()
+function Shaft({ mode, input, player, reduced, sound, onLayer, onNearby, onFinish, tour, slider, hidden, onReady, onError, found, onFound, onLanded }: Props) {
+  const { scene, gl, size, setDpr, camera, clock, advance, invalidate } = useThree()
   const shaft = useRef<ReturnType<typeof buildShaft> | null>(null)
-  const intro = useRef(1)
+  const rooftop = useRef<ReturnType<typeof buildRooftop> | null>(null)
+  const flight = useRef(0)
+  const landing = useRef(0)
   const lastLayer = useRef(-1)
   const lastItem = useRef<ReturnType<typeof nearby>>(null)
   const time = useRef(0)
   const previous = useRef<Weather | undefined>(undefined)
   const ready = useRef(false)
+
+  // И пауза, и остановившийся дрон рисуются по запросу. Возврат в меню
+  // требует одного нового кадра, даже если размеры окна не менялись.
+  useLayoutEffect(() => {
+    if (mode === 'title' && !hidden && !manualFrames) invalidate()
+  }, [mode, hidden, invalidate])
 
   // В режиме проверки Playwright продвигает те же кадры, что и обычный рендер.
   useEffect(() => {
@@ -47,7 +60,7 @@ function Shaft({ mode, input, player, reduced, sound, onLayer, onNearby, onFinis
       for (let i = 0; i < count; i++) advance(clock.elapsedTime + ms / count / 1000)
     }
     debug.render_game_to_text = () => JSON.stringify({
-      mode, layer: lastLayer.current, axes: 'metres, +Y up, -Z forward',
+      mode, layer: lastLayer.current, axes: 'metres, +Y up, -Z forward', flight: flight.current,
       eye: camera.position.toArray(), player: tour.source === 'play' ? player : undefined,
       nearby: mode === 'play' ? nearby(player.x, player.z) : null,
       panel: document.querySelector('dialog[open] h2')?.textContent,
@@ -66,13 +79,17 @@ function Shaft({ mode, input, player, reduced, sound, onLayer, onNearby, onFinis
 
   useLayoutEffect(() => {
     const world = buildShaft()
+    const roof = buildRooftop()
+    rooftop.current = roof
     shaft.current = world
-    scene.add(world.root)
+    world.root.visible = false
+    scene.add(world.root, roof.root)
     const canvas = gl.domElement
     canvas.addEventListener('webglcontextlost', onError)
     return () => {
       canvas.removeEventListener('webglcontextlost', onError)
-      scene.remove(world.root)
+      scene.remove(world.root, roof.root)
+      roof.dispose()
       world.dispose()
     }
   }, [scene, gl, onError])
@@ -80,6 +97,34 @@ function Shaft({ mode, input, player, reduced, sound, onLayer, onNearby, onFinis
   useFrame(({ camera, size }, delta) => {
     if (!(camera instanceof PerspectiveCamera)) return
     if (hidden || mode === 'pause') return
+    const roof = rooftop.current, world = shaft.current
+    if (!roof || !world) return
+    roof.root.visible = mode === 'title' || mode === 'landing'
+    world.root.visible = !roof.root.visible
+    if (roof.root.visible) {
+      scene.background = roof.sky
+      if (mode === 'landing') {
+        landing.current += Math.min(delta, .1)
+        roof.frame(camera, size.width, size.height, flight.current, true, landing.current)
+        if (reduced || landing.current >= landingDuration) onLanded()
+        return
+      }
+      landing.current = 0
+      if (ready.current && !found) flight.current += Math.min(delta, .25)
+      const detected = roof.frame(camera, size.width, size.height, flight.current, reduced || found)
+      if (!found && detected) onFound()
+      if (!ready.current) {
+        ready.current = true
+        onReady()
+      }
+      return
+    }
+    if (camera.view?.enabled) {
+      scene.background = null
+      camera.clearViewOffset()
+      lastItem.current = null
+      previous.current = undefined
+    }
     const dt = Math.min(delta, .1)
     time.current += dt
     if (mode === 'play') {
@@ -103,9 +148,6 @@ function Shaft({ mode, input, player, reduced, sound, onLayer, onNearby, onFinis
         onNearby(item)
       }
     }
-    const mobile = size.width < size.height
-    const t = intro.current = mode === 'title' ? 1 : Math.max(0, intro.current - (reduced ? 1 : dt * 1.25))
-    const blend = t * t * (3 - 2 * t)
     let liftProgress = player.liftProgress
     if (usesTourCamera(mode, tour.source)) {
       tour.time = advanceTour(tour.time, Math.min(.5, delta), mode, hidden)
@@ -116,19 +158,11 @@ function Shaft({ mode, input, player, reduced, sound, onLayer, onNearby, onFinis
       camera.rotation.set(view.pitch, view.yaw, 0, 'YXZ')
       if (mode === 'tour' && tour.time >= duration) onFinish()
     } else {
-      const breath = reduced ? 0 : .004 * Math.sin(time.current * .41)
       const bob = reduced ? 0 : Math.sin(player.travel / 1.95 * Math.PI) * .026
-      camera.position.set(
-        player.x + blend * (mobile ? 1.45 : .32),
-        1.7 + player.y + bob - blend * .06,
-        player.z - blend * (mobile ? .04 : .47),
-      )
-      camera.rotation.set(
-        input.pitch * (1 - blend) + ((mobile ? -.23 : .025) + breath) * blend,
-        input.yaw * (1 - blend) - (mobile ? .29 : .22) * blend, 0, 'YXZ',
-      )
+      camera.position.set(player.x, 1.7 + player.y + bob, player.z)
+      camera.rotation.set(input.pitch, input.yaw, 0, 'YXZ')
     }
-    const fov = 74 + blend * (mobile ? -2 : -10)
+    const fov = 74
     if (camera.fov !== fov) {
       camera.fov = fov
       camera.updateProjectionMatrix()
@@ -148,10 +182,6 @@ function Shaft({ mode, input, player, reduced, sound, onLayer, onNearby, onFinis
     previous.current = atmosphere
     tour.seek = false
     shaft.current?.update(reduced ? 0 : time.current, gl.domElement.height, reduced, atmosphere, transition === 'cut')
-    if (!ready.current) {
-      ready.current = true
-      onReady()
-    }
   })
   return null
 }
@@ -173,7 +203,7 @@ export default function Scene(props: Props) {
   return (
     <Canvas className={styles.canvas}
       dpr={.86}
-      frameloop={manualFrames ? 'never' : props.hidden || props.mode === 'pause' || (props.reduced && props.mode === 'title') ? 'demand' : 'always'}
+      frameloop={manualFrames ? 'never' : props.hidden || props.mode === 'pause' || (props.found && props.mode === 'title') ? 'demand' : 'always'}
       camera={{ near: .045, far: 550, fov: 62 }}
       gl={{ antialias: false, alpha: false, powerPreference: 'high-performance' }}
       flat

@@ -1,5 +1,5 @@
 import { checkpoints, clamp, courtyardWalls, depthAt, end, heading, lift, liftPose, routeAt } from './route.ts'
-import { cabin } from './home.ts'
+import { jumpLimit } from './home.ts'
 
 export type Input = {
   forward: number
@@ -110,9 +110,9 @@ export function step(p: Player, input: Input, dt: number) {
   p.z = -s
   p.vy -= (wet ? 7 : 21) * dt
   p.y += p.vy * dt
-  // Запас над камерой под потолочными балками и перемычкой двери.
-  if (Math.abs(x) < cabin.half && p.z > cabin.deck && p.z < cabin.back && p.y > 1.16) {
-    p.y = 1.16
+  const limit = jumpLimit(x, p.z)
+  if (p.y > limit) {
+    p.y = limit
     p.vy = Math.min(0, p.vy)
   }
   if (p.y < next.y - .35) p.falling = true

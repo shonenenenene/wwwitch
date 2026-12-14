@@ -21,8 +21,7 @@ export const noise = `
                mix(hash(i+vec2(0.,1.)),hash(i+1.),f.x),f.y);
   }
   vec3 palette(vec3 color){
-    float grain = fract(52.982 * fract(dot(gl_FragCoord.xy, vec2(.06711, .005837))));
-    return floor(max(color,vec3(0.))*46. + grain) / 46.;
+    return floor(max(color,vec3(0.))*46. + .5) / 46.;
   }`
 
 const surface = noise + `

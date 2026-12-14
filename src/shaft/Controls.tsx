@@ -43,7 +43,7 @@ function turn(input: Input, dx: number, dy: number, factor: number) {
   input.pitch = Math.min(1.48, Math.max(-1.48, input.pitch - dy * factor))
 }
 
-export function Controls({ input, touch }: { input: Input; touch: boolean }) {
+export function Controls({ input, touch, lockMouse }: { input: Input; touch: boolean; lockMouse: () => void }) {
   const view = useRef({ id: -1, x: 0, y: 0 })
   const pad = useRef({ id: -1, x: 0, y: 0 })
 
@@ -63,6 +63,7 @@ export function Controls({ input, touch }: { input: Input; touch: boolean }) {
       if (document.pointerLockElement) return
       ev.currentTarget.setPointerCapture(ev.pointerId)
       view.current = { id: ev.pointerId, x: ev.clientX, y: ev.clientY }
+      if (ev.pointerType === 'mouse' && ev.button === 0) lockMouse()
     }} onPointerMove={ev => {
       const v = view.current
       if (v.id !== ev.pointerId || document.pointerLockElement) return

@@ -8,6 +8,7 @@ import { layers } from './shaft/route'
 import { duration, type Mode } from './shaft/tour'
 import { Soundscape } from './shaft/audio'
 import { Sheet, type Page } from './Sheet'
+import { Start } from './intro/Start'
 import s from './App.module.css'
 
 const Scene = lazy(() => import('./components/Scene/Scene'))
@@ -39,10 +40,11 @@ function useMedia(query: string) {
 
 export default function App() {
   const [mode, setMode] = useState<Mode>('title')
-  const [panel, setPanel] = useState<{ page: Page, inWorld: boolean } | null>(null)
+  const [panel, setPanel] = useState<{ page: Page, inWorld: boolean, back?: Page } | null>(null)
   const page = panel?.page ?? null
   const [item, setItem] = useState<ReturnType<typeof nearby>>(null)
   const [ready, setReady] = useState(false)
+  const [found, setFound] = useState(false)
   const [failed, setFailed] = useState(false)
   const [layer, setLayer] = useState(0)
   // Звук по умолчанию запускается при входе. До этого можно выбрать тихий режим.
@@ -56,6 +58,7 @@ export default function App() {
   const [tour] = useState({ time: 0, source: 'play' as 'play' | 'tour', seek: false })
   const slider = useRef<HTMLInputElement>(null)
   const stage = useRef<HTMLElement>(null)
+  const unlockedAt = useRef(-Infinity)
   const reduced = useMedia('(prefers-reduced-motion: reduce)')
   const touch = useMedia('(pointer: coarse)')
   const playing = mode === 'play'
@@ -63,8 +66,17 @@ export default function App() {
   const menu = mode === 'title' || mode === 'pause'
   useMovement(input, playing)
 
+  const lockMouse = useCallback(async () => {
+    const target = stage.current
+    if (touch || !target?.requestPointerLock || document.pointerLockElement) return
+    // После Esc браузер может отклонить даже явное «Продолжить».
+    // При отказе оставляем доступными клик по сцене и обзор перетаскиванием.
+    try { await target.requestPointerLock() }
+    catch { /* Захват недоступен в этом браузере. */ }
+  }, [touch])
+
   const pause = useCallback(() => {
-    setMode(prev => prev === 'play' || prev === 'tour' ? 'pause' : prev)
+    setMode(prev => prev === 'play' || prev === 'tour' || prev === 'landing' ? 'pause' : prev)
     if (document.pointerLockElement) document.exitPointerLock()
   }, [])
   const noGraphics = useCallback(() => {
@@ -82,6 +94,8 @@ export default function App() {
   function home() {
     reset(player, input, 0)
     tour.time = 0
+    setFound(true)
+    setItem(null)
     setLayer(0)
     setMode('title')
   }
@@ -90,7 +104,8 @@ export default function App() {
     setPanel({ page: p, inWorld: playing })
   }
   function closePanel() {
-    if (panel?.inWorld && !failed) start('play')
+    if (panel?.back) setPanel({ page: panel.back, inWorld: panel.inWorld })
+    else if (panel?.inWorld && !failed) start('play')
     else setPanel(null)
   }
   function toggleAudio() {
@@ -101,20 +116,32 @@ export default function App() {
     if (failed || !ready) return
     tour.source = next
     setPanel(null)
-    setMode(next)
+    setMode(mode === 'title' && next === 'play' && !reduced ? 'landing' : next)
     if (audio === undefined) setAudio(true)
     sound.toggle(enabled)
     stage.current?.focus({ preventScroll: true })
-    if (next === 'play' && !touch && stage.current?.requestPointerLock) {
-      try { stage.current.requestPointerLock()?.catch(() => setLocked(false)) }
-      catch { setLocked(false) }
-    }
+    if (next === 'play') lockMouse()
   }
 
   useEffect(() => {
+    if (!playing || touch || locked) return
+    // Одна повторная попытка при быстром возврате. Пауза или смена режима отменяет её.
+    const delay = unlockedAt.current + 1350 - performance.now()
+    if (delay <= 0) return
+    const retry = window.setTimeout(() => {
+      if (document.hasFocus() && navigator.userActivation?.isActive) lockMouse()
+    }, delay)
+    return () => window.clearTimeout(retry)
+  }, [playing, touch, locked, lockMouse])
+
+  useEffect(() => {
     const changeLock = () => {
-      setLocked(!!document.pointerLockElement)
-      if (!document.pointerLockElement) setMode(prev => prev === 'play' ? 'pause' : prev)
+      const captured = document.pointerLockElement === stage.current
+      setLocked(captured)
+      if (!captured) {
+        unlockedAt.current = performance.now()
+        setMode(prev => prev === 'play' || prev === 'landing' ? 'pause' : prev)
+      }
     }
     const visibility = () => {
       setHidden(document.hidden)
@@ -143,7 +170,8 @@ export default function App() {
         else pause()
       }
       if (ev.code === 'Enter' && menu && !(ev.target instanceof HTMLButtonElement)) {
-        start(mode === 'title' ? 'play' : tour.source)
+        if (mode === 'title') open('resume')
+        else start(tour.source)
       }
       if (playing && ev.code === 'KeyR') reset(player, input)
       if (playing && ev.code === 'KeyE' && item) open(item)
@@ -164,24 +192,27 @@ export default function App() {
   const location = <div className={s.sector}><i/> 0{layer} &nbsp;/&nbsp; {layers[layer]}</div>
 
   return (
-    <main ref={stage} className={s.app} tabIndex={-1} data-play={!menu} data-ready={ready && !failed} data-layer={layer}>
+    <main ref={stage} className={s.app} tabIndex={-1} data-play={!menu} data-ready={ready && !failed}
+      data-scanning={mode === 'title' && !found && !failed} data-layer={layer}>
       {!failed && <SceneBoundary onError={noGraphics}>
         <Suspense fallback={null}>
           <Scene mode={mode} input={input} player={player} sound={sound} reduced={reduced}
+            found={found} onFound={() => setFound(true)}
+            onLanded={() => setMode(prev => prev === 'landing' ? 'play' : prev)}
             hidden={hidden || page !== null} onLayer={setLayer} onNearby={setItem} onReady={() => setReady(true)}
             onError={noGraphics} onFinish={finish} tour={tour} slider={slider}/>
         </Suspense>
       </SceneBoundary>}
       <div className={s.shade}/>
-      <div className={s.grain}/>
       {playing && <>
-        <Controls input={input} touch={touch}/>
+        <Controls input={input} touch={touch} lockMouse={lockMouse}/>
         <div className={s.crosshair}/>
         {item && <button className={s.interact} onClick={() => open(item)}>
           {!touch && <kbd>E</kbd>}{item === 'desk' ? 'Стол инженера' : 'Осмотреть бонсай'}
         </button>}
-        {!touch && layer === 0 && <div className={s.hints}>
-          WASD · Движение　 Shift · Бег　 Пробел · Прыжок　 {locked ? 'Мышь' : 'Тяните мышью'} · Обзор
+        {!touch && (layer === 0 || !locked) && <div className={s.hints}>
+          {layer === 0 && 'WASD · Движение　 Shift · Бег　 Пробел · Прыжок　 '}
+          {locked ? 'Мышь · Обзор' : 'Обзор · Кликните по сцене или тяните мышью'}
         </div>}
       </>}
       {(playing || mode === 'tour') && <div className={s.hud}>
@@ -202,41 +233,33 @@ export default function App() {
           <div className={s.brand}><img src="/mark.svg" width="48" height="28" alt=""/>wwwitch</div>
           {nav}
         </header>
-        {menu && <section className={s.hero}>
-          <p className={s.role}><i/>{mode === 'title' ? 'Frontend Developer' : layers[layer]}</p>
-          <h1>{mode === 'title' ? <>Даниил<br/>Сытаев</> : 'Пауза'}</h1>
+        {mode === 'title' && <Start ready={ready} failed={failed} found={found}
+          resume={() => open('resume')} deploy={() => start('play')}/>}
+        {mode === 'pause' && <section className={s.hero}>
+          <p className={s.role}><i/>{layers[layer]}</p>
+          <h1>Пауза</h1>
           <div className={s.actions}>
-            {failed ? <button className={s.primary} onClick={() => open('resume')}>Читать резюме <Arrow/></button>
-            : mode === 'pause' ? <>
-              <button className={s.primary} onClick={() => start(tour.source)}>Продолжить <Arrow/></button>
-              <button className={s.secondary} onClick={home}>В меню</button>
-            </> : <>
-              <button className={s.primary} onClick={() => start('play')} disabled={!ready}>
-                {!ready ? 'Загрузка…' : 'Пройти самому'} <Arrow/>
-              </button>
-              <button className={s.secondary} aria-label="Посмотреть отчёт" onClick={() => open('report')}>
-                <svg width="14" height="16" viewBox="0 0 14 16" aria-hidden="true"><path fill="currentColor" d="M1 1L13 8 1 15Z"/></svg>
-                Посмотреть отчёт <small>1 мин</small>
-              </button>
-            </>}
+            <button className={s.primary} onClick={() => start(tour.source)}>Продолжить <Arrow/></button>
+            <button className={s.secondary} onClick={home}>В меню</button>
           </div>
-          {failed && <p className={s.note}>3D-сцена недоступна. Все материалы есть в резюме.</p>}
         </section>}
         <footer className={s.footer}>
           <div className={s.tools}>
             {audioButton}
             {mode === 'finish' ? <button aria-label="Сначала" onClick={home}>Сначала ↺</button>
-            : !failed && <button className={s.help} onClick={() => open('controls')} disabled={!ready}>
+            : !failed && (mode !== 'title' || found) && <button className={s.help} onClick={() => open('controls')} disabled={!ready}>
               <svg width="23" height="16" viewBox="0 0 23 16" fill="none" stroke="currentColor" aria-hidden="true">
                 <path d="M1 1h21v14H1zM6 11.5h11M4 5h2m2 0h2m2 0h2m2 0h2M4 8h2m2 0h2m2 0h2m2 0h2" strokeWidth="1.3"/>
               </svg> Управление
             </button>}
           </div>
-          {location}
+          {mode === 'title'
+            ? <div className={s.sector}><i/> 01 &nbsp;/&nbsp; Поисковый дрон</div>
+            : location}
         </footer>
       </>}
       {panel && <Sheet page={panel.page} touch={touch} paused={mode === 'pause'} inWorld={panel.inWorld}
-        navigate={next => setPanel({ ...panel, page: next })}
+        navigate={next => setPanel({ page: next, inWorld: panel.inWorld, back: panel.page === 'resume' ? 'resume' : undefined })}
         close={closePanel} play={() => start(mode === 'pause' ? tour.source : 'play')}
         preview={mode === 'title' ? () => start('tour') : undefined}/>}
     </main>

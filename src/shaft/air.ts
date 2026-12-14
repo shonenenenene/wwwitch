@@ -46,7 +46,6 @@ export function makeSky(lighting: ReturnType<typeof lightingUniforms>) {
           + climate.z * daylight
           + night*mix((vec3(.025,.032,.04)+vec3(.16,.18,.22)*glow+climate.w*.56)*(.5+clouds),
                       shaftHorizon(dir,pow(max(dot(dir,sun),0.),8.)),openShaft());
-        sky += (hash(gl_FragCoord.xy)-.5)*.045;
         gl_FragColor = vec4(floor(sky * 47.) / 47.,1.);
       }
     `,

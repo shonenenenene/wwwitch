@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react'
-import { records } from './profile'
+import { displayName, records } from './profile'
 import s from './Sheet.module.css'
 
 // Черновая раскадровка. Содержание рабочих эпизодов общее с резюме.
 const report = [
-  { heading: 'Даниил Сытаев', subtitle: 'Передача смены', stack: 'Fullstack-разработчик',
-    text: 'Привет. Я Даниил, инженер станции. Пока ты осваиваешься, покажу, что здесь делал. Начнём со стола. Видишь лист с кнопками?' },
+  { heading: displayName, subtitle: 'Передача смены', stack: 'Fullstack-разработчик',
+    text: `Привет. Я ${displayName}, инженер станции. Пока ты осваиваешься, покажу, что здесь делал. Начнём со стола. Видишь лист с кнопками?` },
   ...records,
   { heading: 'Два удара', subtitle: 'Связь между постами', stack: 'Конец записи',
     text: 'Раньше мы с напарником так перекликались. Два удара по трубе означают «я здесь». Вот, кажется, и всё. Если заблудишься, постучи два раза.' },
@@ -30,7 +30,7 @@ export function Report({ close }: { close: () => void }) {
     <small>Архив смен &nbsp; / &nbsp; 0{index + 1} — 0{report.length}</small>
     <article>
       <small>{frame.subtitle}</small>
-      <h2 id="page-heading">{frame.heading}</h2>
+      <h2 id="page-heading" className={index === 0 ? s.name : undefined}>{frame.heading}</h2>
       <p className={s.lead}>{frame.text}</p>
       <span>{frame.stack}</span>
     </article>
@@ -46,7 +46,7 @@ export function Report({ close }: { close: () => void }) {
 export function Desk({ navigate, close }: { navigate: (next: 'resume' | 'report') => void, close: () => void }) {
   return <>
     <h2 id="page-heading">Журнал смены</h2>
-    <small>Последняя запись · Д. Сытаев</small>
+    <small>Последняя запись · <span className={s.name}>{displayName}</span></small>
     <p className={s.lead}>Сброс опять забрал всю воду. Ушёл в нижнюю насосную. Вернусь к поливу.</p>
     <p>На схеме карандашом отмечен путь через лифт «01». На полях — рисунки одного дерева, от ростка с двумя листьями до бонсая за окном.</p>
     <p>На двери нацарапано «Два удара — я здесь».</p>

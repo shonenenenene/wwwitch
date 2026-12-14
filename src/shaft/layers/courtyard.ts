@@ -1,7 +1,7 @@
 import type { Kit } from '../architecture'
 import { cabin } from '../home.ts'
 import { randomSequence } from '../random.ts'
-import { spring } from '../route.ts'
+import { courtyardPier, spring } from '../route.ts'
 
 export function courtyard({stone, metal, stencil, red}: Kit) {
   const rand = randomSequence(383)
@@ -30,7 +30,7 @@ export function courtyard({stone, metal, stencil, red}: Kit) {
   block(0,7.8,-16,5.1,5,8,0x777965)
   block(0,6,-11.66,7,1.5,1.05,0xa8a792,6)
   block(-3.9,10,-10,2.6,25,2.8,0x5c6356)
-  block(-5.65,7,-4,3.5,19,3.2,0x3f4339)
+  block(courtyardPier.x,7,courtyardPier.z,courtyardPier.width,19,courtyardPier.depth,0x3f4339)
   block(0,6.9,9.7,21,19,2,0x555648)
   block(0,11.3,-4.5,15,1.6,1.3,0x737765)
   block(0,12.4,2,15,1.8,3,0x7d7a68)

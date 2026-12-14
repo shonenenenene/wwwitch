@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import { jobs, links, records } from './profile'
+import { displayName, jobs, links, records } from './profile'
 import { Bonsai, Desk, Report } from './FieldNotes'
 import s from './Sheet.module.css'
 
@@ -24,12 +24,13 @@ function Contacts() {
   </div>
 }
 
-function Resume() {
+function Resume({ report }: { report: () => void }) {
   return <>
-    <h2 id="page-heading">Даниил Сытаев</h2>
+    <h2 id="page-heading" className={s.name}>{displayName}</h2>
     <p className={s.lead}>Fullstack-разработчик с фокусом на фронтенде. Около четырёх лет коммерческого опыта.</p>
     <p>Санкт-Петербург · Удалённо или гибрид · Английский B2</p>
     <Contacts/>
+    <button className={s.preview} onClick={report}>▶ Посмотреть отчёт · 1 мин</button>
     <h3>Опыт работы</h3>
     {jobs.map(([date, company, job, text]) => <article key={date}>
       <small>{date}</small>
@@ -74,9 +75,9 @@ export function Sheet({ page, touch, paused, close, play, navigate, inWorld, pre
         {page === 'desk' ? <Desk navigate={navigate} close={close}/>
         : page === 'tree' ? <Bonsai close={close}/>
         : page === 'report' ? <Report close={close}/>
-        : page === 'resume' ? <Resume/> : page === 'contacts' ? <>
+        : page === 'resume' ? <Resume report={() => navigate('report')}/> : page === 'contacts' ? <>
           <h2 id="page-heading">Контакты</h2>
-          <p>Даниил Сытаев · Санкт-Петербург</p>
+          <p>{displayName} · Санкт-Петербург</p>
           <Contacts/>
         </> : <>
           <h2 id="page-heading">Управление</h2>
@@ -84,10 +85,10 @@ export function Sheet({ page, touch, paused, close, play, navigate, inWorld, pre
           <dl>{(touch ? [
             ['Левый круг', 'Идти, дальше от центра — бежать'], ['Свайп', 'Осмотреться'], ['Кнопка у предмета', 'Осмотреть'], ['↑', 'Прыгнуть'], ['Ⅱ', 'Пауза и меню'],
           ] : [
-            ['W A S D', 'Двигаться'], ['Мышь', 'Обзор. Без захвата курсора удерживайте кнопку мыши'], ['Shift', 'Бежать'], ['Пробел', 'Прыгнуть'],
+            ['W A S D', 'Двигаться'], ['Мышь', 'Обзор. Клик по сцене возвращает управление мышью. Если захват недоступен, удерживайте кнопку и тяните.'], ['Shift', 'Бежать'], ['Пробел', 'Прыгнуть'],
             ['E', 'Осмотреть предмет рядом'], ['R', 'Вернуться на площадку'], ['M', 'Переключить звук'], ['Esc', 'Пауза и меню'],
           ]).map(([key, text]) => <div key={key}><dt>{key}</dt><dd>{text}</dd></div>)}</dl>
-          <button className={s.action} onClick={play}>{paused ? 'Продолжить' : 'Пройти самому'} →</button>
+          <button className={s.action} onClick={play}>{paused ? 'Продолжить' : 'Высадить робота'} →</button>
           {preview && <button className={s.preview} onClick={preview}>Обзор маршрута · 1 мин</button>}
         </>}
         {paused && (page === 'contacts' || page === 'resume') &&

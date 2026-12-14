@@ -1,6 +1,6 @@
 import { clamp, drain, end, exit, heading, lift, routeAt, smooth } from './route.ts'
 
-export type Mode = 'title' | 'play' | 'tour' | 'pause' | 'finish'
+export type Mode = 'title' | 'landing' | 'play' | 'tour' | 'pause' | 'finish'
 export const duration = 60
 export const liftStart = 5.6
 const liftEnd = liftStart + lift.seconds

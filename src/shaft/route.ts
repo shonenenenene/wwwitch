@@ -86,10 +86,12 @@ export function routeAt(s: number, liftProgress = s < lift.center ? 0 : 1) {
 export const checkpoints = [0, lift.center, 124, 191, 289, 353, 419, 479, 548, 638, 744, 823, 912, 1022, 1163, 1255]
 
 // x, z, ширина и глубина препятствий во дворе.
+export const courtyardPier = { x: -6.53, z: -4, width: 1.94, depth: 3.2 }
 export const courtyardWalls = [
   ...homeWalls,
   [spring.x, spring.z, 2.7, 1.54],
-  [-5.65, -4, 3.5, 3.2], [-3.9, -10, 2.6, 2.8],
+  [courtyardPier.x, courtyardPier.z, courtyardPier.width, courtyardPier.depth],
+  [-3.9, -10, 2.6, 2.8],
   [-3,-11.68,1,1], [3,-11.68,1,1],
 ]
 

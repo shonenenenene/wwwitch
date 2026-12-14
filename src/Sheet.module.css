@@ -41,6 +41,7 @@
   text-transform: uppercase;
 }
 .sheet small { color: #ff764d }
+.sheet .name { text-transform: none }
 .sheet h2, .sheet h3 { font: 700 clamp(38px, 6vw, 66px)/1.08 var(--display); text-transform: uppercase; margin: 0 0 .45em; overflow-wrap: anywhere }
 .sheet h3 { font-size: 29px; margin: 1.6em 0 .7em }
 .sheet h4 { font-size: 18px; margin: .4rem 0 }
