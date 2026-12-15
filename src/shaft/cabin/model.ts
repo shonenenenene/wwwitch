@@ -1,18 +1,18 @@
 import { BufferGeometry, Color, Float32BufferAttribute, Vector3 } from 'three'
 import type { XYZ } from '../batch'
-import { cabin, desk, furniture } from '../home.ts'
+import { cabin, desk, diningChairs, furniture } from '../home.ts'
 import { regions } from './regions.ts'
 
 type Finish = keyof typeof regions | number
 const { half, front, back, height } = cabin
 const tint = new Color()
-const blockers = [...Object.values(furniture), [desk.x, desk.z, desk.width, desk.depth]]
+const blockers = [...Object.values(furniture), ...diningChairs, [desk.x, desk.z, desk.width, desk.depth]]
 const lamps = [-2.84, 0, 2.84]
 
 // Прямоугольники основания предметов на столах, в метрах.
 const equipment = [
   [-3.23,-1.827,.252,.432], [-2.688,-1.79,.379,.216], [-2.677,-1.47,.615,.174],
-  [-2.18,-1.478,.349,.29], [-1.203,-1.55,.345,.27], [-1.297,-1.936,.272,.24],
+  [-2.18,-1.478,.349,.29], [-1.203,-1.55,.345,.27], [-1.297,-1.936,.272,.24], [-1.58,-1.972,.12,.112],
   [-1.69,-1.831,.32,.2], [-2.043,-1.937,.228,.212], [-1.834,-1.505,.1,.1],
   [-.819,1.1,.539,.385], [-.418,.957,.16,.16], [.085,1.031,.368,.346],
   [-1.57,1.02,.583,.484], [3.93,.97,.392,.23],
@@ -20,10 +20,11 @@ const equipment = [
 
 function contactShadow(x:number, z:number, obstacles:number[][], radius:number) {
   let distance = radius
-  for (const [cx,cz,w,d] of obstacles) {
-    const dx = Math.max(0, Math.abs(x-cx)-w/2)
+  for (const [cx,cz,w,d,yaw=0] of obstacles) {
+    const c=Math.cos(yaw), s=Math.sin(yaw)
+    const dx = Math.max(0, Math.abs((x-cx)*c-(z-cz)*s)-w/2)
     if (dx >= distance) continue
-    const dz = Math.max(0, Math.abs(z-cz)-d/2)
+    const dz = Math.max(0, Math.abs((z-cz)*c+(x-cx)*s)-d/2)
     distance = Math.min(distance, Math.sqrt(dx*dx+dz*dz))
   }
   return 1 - .82*(1-distance/radius)**2

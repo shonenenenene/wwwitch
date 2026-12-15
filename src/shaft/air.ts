@@ -5,7 +5,8 @@ import {
 import { randomSequence } from './random.ts'
 import type { XYZ } from './batch'
 import { cabin } from './home.ts'
-import { homeX } from './starter.ts'
+import { repairShedSite as shop } from './repairYard.ts'
+import { homeX, homeZ } from './starter.ts'
 import { shaftMist, type lightingUniforms } from '../components/Scene/ps1.ts'
 
 export function makeSky(lighting: ReturnType<typeof lightingUniforms>) {
@@ -147,7 +148,10 @@ export function dust(lighting: ReturnType<typeof lightingUniforms>) {
         float mask = smoothstep(.5,1.7,-mv.z)*(1.-smoothstep(6.,14.,length(pos)));
         mask *= 1.-smoothstep(5.,6.5,abs(pos.y));
         if (abs(world.x-${homeX.toFixed(2)})<${cabin.half} &&
-            world.z>${cabin.front} && world.z<${cabin.back} && world.y<${cabin.height}) mask=0.;
+            world.z>${homeZ+cabin.front} && world.z<${homeZ+cabin.back} && world.y<${cabin.height}) mask=0.;
+        vec2 bay=world.xz-vec2(${shop.x},${shop.z});
+        bay = mat2(${Math.cos(shop.yaw)},${Math.sin(shop.yaw)},${-Math.sin(shop.yaw)},${Math.cos(shop.yaw)})*bay;
+        if(abs(bay.x)<${shop.width/2} && abs(bay.y)<${shop.depth/2} && world.y<3.) mask=0.;
         alpha = climate.x*mask*(.46+.33*flake+.13*sin(motion*1.5));
       }
     `,

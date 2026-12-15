@@ -6,48 +6,9 @@ import { randomSequence } from '../random.ts'
 import { print } from './garagePrints.ts'
 import { steel, iron, dark, wood, red, yellow, green, cream, wire, drum, paintTin } from './machinery.ts'
 
-function notices({metal:m,photos,posters}:Kit) {
-  const [x,z,w,d]=yardProps.board
-  const b=m.box.bind(m)
-  b(x,1.171,z,w,2.34,d,green)
-  const face=x+w/2
-  for(let i=0;i<9;i++){
-    const v=z+1.52-i*.38
-    photos.patch([face+.004,1.164,v],[0,0,-.377],[0,1.78,0],regions.wood,0x99805e)
-    photos.patch([x-w/2-.004,1.17,v],[0,0,.378],[0,2.265,0],regions.tin,0x737d68)
-  }
-  for(const s of [-1,1]){
-    b(x,1.212,z+s*(d/2-.054),.327,2.424,.112,iron)
-    b(x,.075,z+s*1.611,.428,.15,.41,steel)
-    b(face+.067,2.324,z+s*1.383,.305,.078,.099,iron)
-  }
-  b(x+.045,2.432,z,.699,.097,d+.22,iron)
-  b(x+.045,2.48,z,.73,.021,d+.27,0x92725a)
-  b(face+.27,2.362,z,.074,.096,2.826,dark)
-  b(face+.262,2.316,z,.097,.044,2.701,0xffdb9c)
-  b(face+.017,.331,z,.09,.13,d,iron)
-  b(face+.017,1.988,z,.059,.068,d,green)
-  posters.patch([face+.013,2.166,z],[0,0,-3.39],[0,.331,0],print.board)
-  const note=(region:readonly number[],v:number,y:number,width:number,h:number,angle:number,photo=false)=>{
-    const u=face+.026+.018*(y<1?1:0)
-    const right:XYZ=[0,width*Math.sin(angle),-width*Math.cos(angle)]
-    const up:XYZ=[0,h*Math.cos(angle),h*Math.sin(angle)]
-    b(u-.009,y-.028,z+v-.019,.015,h*.983,width*.984,0x4e3b2b)
-    const sheet=photo ? photos : posters
-    sheet.patch([u,y,z+v],right,up,region)
-    b(u+.008,y+h*.436,z+v+up[2]*.441,.029,.03,.032,v>0 ? red : dark)
-  }
-  note(print.rally,1.202,1.316,.782,1.086,-.043)
-  note(print.lift,.377,1.545,.714,.69,.02)
-  note(print.motor,-.442,1.446,.811,.907,-.034)
-  note(print.sale,-1.272,1.546,.656,.686,.063)
-  note(print.shift,.564,.846,.629,.655,-.07)
-  note(print.found,-.171,.786,.552,.545,.062)
-  note(regions.plan,-.954,.816,.721,.635,-.02,true)
-  note(regions.calendar,1.321,.653,.57,.327,.055,true)
-  for(const v of [-1.367,1.153])b(face+.051,1.11,z+v,.016,.047,.212,0xc0ad7b)
-  for(let i=0;i<7;i++)b(face+.038,1.219,z-1.026-i*.08,.017,.106,.007,wood)
-}
+import { handsaw } from './wallTools.ts'
+import { notices } from './notices.ts'
+import { yardShelter } from './yardShelter.ts'
 
 // Старый ресивер на колёсах. Шланг сложен у рукоятки.
 function compressor({metal:m}:Kit) {
@@ -163,16 +124,10 @@ function timberBench({metal:m,photos,posters}:Kit) {
   b(x+1.079,1.116,z+.17,.469,.293,.311,0x38584c)
   b(x+1.079,1.243,z+.17,.491,.049,.333,steel)
   b(x+1.079,1.301,z+.17,.175,.064,.071,dark)
-  // За столом — рейка с длинными ключами, уровень и лампа с проводом.
+  // За столом — ножовка, уровень и лампа с проводом.
   const a=3.925
   b(x+.211,1.657,a,2.464,.093,.132,iron)
-  for(let i=0;i<5;i++){
-    const u=x-.718+i*.147
-    const y=1.289-i*.052
-    b(u,1.671,a+.091,.049,.051,.125,steel)
-    b(u,(1.632+y)*.5,a+.155,.048,1.632-y,.041,steel)
-    for(const s of [-1,1])m.beam([u,y,a+.155],[u+s*.058,y-.082,a+.155],.022,steel)
-  }
+  handsaw(m,x-.691,a+.173)
   b(x+.716,1.449,a+.069,1.049,.132,.064,yellow)
   for(const u of [.292,.716,1.143])b(x+u,1.449,a+.114,.097,.073,.028,dark)
   b(x,2.179,a+.121,1.356,.095,.34,iron)
@@ -219,6 +174,7 @@ function scraps({metal:m,photos,posters}:Kit) {
 
 export function serviceCourt(kit:Kit) {
   notices(kit)
+  yardShelter(kit)
   compressor(kit)
   auger(kit)
   timberBench(kit)

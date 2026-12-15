@@ -1,7 +1,8 @@
-import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react'
+import { use, useEffect, useLayoutEffect, useRef, type RefObject } from 'react'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { PerspectiveCamera } from 'three'
 import { buildShaft } from '@/shaft/architecture'
+import { loadCabinAtlas } from '@/shaft/cabin'
 import { droneView, flightDuration, landingDuration } from '@/intro/flight'
 import { advanceTour, duration, tourView, usesTourCamera, type Mode } from '@/shaft/tour'
 import { end, layerAt } from '@/shaft/route'
@@ -22,6 +23,7 @@ type Props = {
   input: Input
   player: Player
   sound: Soundscape
+  radio: boolean
   reduced: boolean
   onLayer: (index: number) => void
   onNearby: (item: ReturnType<typeof nearby>) => void
@@ -32,7 +34,7 @@ type Props = {
   onError: () => void
 }
 
-function Shaft({ mode, input, player, reduced, sound, onLayer, onNearby, onFinish, tour, slider, hidden, onReady, onError, found, onFound, onLanded }: Props) {
+function Shaft({ mode, input, player, reduced, sound, radio, onLayer, onNearby, onFinish, tour, slider, hidden, onReady, onError, found, onFound, onLanded, cabinImage }: Props & { cabinImage: HTMLImageElement }) {
   const { scene, gl, size, setDpr, camera, clock, advance } = useThree()
   const shaft = useRef<ReturnType<typeof buildShaft> | null>(null)
   const flight = useRef(0)
@@ -52,7 +54,7 @@ function Shaft({ mode, input, player, reduced, sound, onLayer, onNearby, onFinis
       for (let i = 0; i < count; i++) advance(clock.elapsedTime + ms / count / 1000)
     }
     debug.render_game_to_text = () => JSON.stringify({
-      mode, layer: lastLayer.current, axes: 'metres, +Y up, -Z forward', flight: flight.current,
+      mode, radio, layer: lastLayer.current, axes: 'metres, +Y up, -Z forward', flight: flight.current,
       eye: camera.position.toArray(), player: tour.source === 'play' ? player : undefined,
       nearby: mode === 'play' ? nearby(player.x, player.z) : null,
       panel: document.querySelector('dialog[open] h2')?.textContent,
@@ -63,14 +65,14 @@ function Shaft({ mode, input, player, reduced, sound, onLayer, onNearby, onFinis
       delete debug.advanceTime
       delete debug.render_game_to_text
     }
-  }, [advance, camera, clock, mode, player, tour])
+  }, [advance, camera, clock, mode, player, tour, radio])
 
   useLayoutEffect(() => {
     setDpr(Math.min(.86, 800 / size.height, 1536 / size.width))
   }, [size.height, size.width, setDpr])
 
   useLayoutEffect(() => {
-    const world = buildShaft()
+    const world = buildShaft(cabinImage)
     shaft.current = world
     scene.add(world.root)
     const canvas = gl.domElement
@@ -80,7 +82,7 @@ function Shaft({ mode, input, player, reduced, sound, onLayer, onNearby, onFinis
       scene.remove(world.root)
       world.dispose()
     }
-  }, [scene, gl, onError])
+  }, [scene, gl, onError, cabinImage])
 
   useFrame(({ camera, size }, delta) => {
     if (!(camera instanceof PerspectiveCamera)) return
@@ -103,7 +105,7 @@ function Shaft({ mode, input, player, reduced, sound, onLayer, onNearby, onFinis
       }
       const atmosphere = weather(-view.z, view.y, time.current, reduced, view.x, 0)
       world.update(reduced ? 0 : time.current, gl.domElement.height, reduced, atmosphere, !ready.current)
-      sound.update(atmosphere, false)
+      sound.update(atmosphere, false, camera, time.current, false)
       previous.current = undefined
       lastItem.current = null
       if (!found && view.found) onFound()
@@ -165,10 +167,10 @@ function Shaft({ mode, input, player, reduced, sound, onLayer, onNearby, onFinis
     const transition = waterTransition(previous.current, atmosphere, tour.seek)
     if (transition && transition !== 'cut') sound.splash(transition)
     const openingGate = transition !== 'cut' && previous.current?.gate === 0 && atmosphere.gate > 0
-    sound.update(atmosphere, openingGate)
+    sound.update(atmosphere, openingGate, camera, time.current, radio)
     previous.current = atmosphere
     tour.seek = false
-    shaft.current?.update(reduced ? 0 : time.current, gl.domElement.height, reduced, atmosphere, transition === 'cut')
+    shaft.current?.update(reduced ? 0 : time.current, gl.domElement.height, reduced, atmosphere, transition === 'cut', radio)
   })
   return null
 }
@@ -187,6 +189,14 @@ export default function Scene(props: Props) {
     if (!supported) onError()
   }, [onError])
   if (!supported) return null
+  return <TexturedScene {...props} />
+}
+
+let atlasImage: ReturnType<typeof loadCabinAtlas> | undefined
+
+function TexturedScene(props: Props) {
+  // Не считаем 3D готовым, пока нет данных общей карты материалов.
+  const cabinImage = use(atlasImage ??= loadCabinAtlas())
   return (
     <Canvas className={styles.canvas}
       dpr={.86}
@@ -195,7 +205,7 @@ export default function Scene(props: Props) {
       gl={{ antialias: false, alpha: false, powerPreference: 'high-performance' }}
       flat
     >
-      <Shaft {...props} />
+      <Shaft {...props} cabinImage={cabinImage} />
     </Canvas>
   )
 }

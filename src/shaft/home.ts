@@ -1,5 +1,5 @@
 import { homeX, homeZ } from './starter.ts'
-import { underShed, yardInteraction } from './repairYard.ts'
+import { underCover, underShed, yardInteraction } from './repairYard.ts'
 
 // Вход со двора направлен вдоль +Z. Справа от входящего находится −X.
 export const cabin = { half: 4.52, front: -2.2, back: 1.42, door: .64, deck: -2.46, height: 2.64 }
@@ -14,10 +14,14 @@ export const furniture = {
   wardrobe: [3.57, -1.81, 1.7, .61],
   chair: [-2.27, -.84, .54, .52],
   endTable: [-3.94, -.72, .96, .91],
-  dining: [1.46, -1.72, .85, .79],
-  seat: [1.34, -1.09, .47, .45],
-  stool: [.92, -1.74, .4, .45],
+  dining: [1.46, -1.66, .85, .85],
 } satisfies Record<string, [number, number, number, number]>
+
+// Центр, габариты сиденья и угол спинки. Один стул задвинут под стол, второй выдвинут в проход.
+export const diningChairs = [
+  [.98,-1.64,.42,.424,-1.53],
+  [1.836,-1.212,.42,.424,.705],
+]
 
 const { half, front, back, door } = cabin
 export const homeWalls = [
@@ -30,10 +34,12 @@ export const homeWalls = [
   [0, back, half * 2, .16],
   [desk.x, desk.z, desk.width, desk.depth],
   ...Object.values(furniture),
+  ...diningChairs,
 ]
 
 // Высота ног с учётом камеры на 1,7 м, покачивания и светильников.
 export function jumpLimit(x: number, z: number) {
+  if (underCover(x + homeX,z)) return .32
   if (underShed(x + homeX,z)) return .49
   z -= homeZ
   if (Math.abs(x) < porch.half + .18 && z > porch.end - .28 && z < front + .32) return .38

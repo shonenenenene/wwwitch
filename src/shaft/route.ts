@@ -87,7 +87,7 @@ export const checkpoints = [0, lift.center, 124, 191, 289, 353, 419, 479, 548, 6
 
 // x, z, ширина, глубина и необязательный угол поворота во дворе.
 export const courtyardWalls = [
-  ...homeWalls.map(([x,z,w,d]) => [x+homeX,z+homeZ,w,d]),
+  ...homeWalls.map(([x,z,w,d,yaw=0]) => [x+homeX,z+homeZ,w,d,yaw]),
   ...yardWalls,
   [gateX-.10, spineZ, .20, 6], [bulkheadX+.3, -1, .60, 6],
 ]

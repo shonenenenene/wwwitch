@@ -1,4 +1,6 @@
 import type { Weather } from './journey'
+import type { Camera } from 'three'
+import { YardAudio } from './yardAudio'
 import { exit } from './route'
 
 // Весь звук синтезируется локально после действия посетителя.
@@ -12,6 +14,7 @@ export class Soundscape {
   private drone?: GainNode
   private motor?: { tone: OscillatorNode, amp: GainNode }
   private melody?: GainNode
+  private yard?: YardAudio
   private lastFlash = false
   private nextDrip = 0
   private nextNote = 0
@@ -46,6 +49,7 @@ export class Soundscape {
     const air = this.air = ctx.createBuffer(1, ctx.sampleRate * 6, ctx.sampleRate)
     const channel = air.getChannelData(0)
     for (let i = 0; i < channel.length; i++) channel[i] = Math.random() * 2 - 1
+    this.yard = new YardAudio(ctx,master,air)
     const wind = ctx.createBufferSource()
     wind.buffer = air
     wind.loop = true
@@ -81,10 +85,12 @@ export class Soundscape {
   }
 
   // Временная партитура. Громкости, фильтр и задержка останутся при замене на записи.
-  update(w: Weather, openingGate = false) {
+  update(w: Weather, openingGate: boolean, camera: Camera, time: number, radio: boolean) {
     const ctx = this.ctx
     if (!ctx || !this.playing) return
     const now = ctx.currentTime
+    const {x,z}=camera.position
+    const station=this.yard!.update(time,w.garden,x,z,camera.rotation.y,radio)
     // Гул следует за ходом платформы, в том числе при перемотке.
     const speed = 4 * w.descent * (1 - w.descent)
     this.motor!.tone.frequency.setTargetAtTime(58 + speed * 29, now, .085)
@@ -97,7 +103,7 @@ export class Soundscape {
     this.drone!.gain.setTargetAtTime(.17 + w.night + w.water * .57, now, .33)
     const stream = (1 - w.water) * Math.max(0, 1 - Math.abs(w.s - exit) / 18) * .11
     this.weatherGain!.gain.setTargetAtTime(stream + w.rain * .33 + w.spray * .89, now, .07)
-    this.melody!.gain.setTargetAtTime(.8 - w.night * .49, now, .5)
+    this.melody!.gain.setTargetAtTime(.8 - w.night * .49 - station*.53, now, .5)
     if (w.flash > .3 && !this.lastFlash) {
       this.tone(67, now + .45, 3.6, .75, 29)
       this.tone(43, now + .7, 4.3, .48, 24)
@@ -191,6 +197,7 @@ export class Soundscape {
     this.ctx = undefined
     this.master = undefined
     this.motor = undefined
+    this.yard = undefined
     this.air = undefined
     this.playing = false
     this.nextDrip = this.nextNote = this.phrase = 0

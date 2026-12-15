@@ -124,5 +124,20 @@ export function garagePrints() {
   rect(780,979,240,8,ink)
   for(let i=0;i<37000;i++)rect(rand()*1024,rand()*1024,rand()*3,rand()*4,
     i%2 ? '#f8eab124' : '#28170827')
+  // На эмали вывески выгорела краска и потекла ржавчина у верхнего фальца.
+  for(let i=0;i<64;i++){
+    const x=rand()*1024,h=rand()**3*105
+    const stain=c.createLinearGradient(0,0,0,h+2)
+    stain.addColorStop(0,'#742e16b3')
+    stain.addColorStop(1,'#56322100')
+    c.fillStyle=stain
+    c.fillRect(x,0,2+rand()*12,h+2)
+  }
+  for(let i=0;i<340;i++){
+    const x=rand()*1024,y=rand()*124
+    const w=2+rand()**3*17
+    rect(x,y,w,rand()*3,'#937054')
+    rect(x+1,y+1,w*.72,rand()*3,'#533728')
+  }
   return c
 }

@@ -43,6 +43,7 @@ export default function App() {
   const [panel, setPanel] = useState<{ page: Page, inWorld: boolean, back?: Page } | null>(null)
   const page = panel?.page ?? null
   const [item, setItem] = useState<ReturnType<typeof nearby>>(null)
+  const [radio,setRadio] = useState(false)
   const [ready, setReady] = useState(false)
   const [found, setFound] = useState(false)
   const [failed, setFailed] = useState(false)
@@ -101,6 +102,7 @@ export default function App() {
     interruptedLanding.current = false
     tour.time = 0
     setFound(true)
+    setRadio(false)
     setItem(null)
     setLayer(0)
     setMode('title')
@@ -108,6 +110,10 @@ export default function App() {
   function open(p: Page) {
     pause()
     setPanel({ page: p, inWorld: playing })
+  }
+  function interact() {
+    if (item === 'radio') setRadio(on=>!on)
+    else if (item) open(item)
   }
   function closePanel() {
     if (panel?.back) setPanel({ page: panel.back, inWorld: panel.inWorld })
@@ -186,12 +192,16 @@ export default function App() {
         else start(mode === 'title' ? 'play' : tour.source)
       }
       if (playing && ev.code === 'KeyR') reset(player, input)
-      if (playing && ev.code === 'KeyE' && item) open(item)
+      if (playing && ev.code === 'KeyE') interact()
     }
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
   })
 
+  const prompts = {
+    desk:'Стол инженера', shed:'Осмотреть верстак', tree:'Осмотреть бонсай',
+    radio:radio ? 'Выключить радио' : 'Включить радио',
+  }
   const nav = <nav aria-label="Информация">
     <button onClick={() => open('resume')}>Резюме <Arrow diagonal/></button>
     <button onClick={() => open('contacts')}>Контакты <Arrow diagonal/></button>
@@ -208,7 +218,7 @@ export default function App() {
       data-intro={mode === 'title' || mode === 'landing'} data-failed={failed} data-layer={layer}>
       {!failed && <SceneBoundary onError={noGraphics}>
         <Suspense fallback={null}>
-          <Scene mode={mode} input={input} player={player} sound={sound} reduced={reduced}
+          <Scene mode={mode} input={input} player={player} sound={sound} radio={radio} reduced={reduced}
             found={found} onFound={() => setFound(true)}
             onLanded={() => {
               interruptedLanding.current = false
@@ -222,8 +232,9 @@ export default function App() {
       {playing && <>
         <Controls input={input} touch={touch} lockMouse={lockMouse}/>
         <div className={s.crosshair}/>
-        {item && <button className={s.interact} onClick={() => open(item)}>
-          {!touch && <kbd>E</kbd>}{item === 'desk' ? 'Стол инженера' : item === 'shed' ? 'Осмотреть верстак' : 'Осмотреть бонсай'}
+        {item && <button className={s.interact} onClick={interact}>
+          {!touch && <kbd>E</kbd>}{prompts[item]}
+          {item==='radio' && !enabled && <small>Звук выкл</small>}
         </button>}
         {!touch && (layer === 0 || !locked) && <div className={s.hints}>
           {layer === 0 && 'WASD · Движение　 Shift · Бег　 Пробел · Прыжок　 '}

@@ -128,7 +128,7 @@ function supplies({metal,stone}:Kit) {
 }
 
 function gardenTools({metal,foliage}:Kit) {
-  const {x,z,width,depth}=yardTree
+  const {x,z,depth}=yardTree
   const p=x-.845,q=z+depth/2-.304
   // Лейка стоит на деревянном мостике поперёк борта.
   metal.box(p,.585,q,.631,.049,.714,wood)
@@ -136,38 +136,17 @@ function gardenTools({metal,foliage}:Kit) {
   handle(metal,p,.884,q,.132,iron)
   metal.beam([p-.119,.663,q],[p-.358,.932,q],.036,0x869485)
   metal.box(p-.359,.925,q,.097,.04,.113,zinc)
-  // Кольца резинового шланга под штуцером. Конец спущен на бетон.
-  const u=x+width/2+.116
-  const coil=(a:number,h:number):XYZ=>[u+h,.316+.24*Math.cos(a),z-.426+.24*Math.sin(a)]
-  for(let j=0;j<3;j++)for(let i=0;i<16;i++){
-    metal.beam(coil(i*Math.PI/8,j*.052),coil((i+1)*Math.PI/8,j*.052),.026,0x475647)
+  // У входа оставили переносной рабочий фонарь вместо цветочного горшка.
+  const lampX=homeX+1.23,lampZ=doorZ-.37
+  metal.box(lampX,.048,lampZ,.31,.096,.27,iron)
+  metal.box(lampX,.169,lampZ,.28,.174,.198,ochre)
+  metal.box(lampX,.183,lampZ-.104,.214,.104,.018,zinc)
+  metal.box(lampX,.183,lampZ-.114,.177,.076,.008,0xbeb9a3)
+  for(const side of [-1,1]) {
+    const u=lampX+side*.103
+    metal.beam([u,.251,lampZ],[u,.354,lampZ],.023,iron)
   }
-  metal.beam(coil(Math.PI,.104),[u+.38,.029,z-.13],.025,rubber)
-  metal.beam([u+.38,.029,z-.13],[u+.354,.029,z+.277],.029,ochre)
-  // В старом ведре на крыльце и у корней прижились те же мелкие цветы.
-  const potX=homeX+1.23, potZ=doorZ-.37
-  vessel(metal,potX,.004,potZ,.192,.305,0x904d36)
-  vessel(metal,potX,.283,potZ,.203,.039,zinc)
-  vessel(metal,potX,.321,potZ,.175,.006,0x4b3b2e)
-  const seed=randomSequence(84)
-  for(const [u,h,v,count] of [[potX,.327,potZ,12],[x-.86,.52,z-.74,7],[x+.81,.52,z+.06,5]]) {
-    for(let i=0;i<count;i++){
-      const a=i*2.39, r=.12+seed()*.12
-      const dx=r*Math.sin(a),dz=r*Math.cos(a)
-      const y=h+.16+seed()*.25
-      const root:XYZ=[u+dx*.38,h,v+dz*.38]
-      const tip:XYZ=[u+dx,y,v+dz]
-      foliage.beam(root,tip,.008,0x75834c)
-      foliage.planarTriangle(root,[u+dx*.73-dz*.23,h+.106,v+dz*.73+dx*.23],
-        [u+dx*1.41,h+.183,v+dz*1.41],i%2 ? 0x879653 : 0x566d41,1)
-      if(i%3===0)continue
-      for(let j=0;j<4;j++) {
-        const a=j*Math.PI/2+.24*i, x=Math.cos(a)*.045, z=Math.sin(a)*.045
-        foliage.planarTriangle(tip,[u+dx+x,y+.027,v+dz+z],
-          [u+dx-z*.54,y+.009,v+dz+x*.54],i%2 ? 0xffc054 : 0xf2e5ad,1)
-      }
-    }
-  }
+  metal.beam([lampX-.103,.354,lampZ],[lampX+.103,.354,lampZ],.029,rubber)
   // Под кроной скапливаются упавшие листья, особенно в щелях плит.
   const rand=randomSequence(572)
   for(let i=0;i<94;i++){

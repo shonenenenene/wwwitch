@@ -1,5 +1,6 @@
 import type { Kit } from '../architecture'
 import type { Batch, XYZ } from '../batch'
+import { spannerRack } from './wallTools.ts'
 import { repairShedSite as shed, shedFront as front } from '../repairYard.ts'
 
 const iron = 0x38423e, charcoal = 0x222b29, zinc = 0xa2a693, rust = 0x965e43
@@ -147,14 +148,7 @@ function workbench({metal,stone}: Pick<Kit, 'metal'|'stone'>) {
     for (const y of [1.874,2.04]) box(x-.561-i*.111,y,board,.034,.034,.017,0x413928)
   }
   box(x-1.026,1.655,board-.026,1.104,.057,.058,iron)
-  for (let i=0;i<4;i++) {
-    const u = x-.628-i*.177, end = 1.445-i*.054
-    box(u,1.664,board-.087,.049,.043,.115,charcoal)
-    metal.beam([u,1.67,board-.106],[u,end,board-.106],.032,zinc)
-    for (const s of [-1,1]) {
-      metal.beam([u,end,board-.106],[u+s*.058,end-.075,board-.106],.023,zinc)
-    }
-  }
+  spannerRack(metal,x,board)
   box(x-1.423,1.45,board-.081,.057,.447,.06,0xa3734b)
   box(x-1.423,1.72,board-.085,.227,.098,.091,iron)
   box(x-1.174,1.023,z-.064,.326,.146,.328,iron)

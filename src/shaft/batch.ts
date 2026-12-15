@@ -58,9 +58,13 @@ export class Batch {
     const point = (u:number,v:number):XYZ => [
       x+across[0]*u+up[0]*v,y+across[1]*u+up[1]*v,z+across[2]*u+up[2]*v,
     ]
+    this.patchCorners(point(-.5,-.5),point(.5,-.5),point(.5,.5),point(-.5,.5),rect,color)
+  }
+
+  patchCorners(bl:XYZ,br:XYZ,tr:XYZ,tl:XYZ,rect:readonly number[],color:number) {
     const [l,t,r,b] = rect.map(n=>n/1024)
     const offset = this.uvs.length
-    this.quad(point(-.5,-.5),point(.5,-.5),point(.5,.5),point(-.5,.5),color)
+    this.quad(bl,br,tr,tl,color)
     this.uvs.splice(offset,8,l,1-b,r,1-b,r,1-t,l,1-t)
   }
 

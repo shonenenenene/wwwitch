@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Group, MeshBasicMaterial, Raycaster, Vector3 } from 'three'
 import { Batch } from '../src/shaft/batch.ts'
-import { repairShedSite as shed, shedFront, yardProps } from '../src/shaft/repairYard.ts'
+import { cartPivot, pivotPoint, repairShedSite as shed, shedFront, underCover, yardProps } from '../src/shaft/repairYard.ts'
 import { repairShed } from '../src/shaft/layers/repairShed.ts'
 import { workshop } from '../src/shaft/layers/workshop.ts'
 import { serviceCourt } from '../src/shaft/layers/serviceCourt.ts'
@@ -67,7 +67,7 @@ test('Гирлянды выше камеры в прыжке, рабочие с�
   }
 })
 
-test('У доски объявлений читаемая сторона обращена во двор, сверху открыто',()=>{
+test('У доски объявлений читаемая сторона обращена во двор',()=>{
   const yard=details(serviceCourt)
   const [x,z]=yardProps.board
   const side=new Raycaster(new Vector3(x+1.6,2.15,z),new Vector3(-1,0,0),0,2)
@@ -75,4 +75,43 @@ test('У доски объявлений читаемая сторона обр�
   assert.ok(hit && hit.object===yard.children[2] && hit.point.x>x)
   const top=new Raycaster(new Vector3(x,10,z),new Vector3(0,-1,0))
   assert.ok(top.intersectObject(yard)[0].point.y<2.6)
+})
+
+test('У торцевого окна отдельный щит, над объявлениями и рабочими местами крыши',()=>{
+  const yard=details(serviceCourt)
+  const {board,compressor,auger,sawhorses,cabinet,diagnostics,boxes}=yardProps
+  assert.ok(cabinet && cabinet[0]>29.6 && cabinet[1]+cabinet[3]/2<1.32)
+  const face=board[0]+board[2]/2
+  const notices=[-1.42,0,1.42].map(dz=>[face+.6,board[1]+dz])
+  for(const [x,z] of [...notices,compressor,auger,sawhorses,cabinet,diagnostics,boxes]){
+    assert.ok(underCover(x,z),'Прыжок под навесом не ограничен: '+[x,z])
+    const ray=new Raycaster(new Vector3(x,4,z),new Vector3(0,-1,0))
+    const y=ray.intersectObject(yard)[0]?.point.y
+    assert.ok(y>2.31 && y<2.96, 'Нет навеса над '+[x,z]+', y='+y)
+  }
+  // Перед стендом остаётся открытое место для чтения, без невидимого потолка.
+  for(const dz of [-1.25,0,1.25]) {
+    const x=face+1, z=board[1]+dz
+    assert.equal(underCover(x,z),false)
+    const open=new Raycaster(new Vector3(x,4,z),new Vector3(0,-1,0),0,1.8)
+    assert.equal(open.intersectObject(yard).length,0)
+  }
+  const screen=new Raycaster(new Vector3(cabinet[0]+1.5,1.32,cabinet[1]),new Vector3(-1,0,0))
+  assert.ok(screen.intersectObject(yard.children[2]).length>0)
+})
+
+test('Тенты защищают углы оборудования, но не занимают проход перед крыльцом',()=>{
+  const yard=details(serviceCourt)
+  const {diagnostics,boxes,compressor,auger,sawhorses}=yardProps
+  for(const item of [diagnostics,boxes,compressor,auger,sawhorses]){
+    const [x,z,w,d]=item
+    for(const s of [-1,1]) for(const t of [-1,1]){
+      const u=x+s*w/2,v=z+t*d/2
+      const [px,pz]=item===diagnostics ? pivotPoint(cartPivot,u,v) : [u,v]
+      assert.ok(underCover(px,pz),'Открытый угол: '+[px,pz])
+      const ray=new Raycaster(new Vector3(px,4,pz),new Vector3(0,-1,0),0,1.69)
+      assert.ok(ray.intersectObject(yard).length,'Нет ткани над углом: '+[px,pz])
+    }
+  }
+  for(const x of [23.8,25,26.2]) assert.equal(underCover(x,-1.62),false)
 })

@@ -1,35 +1,8 @@
 import type { CabinMesh } from './model.ts'
 import type { Batch, XYZ } from '../batch'
-import { desk, furniture } from '../home.ts'
-import { randomSequence } from '../random.ts'
+import { desk, diningChairs, furniture } from '../home.ts'
 
-const copper = 0x994523, trim = 0xe7e1d1, black = 0x18181a, steel = 0x7d807d
-
-function plant(m:CabinMesh,x:number,y:number,z:number,size:number,color:number) {
-  const rand = randomSequence(Math.floor(742*size))
-  const pot = Math.min(.208,.22*size)
-  m.rod([x,y,z],[x,y+pot,z],pot*.55,color,9,pot*.72)
-  m.rod([x,y+pot*.92,z],[x,y+pot*1.04,z],pot*.74,color,9)
-  m.rod([x,y+pot,z],[x,y+pot*1.05,z],pot*.64,0x362618,9)
-  const base:XYZ = [x,y+pot,z]
-  const top:XYZ = [x+.04*size,y+.99*size,z]
-  m.rod(base,top,.012*size,0x65522a,6,.007*size)
-  for(let i=0;i<14;i++){
-    const a=rand()*6.28, length=size*(.1+.23*rand())
-    const t=.12+rand()*.84
-    const u=x+.04*t*size,v=y+pot+t*.75*size
-    const end:XYZ=[u+Math.sin(a)*length,v+size*.095,z+Math.cos(a)*length*.75]
-    m.rod([u,v,z],end,.004*size,0x42532a,4)
-    for(let j=0;j<4;j++){
-      const angle=a+j*2
-      const dx=Math.cos(angle)*size*.052,dz=Math.sin(angle)*size*.052
-      const [px,py,pz]=end
-      const tip:XYZ=[px+dz*2.7,py-.055*size,pz-dx*2.7]
-      m.face(end,[px+dz+dx*.84,py+.025*size,pz-dx+dz*.84],tip,
-        [px+dz-dx*.84,py+.008*size,pz-dx-dz*.84],[0x485e20,0x355623,0x6a8632,0x28471d][i%4])
-    }
-  }
-}
+const trim = 0xe7e1d1, black = 0x18181a, steel = 0x7d807d
 
 function cot(m:CabinMesh) {
   const b=m.box.bind(m)
@@ -112,8 +85,16 @@ function work(m:CabinMesh, screen: Batch){
     b(u,v,-2.105,.206,.268,.012,trim)
     for(let i=0;i<9;i++)b(u,v+.077-i*.018,-2.096,.163-i%2*.032,.004,.004,0x8e8674)
   }
-  plant(m,-1.297,.813,-1.936,1.38,trim)
-  plant(m,-1.58,.815,-1.972,.338,copper)
+  // Полевой измеритель и эмалированная кружка.
+  b(-1.297,.92,-1.936,.272,.214,.24,0x535e5b)
+  b(-1.297,.965,-1.811,.171,.075,.011,black)
+  b(-1.297,.965,-1.804,.133,.05,.004,0x9ca981)
+  for(const u of [-1.368,-1.307,-1.246]) b(u,.89,-1.807,.031,.018,.014,steel)
+  r([-1.58,.812,-1.972],[-1.58,.928,-1.972],.052,trim,10,.056)
+  r([-1.58,.924,-1.972],[-1.58,.932,-1.972],.049,0x302b26,10)
+  r([-1.529,.891,-1.972],[-1.506,.891,-1.972],.011,trim)
+  r([-1.506,.891,-1.972],[-1.506,.849,-1.972],.011,trim)
+  r([-1.506,.849,-1.972],[-1.53,.849,-1.972],.011,trim)
   const [cx,cz]=furniture.chair
   r([cx,.089,cz],[cx,.478,cz],.046,black,8)
   for(const s of [-1,1])for(const t of [-1,1])
@@ -157,8 +138,14 @@ function lounge(m:CabinMesh) {
     [u-.284,1.306,v+.235],[u+.271,1.306,v-.254],0x15191e)
   b(u,1.948,1.111,.779,.043,.436,'oak')
   for(const s of [-1,1]) m.rod([u+s*.284,1.724,1.31],[u+s*.284,1.948,.967],.018,black)
-  plant(m,u+.171,1.976,1.157,.457,copper)
-  plant(m,u-.117,1.976,1.082,.538,trim)
+  // Коробки с кассетами и запасная батарея на полке над телевизором.
+  for(let i=0;i<3;i++){
+    b(u-.159+i*.012,1.992+i*.03,1.085,.211,.028,.141,[0x485256,0x756449,0x753f31][i])
+    b(u-.173+i*.012,1.992+i*.03,1.012,.133,.015,.006,0xb4a68e)
+  }
+  b(u+.179,2.025,1.151,.141,.111,.125,0x383c3a)
+  b(u+.179,2.087,1.151,.141,.013,.125,steel)
+  for(const dx of [-.036,.036]) b(u+.179+dx,2.099,1.151,.023,.02,.031,0x79614b)
   b(u-.016,2.031,.941,.205,.117,.052,0xe4ddca)
   b(u-.016,2.031,.912,.182,.095,.017,0x304032)
   m.rod([4.389,1.459,.275],[4.408,.868,.452],.008,black)
@@ -187,14 +174,36 @@ function dining(m:CabinMesh) {
   const [tx,tz,tw]=furniture.dining
   r([tx,.797,tz],[tx,.851,tz],tw*.49,'birch',20)
   b(tx,.416,tz,.192,.795,.252,'wood')
-  for(const [u,v] of [furniture.seat,furniture.stool]){
-    for (const s of [-1,1]) {
-      b(u+.19*s,.516,v+.18,.038,.952,.038,'oak',.73)
-      b(u+.19*s,.253,v-.18,.038,.46,.038,'oak',.73)
+  r([tx,.036,tz],[tx,.091,tz],.297,'oak',16,.253)
+  r([tx,.772,tz],[tx,.799,tz],tw*.462,'oak',20)
+  for(const [u,v,width,depth,yaw] of diningChairs){
+    const c=Math.cos(yaw),s=Math.sin(yaw)
+    const p=(a:number,y:number,d:number):XYZ=>[u+c*a+s*d,y,v-s*a+c*d]
+    const beam=(a:XYZ,b:XYZ,size:number)=>r(a,b,size,'oak',6)
+    for (const sign of [-1,1]) {
+      const dx=sign*.174
+      beam(p(dx,.039,-.175),p(dx,.431,-.151),.03)
+      beam(p(dx,.039,.18),p(dx,.463,.161),.033)
+      beam(p(dx,.449,.162),p(dx,.964,.22),.031)
+      beam(p(dx,.219,-.162),p(dx,.219,.17),.018)
+      beam(p(-.178,.393,sign*.15),p(.178,.393,sign*.15),.026)
     }
-    b(u,.46,v,.443,.071,.42,'chair')
-    m.top(u,.499,v,.407,.407,'linen')
-    for (const y of [.773,.933])b(u,y,v+.18,.381,.081,.037,'oak',.86)
+    const w=width/2,d=depth/2
+    const base=[p(-w,.423,d),p(w,.423,d),p(w,.423,-d),p(-w,.423,-d)]
+    const top=base.map(([x,,z]):XYZ=>[x,.498,z])
+    for(let i=0;i<4;i++){
+      const j=(i+1)%4
+      m.face(base[i],base[j],top[j],top[i],'chair')
+    }
+    m.face(top[0],top[1],top[2],top[3],u<tx?'chair':'linen')
+    for(const y of [.744,.907]){
+      const z=.165+(y-.45)*.112
+      for(const sign of [-1,1]){
+        const a=.179*sign,h=z+.013*sign
+        m.face(p(-a,y-.039,h),p(a,y-.039,h),p(a,y+.039,h+.009),p(-a,y+.039,h+.009),'oak',.72)
+      }
+      beam(p(-.18,y+.044,z+.008),p(.18,y+.044,z+.008),.018)
+    }
   }
 }
 

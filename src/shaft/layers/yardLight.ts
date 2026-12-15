@@ -2,7 +2,7 @@ import { CanvasTexture, Mesh, MeshBasicMaterial, PlaneGeometry, SRGBColorSpace }
 import { cabin } from '../home.ts'
 import { homeX, homeZ } from '../starter.ts'
 import { randomSequence } from '../random.ts'
-import { pivotPoint, propWalls, repairShedSite as shed, shedFront, yardProps, yardTree } from '../repairYard.ts'
+import { covers, pivotPoint, propWalls, repairShedSite as shed, shedFront, yardProps, yardTree } from '../repairYard.ts'
 
 // Статичные пятна света и контактные тени на настиле. Одна плоскость только на верхнем ярусе.
 export function yardLight() {
@@ -13,13 +13,13 @@ export function yardLight() {
   ctx.translate(size/2,size/2)
   ctx.scale(size/span,size/span)
   ctx.translate(-homeX,0)
-  const shadow=(x:number,z:number,w:number,d:number,yaw=0) => {
+  const shadow=(x:number,z:number,w:number,d:number,yaw=0,alpha=.092) => {
     ctx.save()
     ctx.translate(x,z)
     ctx.rotate(-yaw)
     for (let i=0;i<11;i++) {
       const r=.038*i
-      ctx.fillStyle='rgba(6,12,10,.092)'
+      ctx.fillStyle='rgba(6,12,10,'+alpha+')'
       ctx.fillRect(-w/2-r,-d/2-r,w+2*r,d+2*r)
     }
     ctx.restore()
@@ -30,6 +30,9 @@ export function yardLight() {
   shadow(shed.x,shed.z,shed.width,shed.depth,shed.yaw)
   for(const [x,z,w,d,yaw=0] of propWalls) shadow(x,z,w,d,yaw)
   // Две затёртые полосы у ворот и следы масла возле компрессора.
+  for (const {x,z,dx,dz,width,reach} of covers){
+    shadow(x+dx*reach/2,z+dz*reach/2,(dx ? reach : width)*.80,(dx ? width : reach)*.77,0,.026)
+  }
   const rand=randomSequence(94)
   ctx.save()
   ctx.translate(shed.x,shed.z)

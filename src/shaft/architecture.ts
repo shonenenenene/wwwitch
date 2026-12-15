@@ -6,12 +6,12 @@ import { lift, sections, routeAt } from './route'
 import { shadowPosition, type Weather } from './journey'
 import { makeShadow } from './layers/shadow'
 import { waterFeatures } from './water'
+import { yardWind } from './layers/yardWind'
 import { yardLight } from './layers/yardLight'
 import { courtyard } from './layers/courtyard'
 import { upperTransfer } from './layers/upperTransfer'
 import { sectorSigns } from './sectorSigns'
 import { homeX, homeZ } from './starter'
-import { bridgePipe } from './layers/home'
 import { repairShed } from './layers/repairShed'
 import { yardBonsai } from './layers/yardBonsai'
 import { diagnosticCart, rearYardProps } from './layers/rearYardProps'
@@ -85,11 +85,11 @@ function path(kit: Kit, start: number, stop: number) {
   }
 }
 
-export function buildShaft() {
+export function buildShaft(cabinImage: HTMLImageElement) {
   const root = new Group()
   const mats = makeMaterials()
   const screen = new Batch()
-  const cabin = trailer(screen, mats.lighting)
+  const cabin = trailer(screen, mats.lighting, cabinImage)
   const yard = yardMaterials(mats.lighting,cabin.material.map!)
   const red: XYZ[] = [], white: XYZ[] = []
   const zones: { group: Group, near: number, far: number }[] = []
@@ -126,7 +126,7 @@ export function buildShaft() {
     shopTools(kit)
     workshop(kit,bulbs)
   })
-  garageLight(garage,bulbs)
+  const updateGarage=garageLight(garage,bulbs)
   place(cartPivot, kit => {
     diagnosticCart(kit)
     cartTools(kit)
@@ -135,21 +135,22 @@ export function buildShaft() {
     salvageBench(kit)
     teaBreak(kit)
   })
-  zone(-30, lift.exit + 1, 0, kit => {
+  const fittings=new Batch()
+  const wind=yardWind(fittings,mats.plain,mats.leaves)
+  const court=zone(-30, lift.exit + 1, 0, kit => {
     yardBonsai(kit)
     rearYardProps(kit)
     livedInYard(kit)
     looseTools(kit)
     serviceCourt(kit)
   })
+  fittings.attach(court,mats.plain)
+  court.add(wind.wires)
   const home = zone(-30, 76, 0, () => {})
   home.position.set(homeX,0,homeZ)
   home.add(cabin)
   screen.attach(home,mats.terminal)
-  const station = zone(-30, 250, 0, kit => {
-    liftShaft(kit)
-    bridgePipe(kit.metal)
-  })
+  const station = zone(-30, 250, 0, liftShaft)
   const car = new Group(), gate = new Group()
   const deckMetal = new Batch(), gateMetal = new Batch()
   liftCar(deckMetal, gateMetal)
@@ -179,11 +180,15 @@ export function buildShaft() {
   return {
     root,
     ripple: water.ripple,
-    update(time: number, height: number, reduced: boolean, w: Weather, cut: boolean) {
+    update(time: number, height: number, reduced: boolean, w: Weather, cut: boolean, radio=false) {
       const { s } = w
       car.position.y = w.descent * lift.bottom
       gate.position.y = -1.15 * w.gate
       for (const z of zones) z.group.visible = z.near <= s && s <= z.far
+      if(court.visible) {
+        wind.update(time,reduced)
+        updateGarage(time,reduced,radio)
+      }
       const { lighting } = mats
       lighting.seconds.value = time
       lighting.shadowX.value = shadowPosition(s,time)

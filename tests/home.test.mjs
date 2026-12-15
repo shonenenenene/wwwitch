@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { cabin, desk, nearby } from '../src/shaft/home.ts'
+import { cabin, desk, nearby, furniture, diningChairs } from '../src/shaft/home.ts'
 import { neutral, spawn, step, reset } from '../src/shaft/motion.ts'
 import { stepInWater } from '../src/shaft/journey.ts'
 import { homeX, homeZ } from '../src/shaft/starter.ts'
@@ -63,4 +63,14 @@ test('Прямой выход из вагончика к мосту свобод
   move(p, { forward: 1 }, 400)
   assert.ok(p.z < -11)
   assert.equal(nearby(p.x,p.z), null)
+})
+
+test('Спинки стульев обращены от стола, стороны свободны у входа и шкафа',()=>{
+  const [tx,tz]=furniture.dining
+  for(const [x,z,w,d,yaw] of diningChairs) {
+    const dir=(x-tx)*Math.sin(yaw)+(z-tz)*Math.cos(yaw)
+    assert.ok(dir>.4 && dir<.66)
+    const extent=.5*(Math.abs(w*Math.cos(yaw))+Math.abs(d*Math.sin(yaw)))
+    assert.ok(x-extent>cabin.door+.07 && x+extent<2.28)
+  }
 })
