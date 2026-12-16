@@ -1,6 +1,6 @@
 import type { Kit } from '../architecture'
 import type { Batch, XYZ } from '../batch'
-import { toolCase, yardProps } from '../repairYard.ts'
+import { yardProps } from '../repairYard.ts'
 
 const iron = 0x45504b, zinc = 0xb9bba5, edge = 0xe2dabc, oil = 0x283532
 const oxide = 0xa15138, ochre = 0xd19a50
@@ -95,12 +95,4 @@ export function cartTools({metal}: Kit) {
   const [u,v] = yardProps.diagnostics
   screwdriver(tool(metal,u-.417,1.001,v-.08,-.42))
   tool(metal,u-.57,1.001,v+.195,.34).ring(0,.044,.069)
-}
-
-// Низкий ящик возле тисков. Пол перед верстаком свободен.
-export function shopTools({metal}: Kit) {
-  const [x,z] = toolCase
-  screwdriver(tool(metal,x-.022,.495,z+.094,-.25))
-  tool(metal,x-.18,.495,z-.106,.12).ring(0,.054,.072)
-  tool(metal,x-.048,.495,z-.138,.18).ring(0,.039,.051)
 }

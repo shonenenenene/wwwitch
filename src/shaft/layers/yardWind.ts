@@ -48,11 +48,11 @@ export function yardWind(metal:Batch,wireMaterial:Material,foliage:Material) {
   foliage.onBeforeCompile=(shader,renderer)=>{
     grade(shader,renderer)
     Object.assign(shader.uniforms,{gust,windTime:clock})
-    // Зелёные пучки выше развилок. Корни, кора и проволока остаются неподвижными.
+    // Порывы ветра шевелят хвою, ствол и открытые корни неподвижны.
     shader.vertexShader='uniform float gust,windTime;\n'+shader.vertexShader.replace(
       '#include <begin_vertex>',
       `#include <begin_vertex>
-       float needles = step(color.r+.002,color.g)*smoothstep(1.95,2.52,position.y);
+       float needles = step(color.r+.002,color.g)*smoothstep(1.25,2.47,position.y)*.57;
        float phase=windTime*2.7-position.x*1.6+position.z*1.32;
        float flutter=sin(phase*2.38+position.y*4.3);
        transformed.x+=needles*gust*(.069+.043*sin(phase)+.013*flutter);

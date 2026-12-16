@@ -1,6 +1,7 @@
 import type { Kit } from '../architecture'
-import type { Batch, XYZ } from '../batch'
+import type { XYZ } from '../batch'
 import { regions } from '../cabin/regions.ts'
+import { paper } from '../printAtlas.ts'
 import { yardProps } from '../repairYard.ts'
 import { randomSequence } from '../random.ts'
 import { print } from './garagePrints.ts'
@@ -10,7 +11,7 @@ const rust=0x845032, oldPaint=0x435345
 type Rect=readonly [number,number,number,number]
 
 // Листы задаются отдельно от основания. Их можно заменить, сохранив загибы и рваные края.
-export function notices({metal:m,photos,posters}:Kit) {
+export function notices({metal:m,photos,posters,paper:art}:Kit) {
   const [x,z,w,d]=yardProps.board
   const face=x+w/2
   const b=m.box.bind(m)
@@ -55,41 +56,62 @@ export function notices({metal:m,photos,posters}:Kit) {
   }
 
   let layer=0
-  function sheet(batch:Batch,region:Rect,v:number,y:number,width:number,h:number,angle:number,tear:number) {
+  function sheet(region:Rect,v:number,y:number,width:number,angle:number,tear:number) {
+    const h=width*(region[3]-region[1])/(region[2]-region[0])
     const u=face+.024+.004*layer++
     const c=Math.cos(angle),s=Math.sin(angle)
     // Два сгиба в нижней трети бумаги. Только край отходит от дерева.
     const point=(qx:number,qy:number,lift=0):XYZ=>[
       u+lift,y+qx*width*s+qy*h*c,z+v-qx*width*c+qy*h*s,
     ]
-    const [l,t,r,bot]=region
-    const tint=[0xc3af88,0xcab994,0xa99e80,0xb6ab93][layer%4]
+    const tint=[0xe5d5ba,0xe6dbca,0xf6ebd6][layer-1]
     const fold=-.19
-    const split=bot-(bot-t)*(.5+fold)
-    batch.patchCorners(point(-.5,fold),point(.5,fold),point(.5,.5),point(-.5,.5),[l,t,r,split],tint)
+    // Координаты печати следуют каждому углу листа, включая неровный нижний край.
+    const corner=(u:number,v:number,lift=0):[XYZ,number,number]=>[point(u,v,lift),u+.5,.5-v]
+    art.patchPolygon([corner(-.5,fold),corner(.5,fold),corner(.5,.5),corner(-.5,.5)],region,tint)
     const n=14
-    let a=-.5,prev=point(a,-.42,.022)
+    let a=-.5,prev=corner(a,-.5+.09*tear,.022)
     for(let i=1;i<=n;i++){
       const q=i/n-.5
       const cut=tear*(.14*rand()+.148*Math.max(0,1-i*.19))
-      const next=point(q,-.5+cut,.013+.021*Math.sin(i*.72)**2+.048*q*q)
-      batch.patchCorners(prev,next,point(q,fold),point(a,fold),
-        [l+(r-l)*(a+.5),split,l+(r-l)*(q+.5),bot-cut*(bot-t)],i%4 ? tint : 0xbbaa8b)
+      const next=corner(q,-.5+cut,.013+.021*Math.sin(i*.72)**2+.048*q*q)
+      art.patchPolygon([prev,next,corner(q,fold),corner(a,fold)],region,tint)
       prev=next
       a=q
     }
-    const tack=point(.018,.439,.009)
+    const tack=point(.018,.487,.009)
     b(...tack,.018,.033,.031,layer%2 ? 0x803b26 : 0x39463d)
-    if(layer%2===1){
+    if(layer===1){
       m.quad(point(-.37,.431,.006),point(-.177,.412,.006),
         point(-.158,.546,.006),point(-.35,.558,.006),0xb9a376)
     }
   }
 
-  sheet(posters,print.rally,1.066,1.295,.807,1.047,-.128,.91)
-  sheet(posters,print.lift,.344,1.571,.653,.644,.036,.64)
-  sheet(posters,print.sale,-1.137,1.452,.686,.729,-.059,1)
-  sheet(photos,regions.plan,-.588,.878,.713,.638,-.172,.76)
-  sheet(posters,print.found,.105,1.027,.511,.591,.212,.93)
-  sheet(photos,regions.calendar,1.173,.709,.539,.339,.071,.38)
+  sheet(paper.portrait,1.077,1.218,.878,-.084,.52)
+  sheet(paper.forgiveness,-1.066,1.392,.955,.047,.57)
+  sheet(paper.skates,.035,1.46,.993,-.019,.18)
+
+  // Повторяем силуэт жёлтого объявления на снимке, включая оборванный левый край.
+  // Три оставшихся корешка отстают от досок на разное расстояние.
+  const point=(u:number,v:number,lift=0):XYZ=>[
+    face+.047+lift,1.079-v*.00159,z+.467-u*.00159,
+  ]
+  function yellow(corners:number[][],color:number){
+    art.patchPolygon(corners.map(([u,v,lift])=>[point(u,v,lift),u/604,v/423]),paper.free,color)
+  }
+  yellow([[0,67],[0,224],[579,202],[557,45]],0xffefc6)
+  const edge=[[0,235],[17,246],[43,229],[72,225],[98,249],[114,272],
+    [249,268],[495,262],[514,230],[534,247],[558,257],[586,253]]
+  for(let i=1;i<edge.length;i++){
+    const [l,low]=edge[i-1],[r,high]=edge[i]
+    const seam=(u:number)=>224-u*22/579
+    yellow([[l,seam(l)],[l,low,.008],[r,high,.008],[r,seam(r)]],0xf2dfa8)
+  }
+  for(const [i,[l,r]] of [[246,330],[334,412],[416,495]].entries()){
+    const top=(u:number)=>268-(u-249)*6/246
+    const lift=[.058,.026,.072][i]
+    yellow([[l,top(l),.008],[l+5,421,lift],[r+4,421,lift+.009],[r,top(r),.008]],
+      i===1 ? 0xe7d59f : 0xf6e2ae)
+  }
+  for(const [u,v] of [[37,85],[528,63]])b(...point(u,v,.008),.018,.024,.023,iron)
 }

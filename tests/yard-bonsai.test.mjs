@@ -1,44 +1,62 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { Box3, Group, MeshBasicMaterial } from 'three'
+import { Box3, DoubleSide, Group, MeshBasicMaterial, Raycaster, Vector3 } from 'three'
 import { Batch } from '../src/shaft/batch.ts'
-import { yardTree } from '../src/shaft/repairYard.ts'
+import { yardTree, pivotPoint } from '../src/shaft/repairYard.ts'
 import { yardBonsai } from '../src/shaft/layers/yardBonsai.ts'
 import { droneView, flightDuration, landingDuration } from '../src/intro/flight.ts'
 
 const { x, z, width, depth } = yardTree
-const kit = { stone:new Batch(), metal:new Batch(), foliage:new Batch(), stencil:new Batch(), red:[], white:[] }
+const kit = { photos:new Batch(),stone:new Batch(), metal:new Batch(), foliage:new Batch(), posters:new Batch(), red:[], white:[] }
 yardBonsai(kit)
 const planter = new Group(), tree = new Group()
-const mat = new MeshBasicMaterial()
+const mat = new MeshBasicMaterial({side:DoubleSide})
 kit.stone.attach(planter,mat)
 kit.metal.attach(planter,mat)
 kit.foliage.attach(tree,mat)
 
-test('Кашпо совпадает с границами препятствия, крона оставляет проход вокруг ствола', () => {
-  const { min, max } = new Box3().setFromObject(planter)
-  for(const [a,b] of [[min.x,x-width/2],[max.x,x+width/2],[min.z,z-depth/2],[max.z,z+depth/2]]) {
-    assert.ok(Math.abs(a-b)<.001)
+kit.photos.attach(planter,mat)
+kit.posters.attach(planter,mat)
+
+test('Лоток и ограждение помещаются в габариты, брезент закрывает часть верха и бока',()=>{
+  const {min,max}=new Box3().setFromObject(planter)
+  assert.ok(min.y>=-.01 && max.y>3 && max.y<3.7)
+  assert.ok(min.x>=x-width/2-.01 && max.x<=x+width/2+.01)
+  assert.ok(min.z>=z-depth/2-.01 && max.z<=z+depth/2+.01)
+  const hit=(u,v,h,dx,dy,dz)=>new Raycaster(new Vector3(x+u,h,z+v), new Vector3(dx,dy,dz))
+    .intersectObject(planter)[0]?.point
+  let covered=0
+  for(let i=0;i<20;i++){
+    const p=hit((i-9.5)*.12,0,4,0,-1,0)
+    if(p?.y>2.9)covered++
   }
-  for(const { geometry } of tree.children) {
-    const p = geometry.attributes.position
-    for(let i=0;i<p.count;i++) {
-      if(p.getY(i)<2.05) {
-        assert.ok(Math.abs(p.getX(i)-x)<width/2 && Math.abs(p.getZ(i)-z)<depth/2)
-      }
-    }
-  }
+  assert.ok(covered>=8 && covered<=12)
+  assert.ok(hit(-2,-.33,2.52,1,0,0).x<x-1.18)
+  assert.equal(hit(0,2,1.4,0,0,-1),undefined)
+  assert.ok(hit(.54,0,2,0,-1,0).y>.55)
 })
 
-test('Силуэт взрослого бонсая читается над вагончиком и с обеих дорожек', () => {
-  const { min, max } = new Box3().setFromObject(tree)
-  assert.ok(max.y>=3.95 && max.y<=4.3)
-  assert.ok(max.x-min.x>=4.3 && max.x-min.x<=5)
-  assert.ok(min.z<z-1.3 && max.z>z+1.3)
+test('Дерево наклонено влево у основания, нижняя лапа растёт вправо, крона не касается крыши',()=>{
+  const {min,max}=new Box3().setFromObject(tree)
+  assert.ok(max.y>2.65 && max.y<2.97 && min.y>.5)
+  assert.ok(max.x>x+1.12 && min.x<x-1.09)
+  assert.ok(min.z>z-depth/2 && max.z<z+depth/2)
+  const p=tree.children[0].geometry.attributes.position
+  const elbow=[]
+  for(let i=0;i<p.count;i++){
+    // Сечение ствола ниже хвои свисающей правой ветки.
+    if(Math.abs(p.getY(i)-1.2)<.04)elbow.push(p.getX(i)-x)
+  }
+  assert.ok(elbow.length>5 && Math.max(...elbow)<-.44)
 })
 
-test('Переднее дерево не перекрывает камеру дрона и линию высадки', () => {
-  const b = new Box3().setFromObject(tree).expandByScalar(.24)
+test('Ограждение и крона не перекрывают камеру дрона и линию высадки', () => {
+  const corner=pivotPoint(yardTree,0,0)
+  const group=new Group()
+  group.add(tree,planter)
+  group.position.set(corner[0],0,corner[1])
+  group.rotation.y=yardTree.yaw
+  const b = new Box3().setFromObject(group).expandByScalar(.24)
   for(const portrait of [false,true]) for(let i=0;i<=120;i++) {
     for(const frame of [
       droneView(flightDuration*i/120,portrait),

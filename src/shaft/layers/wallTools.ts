@@ -23,33 +23,6 @@ function plate(m:Batch,x:number,y:number,z:number,thickness:number,tint:number,o
   }
 }
 
-export function spannerRack(m:Batch,x:number,z:number) {
-  const jaw:XY[]=[
-    [-.022,.056],[-.046,.03],[-.057,.001],[-.052,-.026],[-.03,-.051],
-    [-.028,-.006],[0,.011],[.028,-.006],[.03,-.051],[.052,-.026],
-    [.057,.001],[.046,.03],[.022,.056],
-  ]
-  for(let i=0;i<4;i++){
-    const u=x-.622-i*.181, k=.765+i*.154
-    const v=z-.111, top=1.773, end=top-(.297+i*.054)
-    const circle=(r:number,n:number):XY[]=>Array.from({length:n},(_,j)=>{
-      const a=j*Math.PI*2/n
-      return [r*k*Math.cos(a),r*k*Math.sin(a)]
-    })
-    m.box(u,top+.011,z-.063,.017,.021,.162,dark)
-    m.box(u,top+.022,v-.028,.02,.034,.017,iron)
-    plate(m,u,top,v,.024,0xc0c3b9,circle(.038,12),circle(.023,6))
-    const r=.017*k
-    plate(m,u,end,v,.018,0xa7aaa0,[
-      [-r*1.39,.035],[-r,.087],[-r,top-end-.062],[-r*1.32,top-end-.022],
-      [r*1.32,top-end-.022],[r,top-end-.062],[r,.087],[r*1.39,.035],
-    ])
-    m.box(u,(top+end)/2+.014,v-.011,r*.83,top-end-.163,.006,0x69746c)
-    // Рожок повёрнут относительно рукоятки. Грани зева идут параллельно.
-    plate(m,u+.012*k,end,v,.026,0xc7c9bc,jaw.map(([a,b])=>[k*(a*.966-b*.259),k*(a*.259+b*.966)]))
-  }
-}
-
 export function handsaw(m:Batch,x:number,z:number) {
   const y=1.465
   const blade:XY[]=[[-.01,.102],[.756,.047],[.725,-.046]]

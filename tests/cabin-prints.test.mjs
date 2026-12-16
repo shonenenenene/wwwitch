@@ -3,12 +3,9 @@ import assert from 'node:assert/strict'
 import { DoubleSide, Mesh, MeshBasicMaterial, Raycaster, ShaderLib, Vector3 } from 'three'
 import { applyCabinGrade } from '../src/shaft/cabin/grade.ts'
 import { lightingUniforms } from '../src/components/Scene/ps1.ts'
-import { CabinMesh } from '../src/shaft/cabin/model.ts'
-import { shell } from '../src/shaft/cabin/shell.ts'
-import { kitchen } from '../src/shaft/cabin/kitchen.ts'
-import { quarters } from '../src/shaft/cabin/quarters.ts'
+import { cabinGeometry } from './cabin-fixture.mjs'
+import { paper } from '../src/shaft/printAtlas.ts'
 import { printGeometry, prints } from '../src/shaft/cabin/prints.ts'
-import { Batch } from '../src/shaft/batch.ts'
 
 test('Вагончик использует туман двора поверх статического света, до квантования цвета', () => {
   const material = new MeshBasicMaterial()
@@ -26,23 +23,24 @@ test('Вагончик использует туман двора поверх �
   material.dispose()
 })
 
-test('Плакаты видны со стороны комнаты, не висят в окнах и не перекрывают проход', () => {
-  const cabin = new CabinMesh()
-  shell(cabin)
-  kitchen(cabin)
-  quarters(cabin, new Batch())
-  const cards = new Mesh(printGeometry(cabin), new MeshBasicMaterial())
-  const fit = new Mesh(cabin.geometry(), new MeshBasicMaterial({ side: DoubleSide }))
+test('Три постера обращены в комнату, закреплены на стенах и не перекрывают дверь', () => {
+  const cards = new Mesh(printGeometry(), new MeshBasicMaterial())
+  const fit = new Mesh(cabinGeometry, new MeshBasicMaterial({ side: DoubleSide }))
   try {
-    assert.deepEqual(prints.map(p => p.title), ['React', 'Next.js', 'NestJS'])
+    assert.deepEqual(prints.map(p => p.rect),[paper.tekken,paper.synth,paper.embrace])
+    assert.ok(Math.abs(prints[0].x+1.57)<.08 && prints[0].y>1.75)
     assert.ok(cards.geometry.attributes.uv.array.every(v => v >= 0 && v <= 1))
-    for (const {x,y,z} of prints) {
-      const eye = new Vector3(z < 0 ? 0 : -1.7,1.7,0)
+    for (const {x,y,z,rect,width,height} of prints) {
+      const eye = new Vector3(x*.79,1.64,0)
       const ray = new Raycaster(eye,new Vector3(x,y,z).sub(eye).normalize())
       const paper = ray.intersectObject(cards)[0]
       const board = ray.intersectObject(fit)[0]
       assert.ok(paper && board && board.distance > paper.distance)
       assert.ok(board.distance - paper.distance < .016)
+      const [l,t,r,b]=rect
+      assert.ok(Math.abs(width/height-(r-l)/(b-t))<.005)
+      assert.ok(Math.abs(paper.uv.x*1024-(l+r)/2)<.01)
+      assert.ok(Math.abs((1-paper.uv.y)*1024-(t+b)/2)<.01)
     }
     const exit = new Raycaster(new Vector3(0,1.7,0), new Vector3(0,0,-1))
     assert.equal(exit.intersectObject(cards).length,0)

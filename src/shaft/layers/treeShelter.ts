@@ -1,0 +1,116 @@
+import type { Batch, XYZ } from '../batch'
+import { yardTree } from '../repairYard.ts'
+import { drum, wire } from './machinery.ts'
+import { tarpPin, yardTarp } from './yardTarps.ts'
+
+const {x,z}=yardTree
+const rust=0x8e5032, iron=0x363f3b, grey=0x777869, rope=0xab9067
+const left=x-1.305, right=x+1.301, rear=z-.669, front=z+.669
+const roof={x:left,z,dx:1,dz:0,width:front-rear,reach:1.381,height:3.325}
+
+// Обрезки рабицы. Уцелевшие края привязаны к раме, у разрыва проволока отогнута.
+function fence(m:Batch,ax:number,az:number,bx:number,bz:number,height:number){
+  const length=Math.hypot(bx-ax,bz-az), dx=(bx-ax)/length,dz=(bz-az)/length
+  const p=(u:number,h:number,bend=0):XYZ=>{
+    const sag=Math.sin(Math.PI*u/length)
+    const bow=.034*sag*Math.sin(u*3.2+h)+bend
+    return [ax+dx*u-dz*bow,h-.043*sag*h,az+dz*u+dx*bow]
+  }
+  for(const h of [.134,height]){
+    for(let i=0;i<6;i++)m.beam(p(length*i/6,h),p(length*(i+1)/6,h),.025,i===1 ? rust : iron)
+  }
+  const n=Math.round(length/.089),rows=9
+  for(let i=0;i<n;i++)for(let j=0;j<rows;j++){
+    const up=(i+j)%2
+    const a=length*i/n,b=length*(i+1)/n
+    const v=(height-.134)/rows
+    const torn=i===4 && j>=6
+    if(torn && j===7)continue
+    m.beam(p(a,.134+v*(j+up)),p(b,.134+v*(j+1-up),torn ? .065 : 0),.006,
+      (i*3+j)%7<2 ? 0x9d5838 : up ? grey : 0x535852)
+  }
+  for(const u of [0,length]){
+    for(const h of [.19,height-.08])m.box(...p(u,h),.093,.025,.089,rust)
+  }
+}
+
+export function treeShelter(m:Batch){
+  const b=m.box.bind(m)
+  // Одна сторона держится на сварной стойке, другая на обрезке составной трубы.
+  const backHeight=roof.height-.061
+  for(const [u,v,h] of [[left,rear,backHeight],[right,rear,backHeight-.097],[left,front,1.02]]){
+    b(u,.042,v,.196,.084,.168,iron)
+    b(u,.164,v,.126,.217,.117,0x62584a)
+    for(const s of [-1,1]) b(u+s*.077,.101,v,.029,.035,.063,grey)
+    if(u===right){
+      drum(m,1,u,h*.5,v,.057,h,0x656d66)
+      for(const y of [.35,1.73,1.846,h-.189]) drum(m,1,u,y,v,.078,.057,y>1.8 ? iron : rust)
+      b(u,1.787,v+.059,.071,.172,.022,0xd3a24e)
+    }else{
+      b(u,h*.5,v,.077,h,.077,0x544d42)
+      for(const y of [.104,.349,.829,h-.115]){
+        b(u-.002,y,v,.104,.051,.092,rust)
+        b(u,y,v+.052,.033,.026,.014,grey)
+      }
+    }
+  }
+  fence(m,left,front,left,rear,.924)
+  fence(m,left,rear,right,rear,.914)
+  b(x-.32,.45,rear,.036,.86,.036,rust)
+  m.beam([left,.7,rear],[left,.19,rear+.453],.024,iron)
+  // Салазки позволяют протянуть полотно от края стойки до правой трубы.
+  for(const [u,h] of [[left,backHeight],[right,backHeight-.097]]){
+    b(u,h,z,.064,.057,1.384,iron)
+    m.beam([u,h-.473,rear],[u,h,rear+.57],.023,grey)
+    m.beam([u,h-.207,rear],[u,h,rear+.689],.018,rust)
+    b(u,h-.037,front,.077,.102,.069,rust)
+  }
+  for(const v of [front,rear]){
+    m.beam([left,backHeight,v],[right,backHeight-.097,v],.024,grey)
+    for(const u of [left+.13,left+.21,left+.29,x+.097]){
+      b(u,backHeight-(u-left)*.036,v,.032,.096,.073,iron)
+    }
+  }
+  // Непромокаемая ткань с двойной подгибкой, швами и заплатой.
+  yardTarp(m,roof,3)
+  const handle=tarpPin(roof,3,-1,1)
+  m.beam(handle,tarpPin(roof,3,1,1),.029,iron)
+  // Свободная часть свёрнута на перекладине, прихвачена стропами.
+  drum(m,2,x-.021,3.226,z,.082,1.221,0x7f8266,0x505040)
+  for(const v of [-.524,-.197,.371,.523])drum(m,2,x-.021,3.226,z+v,.088,.034,0x51422e)
+  wire(m,[handle,[x+.661,3.152,front],[right,3.167,front],[right,3.187,rear],
+    [right+.049,1.824,rear]],.008,rope)
+  tiedCurtain(m)
+}
+
+// Боковой край приподнят у входа и подобран шнуром. Складки расходятся от узла.
+function tiedCurtain(m:Batch){
+  const cols=18,rows=12
+  const p=(i:number,j:number):XYZ=>{
+    const t=i/cols,v=j/rows
+    const fold=Math.sin(25*t+1.1*v)+.45*Math.sin(43*t-v*3)
+    const drop=v*(1.988-1.356*t**2.21)
+    const gather=.22*Math.sin(v*Math.PI/2)*t
+    return [left+.058-.095*v+fold*(.008+.041*v),3.29-drop-.034*Math.sin(6.28*t)-v*.021*fold,
+      rear+.077+1.178*t-gather+.027*v*fold]
+  }
+  for(let i=0;i<cols;i++)for(let j=0;j<rows;j++){
+    const a=p(i,j),b=p(i+1,j),c=p(i+1,j+1),d=p(i,j+1)
+    const shade=Math.round((a[0]-b[0])*226)*0x010101
+    const patch=i>=3 && i<=6 && j>=7 && j<10
+    m.quad(a,b,c,d,(patch ? 0x857754 : 0x60654f)+shade)
+    m.quad(d,c,b,a,(patch ? 0x938569 : 0x787858)+shade)
+    if(i===0 || i===10 || (patch&&i===3))m.beam(a,d,.009,0x443d33)
+    if(i===cols-1)m.beam(b,c,.015,0x484739)
+    if(j===rows-1 || j===0 || (patch&&j===7))m.beam(c,d,.011,0x4d483b)
+  }
+  for(let j=0;j<=rows;j+=4){
+    const knot=p(0,j)
+    m.beam(knot,[left,knot[1]+.029,rear],.011,rope)
+    m.box(left,knot[1],rear,.111,.058,.099,0x665342)
+  }
+  const corner=p(cols,rows)
+  const pin:XYZ=[left,3.221,front]
+  wire(m,[corner,pin,[left+.041,3.211,front],[left+.046,2.781,front-.022]],.011,rope)
+  m.box(...corner,.075,.05,.083,rope)
+}

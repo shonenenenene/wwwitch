@@ -135,8 +135,50 @@ function timberBench({metal:m,photos,posters}:Kit) {
   wire(m,[[x+.51,2.185,a],[x+1.37,2.081,a],[x+2.337,2.229,a],[x+2.419,1.498,a]],.019)
   b(x+2.421,1.406,a,.197,.211,.157,green)
   photos.patch([x+2.422,1.405,a+.082],[.149,0,0],[0,.166,0],regions.vent)
-  const [tx,tz,tw]=yardProps.timber
-  photos.patch([tx,1.104,tz+.03],[tw-.368,0,0],[0,0,-.616],regions.wood,0xb39373)
+  // Завитки стружки прямо за рубанком и на соседней доске.
+  for(const [dx,dy,dz] of [[-.68,1.048,.074],[-.79,1.048,.16],[-.721,.97,.318],[-.56,.97,.336]]){
+    for(let i=0;i<8;i++){
+      const point=(step:number,side:number):XYZ=>{
+        const a=step*.922, r=.036-.0027*step
+        return [x+dx+Math.cos(a)*r,dy+.031+Math.sin(a)*r,z+dz+side*.021+.003*step]
+      }
+      m.quad(point(i,-1),point(i+1,-1),point(i+1,1),point(i,1),i<4 ? 0xf3cb8c : 0xb98551)
+    }
+  }
+}
+
+function offcuts({metal:m,photos}:Kit) {
+  const [x,z,w]=yardProps.timber
+  const top=1.104
+  photos.patch([x,top,z+.03],[w-.368,0,0],[0,0,-.616],regions.wood,0xb39373)
+  // Короткие заготовки поверх стяжек и два обломка у поддона.
+  function plank(dx:number,y:number,dz:number,length:number,width:number,angle:number,tint:number){
+    const c=Math.cos(angle),s=Math.sin(angle)
+    const corner=(a:number,b:number,h:number):XYZ=>[
+      x+dx+(a*length*c-b*width*s)/2,y+h,z+dz+(a*length*s+b*width*c)/2,
+    ]
+    const corners=[[-1,1],[1,1],[1,-1],[-1,-1]]
+    const upper=corners.map(([a,b])=>corner(a,b,.052))
+    const lower=corners.map(([a,b])=>corner(a,b,0))
+    photos.patchCorners(upper[0],upper[1],upper[2],upper[3],regions.ceiling,tint)
+    for(let i=0;i<4;i++){
+      const j=(i+1)%4
+      m.quad(lower[i],lower[j],upper[j],upper[i],i%2 ? 0xc39561 : 0x855634)
+    }
+    if(y>top)m.quad(lower[3],lower[2],lower[1],lower[0],0x523620)
+  }
+  plank(-.14,top,.061,1.63,.163,-.113,0xe7be96)
+  plank(.235,top,-.134,1.023,.135,.086,0xd09566)
+  plank(-.25,top+.052,.035,1.302,.122,.27,0xd59e72)
+  plank(-.07,top+.104,.02,.749,.171,-.439,0xffdfae)
+  plank(.843,.008,.614,.553,.114,.273,0xdcb988)
+  plank(.439,.008,.754,.24,.135,-.806,0xe6bc8b)
+
+  // Забытый на досках моток изоленты и обрывок ленты.
+  const u=x+.895,v=z+.047
+  drum(m,1,u,top+.035,v,.113,.07,0x303d50)
+  drum(m,1,u,top+.071,v,.067,.004,0xccb28f,0x382f25)
+  wire(m,[[u+.077,top+.042,v+.07],[u+.12,top+.014,v+.167],[u+.204,top+.016,v+.218]],.014,0x303d50)
 }
 
 function scraps({metal:m,photos,posters}:Kit) {
@@ -151,8 +193,8 @@ function scraps({metal:m,photos,posters}:Kit) {
   drum(m,1,x,.78,z,.083,.073,iron,dark)
 
   const rand=randomSequence(809)
-  // Мусор скапливается у стены, под ногами у станка и около контейнера.
-  for(const [u,v,count] of [[16.32,-3.08,13],[17.083,5.984,28],[yardProps.sawhorses[0],5.831,46],[29.085,4.959,12],[19.329,-1.47,11]]){
+  // Обрезки у верстака и крепёж у тележки.
+  for(const [u,v,count] of [[16.32,-3.08,13],[yardProps.sawhorses[0],5.831,46],[29.085,4.959,12],[19.329,-1.47,11]]){
     for(let i=0;i<count;i++){
       const a=rand()*6.28, w=.016+rand()**3*.121
       const px=u+(rand()-.5)*1.47, pz=v+(rand()-.5)*.873
@@ -166,10 +208,6 @@ function scraps({metal:m,photos,posters}:Kit) {
       }
     }
   }
-  for(const [u,v] of [[17.31,5.897],[17.63,5.755],[16.012,5.812]]){
-    drum(m,0,u,.059,v,.059,.172,0xa09673,steel)
-    drum(m,0,u,.059,v,.061,.099,u<17 ? green : red)
-  }
 }
 
 export function serviceCourt(kit:Kit) {
@@ -178,5 +216,6 @@ export function serviceCourt(kit:Kit) {
   compressor(kit)
   auger(kit)
   timberBench(kit)
+  offcuts(kit)
   scraps(kit)
 }

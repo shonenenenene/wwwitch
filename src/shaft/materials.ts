@@ -128,31 +128,67 @@ function stencil(lighting: Lighting, number: string) {
   return material(lighting, ctx)
 }
 
-export function yardMaterials(lighting: Lighting, atlas: Texture) {
+export function yardMaterials(lighting: Lighting, atlas: Texture, paperAtlas: Texture) {
   const photos=material(lighting)
   photos.map=atlas
   const posters=material(lighting,garagePrints())
   posters.map!.generateMipmaps=true
   posters.map!.minFilter=NearestMipmapLinearFilter
-  return {photos,posters}
+  const paper=material(lighting)
+  paper.map=paperAtlas
+  return {photos,posters,paper}
+}
+
+// Отдельный слой монитора оставляем в игре, чтобы имя бралось из профиля.
+function shiftDesktop() {
+  const ctx=surface(448)
+  ctx.canvas.height=256
+  function rect(x:number,y:number,w:number,h:number,fill:string){
+    ctx.fillStyle=fill
+    ctx.fillRect(x,y,w,h)
+  }
+  function label(text:string,x:number,y:number,colour:string,size=18){
+    ctx.fillStyle=colour
+    ctx.font='bold '+size+'px monospace'
+    ctx.fillText(text,x,y)
+  }
+  const white='#eff8ff',ink='#183554',chrome='#c5d2dd',blue='#1662bd'
+  rect(0,0,448,256,'#1479d4')
+  for(const [x,y] of [[15,19],[15,74],[15,129],[393,28],[393,83]]){
+    rect(x,y,28,24,chrome)
+    rect(x+3,y+3,22,14,ink)
+    rect(x+5,y+5,18,10,blue)
+    rect(x+5,y+25,18,3,white)
+    rect(x-3,y+35,35,3,white)
+  }
+  rect(73,24,306,191,ink)
+  rect(69,20,306,191,chrome)
+  rect(73,24,298,31,blue)
+  label(displayName,84,46,white,22)
+  rect(344,28,22,22,chrome)
+  label('×',349,45,ink)
+  rect(76,62,292,140,white)
+  for(const [i,title] of ['АРХИВ СМЕН','РЕЗЮМЕ'].entries()){
+    const y=78+i*35
+    rect(90,y,24,19,'#e3ac43')
+    rect(90,y-4,10,4,'#e3ac43')
+    if(i===1)rect(123,y-4,103,27,blue)
+    label(title,129,y+17,i===1?white:ink,20)
+  }
+  rect(88,149,262,2,chrome)
+  label('! НЕТ ПОДАЧИ ВОДЫ',90,182,'#954120',19)
+  rect(0,231,448,25,chrome)
+  rect(4,234,64,19,'#30736c')
+  label('ПУСК',14,249,white,15)
+  rect(75,235,150,17,'#9bafbf')
+  return ctx
 }
 
 export function makeMaterials() {
   const lighting = lightingUniforms()
   const leaves = material(lighting)
   leaves.side = DoubleSide
-  const screen = surface(256)
-  screen.fillStyle = '#1755a1'
-  screen.fillRect(0,0,256,256)
-  screen.fillStyle = '#e4f2ff'
-  screen.scale(1,1.65)
-  screen.font = 'bold 16px monospace'
-  screen.fillText(`${displayName}  /  00`, 16, 29)
-  screen.fillRect(16, 39, 224, 2)
-  screen.fillText('> АРХИВ СМЕН', 16, 74)
-  screen.fillText('  РЕЗЮМЕ', 16, 97)
-  screen.fillStyle = '#ffda8b'
-  screen.fillText('! НЕТ ПОДАЧИ ВОДЫ', 16, 137)
+  const screen = shiftDesktop()
   return {
     lighting, leaves, terminal: material(lighting, screen), plain: material(lighting), stone: material(lighting, concreteSurface(), true),
     castConcrete: material(lighting, transferConcreteSurface(), true),

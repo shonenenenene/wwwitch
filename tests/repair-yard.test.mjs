@@ -37,15 +37,14 @@ test('Уголок бонсая доступен с крыльца, путь н�
     }
   }
   const p=spawn()
-  for(const [x,z] of [[homeX,-2.8],[yardTree.x-1.95,yardTree.z]]) walk(p,x,z)
+  for(const [x,z] of [[homeX,-2.8],pivotPoint(yardTree,yardTree.x,yardTree.z+1.16)]) walk(p,x,z)
   assert.equal(nearby(p.x,p.z),'tree')
   assert.ok((yardTree.x-seatPivot.x)*Math.sin(seatPivot.yaw)+(yardTree.z-seatPivot.z)*Math.cos(seatPivot.yaw)>2)
   const left=spawn()
   for(const [x,z] of [[homeX,-4],[homeX,-10]]) walk(left,x,z)
   assert.equal(nearby(left.x,left.z),null)
   assert.equal(nearby(homeX,homeZ),'desk')
-  const [x,z]=yardProps.refuse
-  assert.equal(nearby(x,z),null)
+  assert.equal(nearby(17.925,4.987),null)
 })
 
 test('Оборудование не перекрывает обход с обеих сторон гаража и дома',()=>{
@@ -53,4 +52,28 @@ test('Оборудование не перекрывает обход с обе�
   for (const [x,z] of [[25,-3.3],[16.6,-3.3],[15,-1.7],[14.5,1.3],[15.1,3.8],
     [15.32,5.75],[16.4,6.6],[21,6.6],[28,6.6],[32.6,4],[33,0],[32.8,-5],[25,-5]]) walk(p,x,z)
   assert.ok(yardProps.board[2]<.5)
+})
+
+test('От прежнего контейнера до места бура за гаражом можно пройти напрямую',()=>{
+  const p=spawn()
+  for(const [x,z] of [[25,-3.3],[16.6,-3.3],[15,-1.7],[14.5,1.3],[15.1,3.8],
+    [16.51,5.08],[17.925,4.987],[20.16,5.4]]) walk(p,x,z)
+})
+
+test('К лотку можно подойти, пройти вдоль ограждения и выйти к лавке',()=>{
+  const {x,z,width,depth}=yardTree
+  const at=(u,v)=>pivotPoint(yardTree,x+u,z+v)
+  assert.ok(x<27.2 && Math.hypot(x-homeX,z)<3.5)
+  const p=spawn()
+  for(let i=0;i<=7;i++) assert.equal(nearby(homeX,-i),null)
+  walk(p,homeX,z)
+  walk(p,...at(0,depth/2+.59))
+  for(let i=0;i<60;i++)step(p,{...neutral(),forward:1,yaw:yardTree.yaw},1/120)
+  const [,front]=pivotPoint(yardTree,p.x,p.z,true)
+  assert.ok(Math.abs(front-z-depth/2-.22)<.055)
+  assert.equal(nearby(p.x,p.z),'tree')
+  for(const [u,v] of [[-.67,1.3],[-width/2-.46,1.33],[-width/2-.46,-1.23],[0,-1.23]]){
+    walk(p,...at(u,v))
+  }
+  walk(p,...pivotPoint(seatPivot,seatPivot.x,seatPivot.z+.87))
 })

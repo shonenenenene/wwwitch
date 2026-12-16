@@ -1,3 +1,5 @@
+import { parkedCart, rollCart } from './treeCart.ts'
+import { yardTree } from './repairYard.ts'
 import { checkpoints, clamp, courtyardWalls, depthAt, end, heading, lift, liftPose, routeAt } from './route.ts'
 import { jumpLimit } from './home.ts'
 import { homeX, homeZ, islandRadius, starterFloor } from './starter.ts'
@@ -20,7 +22,7 @@ export function spawn(checkpoint = 0) {
   const { x, y } = routeAt(s)
   return {
     x: checkpoint === 0 ? homeX : x, y, z: checkpoint === 0 ? homeZ : -s, vx: 0, vy: 0, vz: 0, grounded: true,
-    grace: .09, travel: 0, checkpoint, falling: false, boost: 0,
+    cart: parkedCart(), grace: .09, travel: 0, checkpoint, falling: false, boost: 0,
     liftProgress: s < lift.center ? 0 : 1,
   }
 }
@@ -48,12 +50,17 @@ export function step(p: Player, input: Input, dt: number) {
 
   const { side, forward, yaw } = input
   const wet = depthAt(-p.z, p.y + 1.7, p.x) > 0
-  const speed = (input.run ? 8.6 : 4.8) * (wet ? .72 : 1) / Math.max(1, Math.hypot(side, forward))
+  const speed = (p.cart.held ? 1.86 : input.run ? 8.6 : 4.8) * (wet ? .72 : 1) / Math.max(1, Math.hypot(side, forward))
   const response = 1 - Math.exp(-(p.grounded ? 18 : 5) * dt)
   const sin = Math.sin(yaw), cos = Math.cos(yaw)
   p.vx += ((side * cos - forward * sin) * speed - p.vx) * response
   p.vz += ((-side * sin - forward * cos) * speed - p.vz) * response
 
+  if(p.cart.held){
+    input.jump=false
+    rollCart(p,dt)
+    return false
+  }
   if (input.jump && p.grace > 0) {
     p.vy = wet ? 5.2 : 7.6
     p.grace = 0
@@ -77,7 +84,9 @@ export function step(p: Player, input: Input, dt: number) {
       else { x = p.x; s = -p.z }
       next = routeAt(s, p.liftProgress)
     }
-    for (const [cx, cz, w, d, angle=0] of courtyardWalls) {
+    for(let i=0;i<=courtyardWalls.length;i++){
+      const [cx,cz,w,d,angle=0]=courtyardWalls[i] ??
+        [p.cart.x,p.cart.z,yardTree.width,yardTree.depth,yardTree.yaw]
       // Проверка в осях предмета позволяет скользить вдоль косой стены.
       const cos = Math.cos(angle), sin = Math.sin(angle)
       const u = (x-cx)*cos + (s+cz)*sin

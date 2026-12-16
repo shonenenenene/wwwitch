@@ -1,16 +1,17 @@
-import type { Kit } from '../architecture'
-import type { XYZ } from '../batch'
-import { regions } from '../cabin/regions.ts'
-import { repairShedSite as shed, shedFront, sideBenches, receiver } from '../repairYard.ts'
-import { print } from './garagePrints.ts'
-import { steel, iron, dark, wood, red, yellow, green, cream, wire, drum, paintTin } from './machinery.ts'
+import type { Assembly, XYZ } from './parts.ts'
+import { workbench, inductionMotor } from './bench.ts'
+import { shell, doorstep } from './shell.ts'
+import { regions } from '../../src/shaft/cabin/regions.ts'
+import { repairShedSite as shed, shedFront, sideBenches, receiver } from '../../src/shaft/repairYard.ts'
+import { print } from '../../src/shaft/layers/garagePrints.ts'
+import { steel, iron, dark, wood, red, yellow, green, cream, wire, drum, paintTin } from './parts.ts'
 
-function roof({metal:m,photos}:Kit, lights:XYZ[]) {
+function roof({metal:m,photos}:Assembly, lights:XYZ[]) {
   const {x,z}=shed
   const y=(s:number)=>3.08-.11*(s-shedFront)
   for(let i=0;i<6;i++) {
     const v=shedFront+.38+i*.707
-    photos.patch([x,y(v)-.067,v],[4.13,0,0],[0,-.077,.701],regions.ceiling,0xb29478)
+    photos.patch([x,y(v)-.067,v],[4.13,0,0],[0,-.077,.701],regions.ceiling,0x948b76)
     const b=v-.35
     m.box(x,y(b)-.143,b,4.16,.155,.091,i%2 ? 0x564f3d : iron)
   }
@@ -21,7 +22,7 @@ function roof({metal:m,photos}:Kit, lights:XYZ[]) {
   }
   const lamp=(u:number,h:number,v:number,i:number)=>{
     m.box(u,h-.037,v,.054,.084,.054,dark)
-    drum(m,1,u,h-.112,v,.044,.078,i%5 ? 0xffdd85 : 0xff873f,0xffedb5)
+    drum(m,1,u,h-.112,v,.044,.078,i%6===1 ? 0x554f41 : 0xe7ba76,i%6===1 ? 0x625e4f : 0xf6d796,6)
     lights.push([u,h-.115,v])
   }
   // Две провисающие нитки под крышей, закреплены на балках.
@@ -33,12 +34,12 @@ function roof({metal:m,photos}:Kit, lights:XYZ[]) {
       cable.push(p)
       if(i%2)lamp(...p,i)
     }
-    wire(m,cable,.014)
+    m.cable(cable,.014,dark)
   }
   for(const dx of [-.54,0,.54])lights.push([x+dx,2.343,z+1.39])
 }
 
-function motor({metal:m,photos,posters}:Kit) {
+function toolWall({metal:m,photos,posters}:Assembly) {
   const [x,z,w,d]=shed.bench
   const b=m.box.bind(m)
   photos.patch([x,.952,z],[-w,0,0],[0,0,d],regions.wood,0xb7946c)
@@ -46,22 +47,17 @@ function motor({metal:m,photos,posters}:Kit) {
   posters.patch([x,1.56,wall],[-3.29,0,0],[0,1.24,0],print.peg)
   // Точёный вал, старый подшипник и снятая крышка на резиновом коврике.
   b(x,.96,z,1.59,.015,.626,0x35463d)
-  b(x+.02,1.005,z,.62,.077,.362,iron)
-  drum(m,0,x,1.218,z,.204,.48,green)
-  for(let i=-4;i<=4;i++)drum(m,0,x+.048*i,1.218,z,.222,.017,0x708575,iron)
-  drum(m,0,x+.25,1.218,z,.214,.075,green)
-  drum(m,0,x-.25,1.218,z,.206,.042,red,iron)
-  drum(m,0,x-.299,1.218,z,.101,.084,steel)
-  drum(m,0,x-.412,1.218,z,.044,.26,steel)
-  b(x+.032,1.448,z,.238,.091,.21,iron)
-  b(x+.032,1.499,z,.259,.017,.222,steel)
-  b(x+.032,1.458,z-.106,.087,.031,.013,yellow)
-  drum(m,1,x-.57,.997,z+.046,.181,.059,green,iron)
-  drum(m,1,x-.57,1.038,z+.046,.074,.036,steel,dark)
-  drum(m,1,x+.521,.997,z-.141,.095,.059,steel)
-  drum(m,1,x+.521,1.028,z-.141,.054,.003,dark)
   paintTin(m,x+.588,.968,z+.108,red,.072)
-  for(let i=0;i<5;i++)b(x-.351+.095*i,.984,z-.256,.058,.024,.022,steel)
+  // Крепёж снятой крышки на коврике.
+  for(const [dx,dz,angle] of [[-.36,-.24,-.47],[-.273,-.224,-.84],[-.2,-.28,.25],[-.042,-.251,2.52],[.219,-.29,.73]]){
+    const u=x+dx,v=z+dz
+    m.beam([u,.981,v],[u+.073*Math.cos(angle),.981,v+.073*Math.sin(angle)],.009,steel)
+    b(u,.981,v,.024,.026,.027,0x899387)
+  }
+  for(const dx of [-.112,.134]){
+    drum(m,1,x+dx,.971,z-.264,.023,.006,steel)
+    drum(m,1,x+dx,.975,z-.264,.011,.003,iron)
+  }
   // Центральная рейка: отвёртки, съёмник и пассатижи.
   b(x,1.993,wall-.056,1.08,.052,.098,iron)
   for(let i=0;i<4;i++){
@@ -82,7 +78,44 @@ function motor({metal:m,photos,posters}:Kit) {
   for(let i=0;i<3;i++)paintTin(m,x-1.42+i*.18,.95,z+.216,i%2?green:yellow,.063)
 }
 
-function coffeeSide({metal:m,photos,posters}:Kit) {
+function benchSupplies({metal:m,photos}:Assembly) {
+  const [x,z,,depth]=shed.bench
+  // Початая катушка медного провода на нижней полке.
+  const u=x-.21,v=z-.027
+  drum(m,1,u,.415,v,.109,.346,iron)
+  for(const y of [.26,.57])drum(m,1,u,y,v,.226,.036,0x86724e,0xb09365)
+  for(let i=0;i<12;i++){
+    const r=.172-.008*Math.sin(i*1.35)
+    drum(m,1,u,.289+i*.022,v,r,.022,i%3 ? 0xb65a30 : 0x93492b)
+  }
+  wire(m,[[u,.382,v-.17],[u+.138,.35,v-.197],[u+.31,.255,v-.174],
+    [u+.431,.25,v-.093],[u+.563,.25,v-.146]],.009,0xc67344)
+
+  const edge=z-depth/2
+  // Складки переходят через край. Полотно раскроено из одного участка атласа.
+  const [l,t,r,b]=regions.linen
+  const folds=[.006,.022,.006,.034,.013,.027,.006]
+  const drop=[.16,.172,.143,.193,.233,.251,.277]
+  const section=(i:number):[XYZ,XYZ,XYZ]=>{
+    const u=x-1.024+i*.052,h=folds[i]
+    return [
+      [u+.027,.972+h*.48,edge+.106+i*.011],
+      [u,.968+h,edge-h],
+      [u-.019,.968-drop[i]+h,edge-h*1.35],
+    ]
+  }
+  for(let i=0;i<folds.length-1;i++){
+    const [a,c,e]=section(i),[d,f,g]=section(i+1)
+    const left=l+(r-l)*i/(folds.length-1),right=l+(r-l)*(i+1)/(folds.length-1)
+    const split=t+(b-t)*.4
+    photos.patchCorners(a,d,f,c,[left,split,right,b],0xffb693)
+    photos.patchCorners(c,f,g,e,[left,t,right,split],i%2 ? 0xffb696 : 0xd38167)
+    const hem=(p:XYZ,dy:number):XYZ=>[p[0],p[1]+dy,p[2]-.003]
+    m.quad(hem(e,.032),hem(g,.032),hem(g,.019),hem(e,.019),i%2 ? 0xb09e7c : 0x866952)
+  }
+}
+
+function coffeeSide({metal:m,photos,posters}:Assembly) {
   const [u,v,w,d]=sideBenches.tea
   const b=m.box.bind(m)
   b(u,.815,v,w,.093,d,wood)
@@ -97,25 +130,38 @@ function coffeeSide({metal:m,photos,posters}:Kit) {
   drum(m,1,sx,.48,sz,.189,.085,0x80412f)
   // Транзисторный приёмник, открытая тетрадь, термос и кружка.
   const {x:rx,z:rz}=receiver
-  b(rx,1.026,rz,.21,.326,.602,0x634936)
+  m.cast(rx,1.026,rz,.21,.326,.602,0x80563c,.019)
+  wire(m,[[rx,1.174,rz-.185],[rx,1.274,rz-.173],[rx,1.274,rz+.173],[rx,1.174,rz+.185]],.015,iron)
+  b(rx,1.273,rz,.044,.032,.205,0x613720)
   photos.patch([rx-.108,1.026,rz],[0,0,.59],[0,.314,0],regions.radio,0x937557)
   wire(m,[[rx,1.193,rz+.242],[rx+.062,1.558,rz+.061]],.009,steel)
-  b(rx-.117,1.122,rz,.022,.103,.524,0x927549)
+  m.cast(rx-.117,1.122,rz,.022,.103,.524,0x927549,.005)
   b(rx-.13,1.122,rz-.035,.008,.078,.427,0x23312b)
   for(let i=0;i<21;i++)b(rx-.136,1.144,rz-.223+i*.019,.004,i%4 ? .012 : .026,.003,cream)
   b(rx-.137,1.105,rz-.035,.004,.004,.396,0xb6a774)
   b(rx-.142,1.121,rz-.062,.006,.062,.009,0xe3724b)
   drum(m,0,rx-.13,1.121,rz+.214,.027,.014,steel,dark)
   for(let i=0;i<9;i++)b(rx-.12,.912+i*.016,rz-.067,.019,.008,.326,iron)
-  for(const z of [rz+.148,rz+.239])drum(m,0,rx-.136,.986,z,.037,.046,iron,steel)
+  for(const z of [rz+.148,rz+.239]){
+    drum(m,0,rx-.133,.986,z,.042,.038,iron,dark)
+    drum(m,0,rx-.159,.986,z,.033,.02,steel,cream)
+    b(rx-.171,1.004,z,.006,.02,.005,iron)
+  }
+  // Черновики выглядывают из-под тетради. Карандаш оставлен на полях.
+  photos.patch([u-.083,.867,v+.286],[.266,0,.063],[.04,0,-.169],regions.plan,0xb6ac8a)
+  posters.patch([u-.138,.871,v+.306],[.24,0,-.052],[-.033,0,-.154],print.motor,0xcbb593)
   for(const s of [-1,1]) {
     b(u,.876,v+s*.115,.318,.023,.228,cream)
     for(let i=0;i<7;i++) b(u+.119-i*.038,.889,v+s*.115,.006,.003,.149,0xb6a882)
   }
-  drum(m,1,u+.108,1.084,v-.816,.089,.44,red,steel)
+  m.beam([u-.105,.901,v+.053],[u+.077,.901,v+.14],.009,0xc86a2a)
+  m.beam([u+.077,.901,v+.14],[u+.098,.901,v+.15],.006,iron)
+  m.lathe([u+.108,.864,v-.816],[[0,0],[.083,0],[.089,.018],[.089,.376],[.078,.414],[.063,.44],[0,.44]],red,12,'0,0,0')
+  for(const y of [.89,1.237])drum(m,1,u+.108,y,v-.816,.091,.022,iron)
   drum(m,1,u+.108,1.326,v-.816,.073,.086,steel)
-  drum(m,1,u-.08,.943,v-.535,.083,.162,cream,dark)
-  b(u-.08,.938,v-.44,.043,.039,.068,cream)
+  m.solid([u-.08,.944,v-.535],'pipe(.083,.074,.16,segs=12)',cream)
+  drum(m,1,u-.08,1.004,v-.535,.074,.01,0x352215)
+  m.solid([u-.08,.945,v-.446],'pipe(.05,.037,.024,segs=10) | rot(0,90,0)',cream)
   const wall=shed.x+1.933
   // Настенные часы у табурета.
   const clockZ=shed.z-1.742
@@ -136,7 +182,7 @@ function coffeeSide({metal:m,photos,posters}:Kit) {
   }
 }
 
-function drillSide({metal:m,photos,posters}:Kit) {
+function drillSide({metal:m,photos,posters}:Assembly) {
   const [u,v,w,d]=sideBenches.press
   const b=m.box.bind(m)
   b(u,.466,v,w-.07,.77,d-.042,red)
@@ -159,18 +205,24 @@ function drillSide({metal:m,photos,posters}:Kit) {
   }
   // Небольшой настольный сверлильный станок с трёхлучевой рукоятью.
   const cz=v-.377
-  b(u,.964,cz,.459,.07,.317,green)
+  m.cast(u,.964,cz,.459,.07,.317,green,.02)
   drum(m,1,u-.145,1.327,cz,.044,.723,steel)
-  b(u+.037,1.156,cz,.335,.04,.277,steel)
-  b(u-.006,1.658,cz,.541,.205,.271,green)
-  b(u-.019,1.789,cz,.606,.084,.307,0x718674)
-  drum(m,1,u+.156,1.497,cz,.056,.147,iron)
-  drum(m,1,u+.156,1.346,cz,.013,.169,steel)
+  m.solid([u+.037,1.156,cz],
+    'box(.335,.277,.04) | bevel(vertical,.028) | cut(cyl(.021,.08,segs=10),at=(.119,0,0))',steel)
+  m.cast(u-.006,1.658,cz,.541,.205,.271,green,.033)
+  m.solid([u-.019,1.789,cz],'box(.606,.307,.084) | bevel(vertical,.079,segs=3)',0x829887)
+  m.solid([u-.019,1.75,cz],'box(.61,.312,.014) | bevel(vertical,.079,segs=3)',dark)
+  m.lathe([u+.156,1.497,cz],[[0,-.116],[.025,-.116],[.05,-.067],[.05,-.037],[.035,-.028],[.035,.056],[.059,.063],[0,.063]],steel,10,'0,0,0')
+  drum(m,1,u+.156,1.455,cz,.051,.035,iron)
+  drum(m,1,u+.156,1.314,cz,.009,.15,steel)
+  for(let i=0;i<5;i++)b(u+.211,1.615+i*.022,cz+.138,.06,.008,.008,dark)
+  for(const s of [-1,1])b(u+.093,1.177,cz+s*.066,.211,.003,.018,iron)
+  drum(m,2,u+.045,1.625,cz+.139,.058,.041,steel,iron)
   b(u+.246,1.649,cz,.083,.061,.107,red)
   for(let i=0;i<3;i++){
     const x=u+.045+.168*Math.sin(i*2.094), y=1.625+.168*Math.cos(i*2.094)
     m.beam([u+.045,1.625,cz+.157],[x,y,cz+.171],.013,steel)
-    b(x,y,cz+.171,.049,.049,.049,dark)
+    m.solid([x,y,cz+.171],'icosphere(.032,subdiv=1)',dark)
   }
   for(let i=0;i<4;i++)paintTin(m,u-.131,.93,v+.067+i*.164,[red,yellow,green,iron][i],.075)
   const wall=shed.x-1.924
@@ -193,28 +245,40 @@ function drillSide({metal:m,photos,posters}:Kit) {
   b(h,1.726,q+.135,.074,.248,.082,dark)
   for(let j=0;j<3;j++){
     const points:XYZ[]=[]
-    for(let i=0;i<=18;i++){
-      const a=i*Math.PI/9
-      points.push([wall+.151+j*.034,1.175+(.324-j*.026)*Math.cos(a),v+1.516+.224*Math.sin(a)])
+    for(let i=0;i<=16;i++){
+      const a=i*Math.PI/8
+      points.push([wall+.11+(j+i/16)*.064,1.175+(.324-j*.026)*Math.cos(a),v+1.516+.224*Math.sin(a)])
     }
-    wire(m,points,.028,j===1 ? red : dark)
+    m.cable(points,.028,j===1 ? red : dark)
   }
   b(wall+.117,1.45,v+1.516,.262,.064,.069,iron)
   b(wall+.089,1.346,v+.438,.128,.116,.378,cream)
   for(let i=0;i<3;i++)drum(m,0,wall+.159,1.345,v+.318+i*.119,.042,.025,dark)
-  wire(m,[[wall+.165,1.344,v+.32],[wall+.213,1.033,v+.22],[wall+.193,.941,v-.115],[u-.243,1.61,cz]],.013)
+  m.cable([[wall+.165,1.344,v+.32],[wall+.21,1.256,v+.324],[wall+.24,1.079,v+.245],
+    [wall+.262,.986,v+.147],[wall+.271,.961,v+.013],[wall+.25,.985,v-.073],
+    [wall+.215,1.053,v-.125],[wall+.18,1.265,v-.189],[u-.217,1.61,cz]],.013,dark)
 }
 
-function rearWall({metal:m,photos}:Kit) {
+function rearWall(kit:Assembly) {
+  const {metal:m,photos}=kit
   const {x,z,depth,wall}=shed
   const v=z+(depth+wall)/2
   const b=m.box.bind(m)
   for(let i=0;i<5;i++){
     const u=x+(i-2)*.796
-    photos.patch([u,1.312,v+.006],[.788,0,0],[0,2.526,0],regions.tin,0x697565)
+    if(i===0 || i===3){
+      for(const h of [.647,1.88])kit.stone.box(u,h,v+.014,.786,1.21,.069,i===0 ? 0x9e967c : 0x827965,1.41)
+    }else photos.patch([u,1.312,v+.006],[.788,0,0],[0,2.526,0],regions.tin,i===4 ? 0x846650 : 0x697565)
     b(u-.396,1.307,v+.037,.038,2.55,.059,green)
   }
   b(x,2.395,v+.076,4.271,.105,.116,iron)
+  for(const side of [-1,1]){
+    const u=x+side*1.287
+    b(u,.319,v+.059,1.503,.418,.061,0x615647)
+    for(const s of [-1,1])drum(m,2,u+s*.631,.345,v+.093,.045,.036,iron,steel,6)
+  }
+  m.beam([x-1.992,.438,v+.119],[x-.801,1.966,v+.118],.054,0x734937)
+  m.cable([[x-1.9,2.45,v+.19],[x-1.29,2.234,v+.209],[x-.778,2.166,v+.204],[x+.093,2.346,v+.186]],.016,dark)
   // На жести остался светлый след от перенесённого щитка.
   photos.patch([x-.572,1.602,v+.019],[.793,0,0],[0,1.176,0],regions.tin,0x899083)
   for(const s of [-1,1]) for(const t of [-1,1])
@@ -225,11 +289,11 @@ function rearWall({metal:m,photos}:Kit) {
     b(u,1.973,v+.241,.056,.087,.286,steel)
     for(let j=0;j<4;j++){
       const line:XYZ[]=[]
-      for(let k=0;k<=20;k++){
-        const a=k*Math.PI/10
-        line.push([u+(.283+j*.011)*Math.sin(a),1.612+.417*Math.cos(a),v+.231+j*.046])
+      for(let k=0;k<=14;k++){
+        const a=k*Math.PI/7
+        line.push([u+(.283+j*.011)*Math.sin(a),1.612+.417*Math.cos(a),v+.166+(j+k/14)*.067])
       }
-      wire(m,line,.031,i===1 ? 0xb9703b : dark)
+      m.cable(line,.031,i===1 ? 0xb9703b : dark)
     }
   }
   b(x+.095,2.342,v+.159,.703,.109,.347,dark)
@@ -237,7 +301,7 @@ function rearWall({metal:m,photos}:Kit) {
 }
 
 // Рабочая куртка на крючке у ворот.
-function coat({metal:m,photos}:Kit) {
+function coat({metal:m,photos}:Assembly) {
   const x=shed.x+1.691,z=shedFront-.24
   const b=m.box.bind(m)
   b(x,1.871,z+.037,.047,.118,.217,iron)
@@ -259,12 +323,26 @@ function coat({metal:m,photos}:Kit) {
   b(x,1.247,z-.101,.021,.703,.023,iron)
 }
 
-export function workshop(kit:Kit,lights:XYZ[]) {
-  roof(kit,lights)
-  motor(kit)
+export function workshop(kit:Assembly) {
+  shell(kit)
+  kit.station='entry'
+  doorstep(kit)
+  kit.station='rafters'
+  roof(kit,kit.lights)
+  kit.station='bench'
+  workbench(kit)
+  toolWall(kit)
+  kit.station='motor'
+  inductionMotor(kit)
+  kit.station='supplies'
+  benchSupplies(kit)
+  kit.station='radio'
   coffeeSide(kit)
+  kit.station='drill'
   drillSide(kit)
+  kit.station='back'
   rearWall(kit)
+  kit.station='entry'
   coat(kit)
   // Потёртая дорожка и обрезки изоляции под верстаком.
   const {x,z}=shed

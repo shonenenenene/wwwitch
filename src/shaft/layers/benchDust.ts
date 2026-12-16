@@ -1,6 +1,5 @@
 import { AdditiveBlending, BufferGeometry, Float32BufferAttribute, Points, ShaderMaterial } from 'three'
 import { randomSequence } from '../random.ts'
-import { repairShedSite as shop } from '../repairYard.ts'
 
 // Частицы в локальных координатах гаража. Свет заметнее прямо под плафоном.
 export function benchDust() {
@@ -35,7 +34,6 @@ export function benchDust() {
       }`,
   })
   const dust=new Points(geometry,material)
-  dust.position.set(shop.x,0,shop.z)
   geometry.computeBoundingSphere()
   geometry.boundingSphere!.radius+=2
   return dust

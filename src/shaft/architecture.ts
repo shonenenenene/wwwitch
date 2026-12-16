@@ -1,4 +1,4 @@
-import { Group, LineSegments, Mesh, Points, type Material } from 'three'
+import { Group, LineSegments, Mesh, Points, Texture, type BufferGeometry, type Material } from 'three'
 import { Batch, type XYZ } from './batch'
 import { dust, lights, makeSky } from './air'
 import { makeMaterials, yardMaterials } from './materials'
@@ -12,17 +12,17 @@ import { courtyard } from './layers/courtyard'
 import { upperTransfer } from './layers/upperTransfer'
 import { sectorSigns } from './sectorSigns'
 import { homeX, homeZ } from './starter'
-import { repairShed } from './layers/repairShed'
+import type { Garage } from './garage'
 import { yardBonsai } from './layers/yardBonsai'
-import { diagnosticCart, rearYardProps } from './layers/rearYardProps'
+import { diagnosticCart } from './layers/rearYardProps'
 import { salvageBench } from './layers/salvageBench'
-import { cartTools, looseTools, shopTools } from './layers/looseTools'
-import { livedInYard, teaBreak, workshopApron } from './layers/yardDetails'
-import { cartPivot, repairShedSite, seatPivot, pivotPoint, type Pivot } from './repairYard'
-import { workshop } from './layers/workshop'
+import { cartTools, looseTools } from './layers/looseTools'
+import { livedInYard, teaBreak } from './layers/yardDetails'
+import { cartPivot, repairShedSite, seatPivot, yardTree, pivotPoint, type Pivot } from './repairYard'
 import { garageLight } from './layers/garageLight'
 import { serviceCourt } from './layers/serviceCourt'
-import { trailer } from './cabin'
+import { cabinClock } from './cabin/clock'
+import { trailer, type CabinAtlas } from './cabin'
 import { liftCar, liftShaft } from './layers/lift'
 import { canyon, skyline, submerged } from './layers/structures'
 
@@ -32,6 +32,7 @@ export type Kit = {
   foliage: Batch
   photos: Batch
   posters: Batch
+  paper: Batch
   white: XYZ[]
   red: XYZ[]
   stencil: Batch
@@ -85,24 +86,26 @@ function path(kit: Kit, start: number, stop: number) {
   }
 }
 
-export function buildShaft(cabinImage: HTMLImageElement) {
+export function buildShaft(atlas: CabinAtlas, model: Garage, room: BufferGeometry) {
   const root = new Group()
   const mats = makeMaterials()
   const screen = new Batch()
-  const cabin = trailer(screen, mats.lighting, cabinImage)
-  const yard = yardMaterials(mats.lighting,cabin.material.map!)
+  const paper = new Texture(atlas.paper)
+  const cabin = trailer(screen, mats.lighting, atlas.surfaces, room, paper)
+  const yard = yardMaterials(mats.lighting,cabin.material.map!,paper)
   const red: XYZ[] = [], white: XYZ[] = []
   const zones: { group: Group, near: number, far: number }[] = []
   function zone(near: number, far: number, stencil: number, build: (kit: Kit) => void, masonry = mats.stone) {
     const group = new Group()
     const kit = { stone: new Batch(), metal: new Batch(), foliage: new Batch(),
-      photos: new Batch(), posters: new Batch(), stencil: new Batch(), red, white }
+      photos: new Batch(), posters: new Batch(), paper: new Batch(), stencil: new Batch(), red, white }
     build(kit)
     kit.stone.attach(group, masonry)
     kit.metal.attach(group, mats.plain)
     kit.foliage.attach(group, mats.leaves)
     kit.photos.attach(group,yard.photos)
     kit.posters.attach(group,yard.posters)
+    kit.paper.attach(group,yard.paper)
     kit.stencil.attach(group, mats.numbers[stencil])
     root.add(group)
     zones.push({ group, near, far })
@@ -119,18 +122,22 @@ export function buildShaft(cabinImage: HTMLImageElement) {
     group.rotation.y = pivot.yaw
     return group
   }
-  const bulbs: XYZ[] = []
-  const garage=place(repairShedSite, kit => {
-    repairShed(kit)
-    workshopApron(kit)
-    shopTools(kit)
-    workshop(kit,bulbs)
-  })
-  const updateGarage=garageLight(garage,bulbs)
+  // The GLB is centred on the shed pivot. Keep runtime effects in those same axes.
+  const garage=new Group()
+  garage.name='Garage04'
+  garage.position.set(repairShedSite.x,0,repairShedSite.z)
+  garage.rotation.y=repairShedSite.yaw
+  const {stone,metal,photos,posters}=model.geometry
+  garage.add(new Mesh(stone,mats.stone),new Mesh(metal,mats.plain),
+    new Mesh(photos,yard.photos),new Mesh(posters,yard.posters))
+  root.add(garage)
+  zones.push({group:garage,near:-30,far:lift.exit+1})
+  const updateGarage=garageLight(garage,model.bulbs,model.dial)
   place(cartPivot, kit => {
     diagnosticCart(kit)
     cartTools(kit)
   })
+  place(yardTree, yardBonsai)
   place(seatPivot, kit => {
     salvageBench(kit)
     teaBreak(kit)
@@ -138,8 +145,6 @@ export function buildShaft(cabinImage: HTMLImageElement) {
   const fittings=new Batch()
   const wind=yardWind(fittings,mats.plain,mats.leaves)
   const court=zone(-30, lift.exit + 1, 0, kit => {
-    yardBonsai(kit)
-    rearYardProps(kit)
     livedInYard(kit)
     looseTools(kit)
     serviceCourt(kit)
@@ -150,6 +155,8 @@ export function buildShaft(cabinImage: HTMLImageElement) {
   home.position.set(homeX,0,homeZ)
   home.add(cabin)
   screen.attach(home,mats.terminal)
+  const clock=cabinClock()
+  home.add(clock.mesh)
   const station = zone(-30, 250, 0, liftShaft)
   const car = new Group(), gate = new Group()
   const deckMetal = new Batch(), gateMetal = new Batch()
@@ -185,6 +192,7 @@ export function buildShaft(cabinImage: HTMLImageElement) {
       car.position.y = w.descent * lift.bottom
       gate.position.y = -1.15 * w.gate
       for (const z of zones) z.group.visible = z.near <= s && s <= z.far
+      if(home.visible)clock.update()
       if(court.visible) {
         wind.update(time,reduced)
         updateGarage(time,reduced,radio)

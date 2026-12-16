@@ -3,7 +3,9 @@ import { randomSequence } from '../random.ts'
 // Один лист для двора и гаража. Поля оставлены под соседние уровни mipmap.
 export const print = {
   board:[4,4,1020,124], rally:[4,132,330,508], motor:[340,132,678,508], safety:[688,132,1020,508],
-  lift:[4,516,252,764], sale:[260,516,508,764], shift:[516,516,764,764], found:[772,516,1020,764],
+  lift:[4,516,252,764], sale:[260,516,508,764], found:[772,516,1020,764],
+  specimen:[521,521,759,551], number:[515,563,607,652],
+  gauge:[613,563,765,652], serial:[515,658,765,764],
   peg:[4,772,508,1020], enamel:[516,772,764,1020], carton:[772,772,1020,1020],
 } as const
 
@@ -94,10 +96,11 @@ export function garagePrints() {
   const notes=[
     ['ЛИФТ  01','Осмотр привода','с 8 до 10 часов'],
     ['ОТДАМ','Пару зимних шин','Спросить в гараже'],
-    ['ДЕЖУРСТВА','ДЕКАБРЬ','Подмена по записи'],
+    [],
     ['НАЙДЕНЫ','Ключи на кольце','Забрать у мастера'],
   ]
   notes.forEach(([head,a,b],i)=>{
+    if(!head)return
     const x=i*256
     rect(x,512,256,256,['#efdda9','#d9be89','#bac8bc','#eee7cc'][i])
     text(head,x+18,565,40,i%2 ? ink : red,218)
@@ -111,6 +114,31 @@ export function garagePrints() {
     }
     else text('УЧАСТОК № 4',x+85,743,17,red)
   })
+  // Enamel signs, analogue meter and motor rating plate use a spare atlas cell.
+  rect(512,512,256,256,ink)
+  rect(515,516,250,40,'#ccb997')
+  rect(523,522,6,28,red)
+  text('ФЛОРА / 01',536,545,20,'#392c22',91)
+  c.font='italic 15px serif'
+  c.fillStyle='#283839'
+  c.fillText('Нижняя насосная',635,544,120)
+  rect(514,561,95,93,'#862f21')
+  text('04',519,637,74,pale,83)
+  rect(611,561,157,94,'#f8e6ba')
+  for(let i=0;i<25;i++){
+    const a=(i-12)*.063
+    c.save()
+    c.translate(689,649)
+    c.rotate(a)
+    rect(-1,-79,2,i%4 ? 6 : 12,i>=20 ? red : ink)
+    c.restore()
+  }
+  text('A',680,626,23)
+  rect(514,656,254,110,'#c79854')
+  rect(520,662,242,98,ink)
+  text('АИР    90 L4',535,695,29,pale)
+  rect(534,704,209,2,pale)
+  text('2.2 кВт    50 Гц    380 В',535,739,21,pale,209)
   rect(0,768,512,256,'#926942')
   for(let x=14;x<512;x+=22)for(let y=781;y<1024;y+=22){
     disc(x,y+2,4,'#c39663')

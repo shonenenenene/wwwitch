@@ -3,6 +3,7 @@ import {
 } from 'react'
 import { Controls, useMovement } from './shaft/Controls'
 import { neutral, reset, spawn } from './shaft/motion'
+import { toggleCart } from './shaft/treeCart'
 import { nearby } from './shaft/home'
 import { layers } from './shaft/route'
 import { duration, type Mode } from './shaft/tour'
@@ -111,7 +112,12 @@ export default function App() {
     pause()
     setPanel({ page: p, inWorld: playing })
   }
+  useEffect(()=>{
+    if(!playing && player.cart.held)toggleCart(player)
+  },[playing,player])
+
   function interact() {
+    if(item==='rolling'){toggleCart(player);return}
     if (item === 'radio') setRadio(on=>!on)
     else if (item) open(item)
   }
@@ -192,14 +198,15 @@ export default function App() {
         else start(mode === 'title' ? 'play' : tour.source)
       }
       if (playing && ev.code === 'KeyR') reset(player, input)
-      if (playing && ev.code === 'KeyE') interact()
+      if (playing && ev.code === 'KeyE' && !player.cart.held) interact()
+      if (playing && ev.code === 'KeyF') toggleCart(player)
     }
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
   })
 
   const prompts = {
-    desk:'Стол инженера', shed:'Осмотреть верстак', tree:'Осмотреть бонсай',
+    desk:'Стол инженера', shed:'Осмотреть верстак', tree:'Осмотреть бонсай', rolling:'Отпустить',
     radio:radio ? 'Выключить радио' : 'Включить радио',
   }
   const nav = <nav aria-label="Информация">
@@ -232,12 +239,17 @@ export default function App() {
       {playing && <>
         <Controls input={input} touch={touch} lockMouse={lockMouse}/>
         <div className={s.crosshair}/>
-        {item && <button className={s.interact} onClick={interact}>
-          {!touch && <kbd>E</kbd>}{prompts[item]}
-          {item==='radio' && !enabled && <small>Звук выкл</small>}
-        </button>}
+        {item && <div className={s.interact}>
+          {item!=='rolling' && <button onClick={interact}>
+            {!touch && <kbd>E</kbd>}{prompts[item]}
+            {item==='radio' && !enabled && <small>Звук выкл</small>}
+          </button>}
+          {(item==='tree' || item==='rolling') && <button onClick={()=>toggleCart(player)}>
+            {!touch && <kbd>F</kbd>}{item==='rolling' ? 'Отпустить' : 'Катить'}
+          </button>}
+        </div>}
         {!touch && (layer === 0 || !locked) && <div className={s.hints}>
-          {layer === 0 && 'WASD · Движение　 Shift · Бег　 Пробел · Прыжок　 '}
+          {layer === 0 && (item==='rolling' ? 'WASD · Катить тележку　 ' : 'WASD · Движение　 Shift · Бег　 Пробел · Прыжок　 ')}
           {locked ? 'Мышь · Обзор' : 'Обзор · Кликните по сцене или тяните мышью'}
         </div>}
       </>}

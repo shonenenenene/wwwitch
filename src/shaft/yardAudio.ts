@@ -95,15 +95,15 @@ export class YardAudio {
     this.beat++
   }
 
-  update(time:number,garden:number,x:number,z:number,yaw:number,radio:boolean) {
+  update(time:number,garden:number,x:number,z:number,yaw:number,radio:boolean,cart:{x:number,z:number}=yardTree) {
     if(this.away && garden===0) return 0
     this.away=garden===0
     const now=this.ctx.currentTime
     const wind=breeze(time)
-    const tree=sourceMix(x,z,yaw,yardTree.x,yardTree.z)
+    const tree=sourceMix(x,z,yaw,cart.x,cart.z)
     const flutter=.81+.11*Math.sin(13*time)+.08*Math.sin(20.3*time)
-    this.rustle.place(garden*tree.gain*(.043+.33*wind*wind)*flutter,tree.pan)
-    this.leaves.frequency.setTargetAtTime(2100+2100*wind,now,.093)
+    this.rustle.place(garden*tree.gain*(.034+.21*wind*wind)*flutter,tree.pan)
+    this.leaves.frequency.setTargetAtTime(1900+1650*wind,now,.093)
 
     const support=sourceMix(x,z,yaw,homeX-4.18,spineZ+3.9)
     this.frame.place(garden*(.13+.87*support.gain),support.pan)

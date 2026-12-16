@@ -3,22 +3,12 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { Batch } from '../src/shaft/batch.ts'
 import { livedInYard } from '../src/shaft/layers/yardDetails.ts'
-import { quarters } from '../src/shaft/cabin/quarters.ts'
+import { cabinGeometry } from './cabin-fixture.mjs'
 
-test('Во дворе нет цветов: отдельная листва лежит на плитах под бонсаем', () => {
-  let leaves = 0
-  livedInYard({
-    metal:new Batch(), stone:new Batch(),
-    foliage:{
-      quad(...corners) {
-        assert.ok(corners.slice(0,4).every((point) => point[1]<.04))
-        leaves++
-      },
-      beam() { assert.fail('Отдельное живое растение во дворе') },
-      planarTriangle() { assert.fail('Отдельное живое растение во дворе') },
-    },
-  })
-  assert.ok(leaves>0)
+test('На остальной площадке нет другой зелени или рассыпанной хвои', () => {
+  const foliage=new Batch()
+  livedInYard({metal:new Batch(),stone:new Batch(),foliage})
+  foliage.attach({add(){assert.fail('Листва вне бонсая')}},null)
 })
 
 test('У вагончика нет водопровода к бонсаю и записка его не упоминает', () => {
@@ -30,15 +20,12 @@ test('У вагончика нет водопровода к бонсаю и з�
 
 test('На столе вместо высоких растений остались низкие предметы', () => {
   const heights=[]
-  const record=([x,y,z]) => {
-    if(x>=-1.6 && x<=-1.04 && z>=-2.067 && z<=-1.816 && y>.813) heights.push(y)
+  const p = cabinGeometry.attributes.position
+  for(let i=0;i<p.count;i++){
+    const x=p.getX(i), y=p.getY(i), z=p.getZ(i)
+    // Проверяем объём над столом до верхнего наличника окна.
+    if(x>=-1.6 && x<=-1.04 && z>=-2.067 && z<=-1.816 && y>.813 && y<2) heights.push(y)
   }
-  quarters({
-    rod(a,b) { record(a); record(b) },
-    face(...points) { points.slice(0,4).forEach(record) },
-    box(x,y,z,w,h) { record([x,y+h/2,z]) },
-    panel(){}, top(){}, end(){},
-  },new Batch())
   assert.ok(heights.length>0)
   assert.ok(heights.every(height=>height<1.23),'Высокий цветок на рабочем столе')
 })

@@ -1,3 +1,4 @@
+import type { TreeCart } from './treeCart.ts'
 import type { Weather } from './journey'
 import type { Camera } from 'three'
 import { YardAudio } from './yardAudio'
@@ -85,12 +86,12 @@ export class Soundscape {
   }
 
   // Временная партитура. Громкости, фильтр и задержка останутся при замене на записи.
-  update(w: Weather, openingGate: boolean, camera: Camera, time: number, radio: boolean) {
+  update(w: Weather, openingGate: boolean, camera: Camera, time: number, radio: boolean, cart?:TreeCart) {
     const ctx = this.ctx
     if (!ctx || !this.playing) return
     const now = ctx.currentTime
     const {x,z}=camera.position
-    const station=this.yard!.update(time,w.garden,x,z,camera.rotation.y,radio)
+    const station=this.yard!.update(time,w.garden,x,z,camera.rotation.y,radio,cart)
     // Гул следует за ходом платформы, в том числе при перемотке.
     const speed = 4 * w.descent * (1 - w.descent)
     this.motor!.tone.frequency.setTargetAtTime(58 + speed * 29, now, .085)

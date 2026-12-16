@@ -1,11 +1,11 @@
 import type { CabinMesh } from './model.ts'
-import { cabin, porch } from '../home.ts'
-import { randomSequence } from '../random.ts'
+import { cabin, porch } from '../../src/shaft/home.ts'
+import { randomSequence } from '../../src/shaft/random.ts'
 
 const { half, front, back, door, height } = cabin
 const center = (front + back)/2
 const depth = back-front
-const trim = 0xcacdbf, iron = 0x393f3e, blue = 0x607880
+const trim = 0xcacdbf, iron = 0x393f3e, blue = 0x365583
 const sill = 1.18, head = 2.01, width = 1.34
 
 // Локальная ось фасада поворачивается вместе с окном на торцах.
@@ -37,6 +37,13 @@ function wall(m: CabinMesh, side: number, rear = false) {
     if (!low) {
       if(side) m.end(side*(half+.08),.21,center+side*u,side*w,.42,'blue',.84)
       else m.panel(u,.21,(rear?back:front)+sign*.08,sign*w,.42,'blue',.84)
+      // Потёртости идут вдоль нижней кромки, а потёки спускаются от стыков.
+      for(let j=0;j<Math.ceil(w*1.6);j++){
+        const p=a+.08+rand()*(w-.16)
+        const len=.027+.094*rand()
+        at(p,.085+rand()*.058,.083,len,.009,.004,0x948374)
+        if(j%2===0)at(p+.018,.081,.083,.086,.014,.004,0x584736)
+      }
     }
     // Следы воды только под крепежом карниза, а не россыпью по всей обшивке.
     if (high === height) for (let i=0;i<n;i++) {
@@ -89,13 +96,19 @@ function wall(m: CabinMesh, side: number, rear = false) {
     }
     at(u,sill-.05,-.135,width+.16,.056,.25,0xbc8854)
     at(u,head+.09,.145,width+.2,.032,.17,0x888884)
+    for (const k of [-1,1]){
+      at(u+k*.595,sill-.067,.119,.086,.031,.067,0x857663)
+      at(u+k*.596,sill-.143,.084,.013,.162,.005,0x9f8468)
+      at(u+k*.576,sill-.128,.084,.008,.121,.005,0x98755c)
+      at(u+k*.638,y,-.132,.068,head-sill+.17,.018,0xc49163)
+    }
     if (side) {
       m.end(side*half,y,center,-side*(width-.1),.735,'shutter',1.45)
       m.end(side*(half+.007),y,center,side*(width-.1),.735,'shutter',.53)
     } else {
       // С улицы смотрим вдоль +Z: окно слева от входа находится на +X.
       const lowered = u > 0
-      const count = lowered ? 15 : 2
+      const count = lowered ? 15 : 5
       for(let j=0;j<count;j++){
         const slatY = head-.09-j*.043
         at(u,slatY,-.02,width-.12,.032,.044,0xb7bfc0)
@@ -104,6 +117,8 @@ function wall(m: CabinMesh, side: number, rear = false) {
       }
       for(const k of [-.47,.47])at(u+k,head-.06-count*.021,-.058,.008,count*.043,.008,0xcac9b6)
       at(u,head-.062-count*.043,-.04,width-.1,.027,.063,trim)
+      at(u+.558,1.655,-.096,.006,.553,.007,0xddd8c9)
+      at(u+.558,1.368,-.096,.019,.053,.019,0x927c62)
     }
   }
 }
@@ -118,8 +133,16 @@ function awning(m:CabinMesh) {
     b(s*w,1.13,porch.end,.065,2.26,.065,iron)
     b(s*w,.12,porch.end,.103,.24,.103,0x6a4830)
     b(s*w,2.265,z-.13,.075,.085,1.63,iron)
-    b(s*w,.81,front-.36,.05,.052,.57,iron)
-    m.rod([s*w,.8,front-.62],[s*w,.16,front-.09],.026,iron,4)
+    // Сварная рама крыльца опирается на стойки у стены и на краю настила.
+    b(s*w,1.128,front-.14,.055,2.246,.055,iron)
+    b(s*w,.81,z-.07,.05,.052,1.39,iron)
+    b(s*w,.145,z-.07,.044,.044,1.39,iron)
+    m.rod([s*w,.81,porch.end],[s*w,.15,front-.14],.022,iron,4)
+    for (const v of [front-.14,porch.end]){
+      b(s*w,.082,v,.141,.029,.141,0x714734)
+      b(s*w,2.218,v,.091,.143,.093,0x49443a)
+      m.rod([s*w,2.232,v],[s*(w-.37),2.453,v],.025,iron,4)
+    }
     const edge=s*(w+.18)
     for(const v of [front-.09,porch.end-.11]){
       m.rod([0,2.59,v],[edge,2.26,v],.056,iron,4)
@@ -147,26 +170,22 @@ function awning(m:CabinMesh) {
     m.end(-door+s*.047,1.018,front-1.22,s*.082,.198,0x89745d)
     m.end(-door+s*.048,.914,front-1.235,s*.012,.082,0x76513a)
     b(-door+s*.065,1.03,front-1.22,.04,.16,.046,iron)
-    b(-door+s*.096,1.07,front-1.15,.034,.035,.19,iron)
+    m.cable([[-door+s*.067,1.07,front-1.22],[-door+s*.108,1.07,front-1.22],
+      [-door+s*.115,1.07,front-1.201],[-door+s*.115,1.07,front-1.058]],.016,iron)
+    b(-door+s*.05,.217,front-.71,.012,.248,1.104,0x86867a)
+    for(const dz of [-.5,.5])for(const y of [.127,.308])
+      m.rod([-door+s*.055,y,front-.71+dz],[-door+s*.06,y,front-.71+dz],.011,iron,6)
+    m.rod([-door+s*.04,1.576,front-.71],[-door+s*.062,1.576,front-.71],.021,iron,10)
   }
+  for(const y of [.23,1.1,2.01])m.rod([-door,y,front-.1],[-door,y+.112,front-.1],.026,0x807765,8)
   b(.84,1.5,front-.125,.16,.21,.062,0x935c4f)
   b(.84,1.5,front-.16,.045,.12,.012,trim)
 }
 
 function sideLight(m:CabinMesh, x:number, side:number) {
   const z = center+.94, y = 2.42
-  const rim = (i:number, d:number, scale:number): [number,number,number] => {
-    const a = i*Math.PI/6
-    return [x+side*d,y+Math.sin(a)*.078*scale,z+Math.cos(a)*.15*scale]
-  }
-  for(let i=0;i<12;i++){
-    const a=rim(i,.077,1), b=rim(i+1,.077,1)
-    const c=rim(i+1,.099,.78), d=rim(i,.099,.78)
-    m.face(rim(i,0,1),rim(i+1,0,1),b,a,iron)
-    m.face(a,b,c,d,0x79796e)
-    const tip: [number,number,number] = [x+side*.114,y,z]
-    m.face(d,c,tip,tip,0xfff9df)
-  }
+  m.cast(x+side*.048,y,z,.097,.171,.312,iron,.036)
+  m.cast(x+side*.094,y,z,.043,.125,.256,0xfff9df,.019)
   for (const offset of [-.055,.055]) {
     m.box(x+side*.117,y,z+offset,.01,.124,.009,iron)
   }
@@ -186,7 +205,7 @@ function roof(m:CabinMesh) {
       m.rod([x,ridge+.006,center],[x,eave+.01,edge],.025,blue,4)
     }
     const x = s*(half+.08)
-    m.face([x,height,back+.12],[x,height,front-.12],[x,ridge,center],[x,ridge,center],0xc2c5bd)
+    m.solid([x,height,center],'extrude2d([(-1.93,0),(1.93,0),(0,.41)],-.016,.016) | rot(90,0,90)',0xc2c5bd)
     for (const v of [front,back]) {
       b(x,height/2,v,.093,height,.146,0xc0c0b3)
       b(s*(half-.094),height/2,v===front? v+.095 : v-.095,.033,height,.033,trim)
@@ -204,12 +223,16 @@ function roof(m:CabinMesh) {
   m.rod([x,4.41,.81],[x-1.42,2.8,.56],.005,iron,4)
   m.rod([x,4.41,.81],[x,2.68,-1.96],.005,iron,4)
   // Провод от светильника немного провисает между креплениями.
-  m.rod([half+.11,2.41,.55],[half+.11,2.32,-1.14],.009,iron,4)
-  m.rod([half+.11,2.32,-1.14],[half+.11,2.42,front],.009,iron,4)
-  m.rod([half+.1,2.42,front-.112],[2.7,2.37,front-.112],.012,iron,4)
-  m.rod([2.7,2.37,front-.112],[0,2.49,front-.112],.012,iron,4)
-  m.rod([half+.108,1.95,.21],[half+.128,.067,.75],.006,iron,4)
+  m.cable([[half+.11,2.41,.55],[half+.11,2.36,-.21],[half+.11,2.34,-1.14],
+    [half+.11,2.42,front-.112],[3.58,2.396,front-.112],[2.7,2.37,front-.112],
+    [1.32,2.378,front-.112],[.827,2.489,front-.112],[0,2.49,front-.112]],.012,iron)
+  m.cable([[half+.13,2.05,.21],[half+.228,1.62,.24],[half+.227,.85,.53],[half+.128,.067,.75]],.006,iron)
+  for(const yy of [4.57,5.4])b(x,yy,.81,.079,.12,.083,iron)
+  m.cable([[x,5.48,.81],[x+.11,5.05,.81],[x+.076,4.52,.81],[x+.061,3.349,.81],
+    [x+.089,2.86,.81],[half+.118,2.73,.81],[half+.118,2.42,.55]],.008,iron)
   b(half+.13,.53,center+1.18,.05,.106*4,.58,0xbda532)
+  for(const z of [center+.929,center+1.43])for(const y of [.367,.697])
+    m.rod([half+.16,y,z],[half+.174,y,z],.014,iron,6)
   m.end(half+.16,.53,center+1.18,.578,.42,'sign')
 }
 
@@ -228,7 +251,8 @@ export function shell(m:CabinMesh) {
   }
   for(const x of [-2.84,0,2.84]) {
     m.box(x,2.598,center,1.12,.08,.28,0xc4bda9)
-    m.box(x,2.551,center,1.06,.023,.24,0xfff9df)
+    m.cast(x,2.545,center,1.06,.051,.24,0xfff9df,.022)
+    for(const side of [-1,1])m.box(x+side*.534,2.559,center,.026,.067,.257,trim)
     m.box(x,2.628,center,.041,.025,depth,trim)
   }
 }

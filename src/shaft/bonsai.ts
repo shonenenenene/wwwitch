@@ -1,43 +1,61 @@
-import { Vector3 } from 'three'
+import { CatmullRomCurve3, Vector3 } from 'three'
 import type { Batch, XYZ } from './batch'
 import { randomSequence } from './random.ts'
 
 type Knot = [x:number, y:number, z:number, radius:number]
 const tau = Math.PI*2
-const bark = [0x493c30,0x64513c,0x473b30,0x7d6449,0x594636,0x392f27,0x554437,0x45372d,0x6a543f,0x4c3a2f]
-const needles = [0x2d4032,0x3b5139,0x51683f,0x697f4a,0x849558,0xa0ac68]
+const bark = [0x63442e,0x805b43,0x71503a,0x513628,0x402e25,0x684534,0x543b2e,0x835b40,0x473225,0x906749,0x725039,0x60412e]
+const needles = [0x182b1a,0x2a4926,0x38622b,0x568434,0x71a33d,0x92bd4d,0xb5ce60]
 
 export function bonsai(leaves: Batch, x: number, z: number, copper: number) {
   const rand = randomSequence(117)
-  const point = (a:number, b:number, c:number): XYZ => [x+a,b,z+c]
+  const point = (a:number,b:number,c:number):XYZ => [x+a,b,z+c]
 
   // Ствол и ветви с общими сечениями. Перенос оси вдоль изгибов сохраняет
   // непрерывные борозды коры даже на почти горизонтальных участках.
-  function limb(path:Knot[], crown?:[rx:number,rz:number,h:number], finish?:'cut'|'wired') {
-    const centers = path.map(([a,b,c])=>new Vector3(x+a,b,z+c))
+  function limb(path:Knot[], crown?:[rx:number,rz:number,h:number], finish?:'cut'|'wired'|'trunk'|'bleached') {
+    const main=finish==='trunk'
+    const steps=main ? 3 : 1
+    const knots=path.map(([a,b,c])=>new Vector3(...point(a,b,c)))
+    const centers=main ? new CatmullRomCurve3(knots).getPoints((path.length-1)*steps) : knots
     const side = new Vector3(0,0,1)
     const rings = centers.map((center,k)=>{
-      const prev=centers[Math.max(0,k-1)], next=centers[Math.min(k+1,path.length-1)]
+      const prev=centers[Math.max(0,k-1)], next=centers[Math.min(k+1,centers.length-1)]
       const axis=next.clone().sub(prev).normalize()
-      side.addScaledVector(axis,-axis.dot(side)).normalize().applyAxisAngle(axis,.13)
-      const u=side.clone(), v=axis.clone().cross(u), r=path[k][3]
+      side.addScaledVector(axis,-axis.dot(side)).normalize().applyAxisAngle(axis,main ? .088*Math.cos(k*.24) : .15)
+      const u=side.clone(), v=axis.clone().cross(u), i=Math.min(path.length-2,Math.floor(k/steps))
+      const r=path[i][3]+(path[i+1][3]-path[i][3])*(k/steps-i)
       return (t:number,scale=1,offset=0):XYZ => center.clone()
         .addScaledVector(u,r*scale*Math.cos(t)).addScaledVector(v,r*scale*Math.sin(t))
         .addScaledVector(axis,offset).toArray()
     })
-    const sides=path[0][3]>.14 ? 10 : 6
-    const rims=rings.map(ring=>Array.from({ length:sides },(_,j)=>ring(tau*j/sides,j%2 ? 1 : .86)))
+    const sides=main ? 16 : 7
+    const rims=rings.map((ring,k)=>Array.from({length:sides},(_,j)=>
+      ring(tau*j/sides,(j%2 ? 1 : .86)+.044*Math.sin(k*1.3+j*3))))
     for(let k=1;k<rings.length;k++) {
       for(let j=0;j<sides;j++) {
         const n=(j+1)%sides
-        leaves.quad(rims[k-1][j],rims[k][j],rims[k][n],rims[k-1][n],bark[j])
+        // Светлая жила древесины расширяется от корней к сломанному сучку.
+        const ridge=j>sides/2 ? j-sides : j
+        const pale=finish==='bleached' || (main && k<=14 && ridge>=-2 && ridge<(k<5 ? 0 : 1))
+        const tint=pale ? [0xe3cea3,0xbca482,0xe6d4b0,0xb39c7c][j%4] : bark[j%bark.length]
+        const shade=Math.round(Math.sin(.8*k+j*1.7)*7)
+        leaves.quad(rims[k-1][j],rims[k][j],rims[k][n],rims[k-1][n],tint+shade*0x010101)
+      }
+    }
+    // Узкие трещины в высохшем участке идут по изгибу ствола и сходят на нет.
+    if(main)for(const [start,end,angle] of [[1,9,-.21],[4,13,-.45],[6,14,-.057]]){
+      const crack=(k:number,t:number)=>rings[k](angle+.052*Math.sin(k*1.3)+t,1.008)
+      for(let k=start;k<end;k++){
+        const w=.026*Math.sin(Math.PI*(k-start)/(end-start))
+        leaves.quad(crack(k,0),crack(k,w),crack(k+1,w),crack(k+1,0),0x6e5138)
       }
     }
     if(crown) {
       const [a,b,c]=path[path.length-1]
-      pad(a,b,c,...crown,centers[path.length-2].toArray())
+      pad(a,b,c,...crown,centers[centers.length-2].toArray())
     }
-    if(finish==='cut') {
+    if(finish==='cut' || finish==='bleached') {
       const end=rings.length-1, ring=rings[end]
       const inner=(i:number)=>ring(tau*i/sides,.71,-.012)
       for(let j=0;j<sides;j++) {
@@ -49,72 +67,91 @@ export function bonsai(leaves: Batch, x: number, z: number, copper: number) {
       // Провод повторяет реальный конус ветви, а не цилиндр вокруг вертикали.
       let prev=rings[0](0,1.04)
       for(let k=1;k<rings.length;k++) {
-        for(let i=1;i<=16;i++) {
-          const t=tau*i/16, a=rings[k-1](t,1.04), b=rings[k](t,1.04)
-          const next:XYZ=[a[0]+(b[0]-a[0])*i/16,a[1]+(b[1]-a[1])*i/16,a[2]+(b[2]-a[2])*i/16]
-          leaves.beam(prev,next,.012,copper)
+        for(let i=1;i<=12;i++) {
+          const t=tau*i/12, a=rings[k-1](t,1.04), b=rings[k](t,1.04)
+          const next:XYZ=[a[0]+(b[0]-a[0])*i/12,a[1]+(b[1]-a[1])*i/12,a[2]+(b[2]-a[2])*i/12]
+          leaves.beam(prev,next,.008,copper)
           prev=next
         }
       }
     }
   }
 
-  limb([[-.17,.35,0,.49],[-.2,.69,.02,.4],[-.46,1,.09,.31],[-.41,1.23,.07,.29],
-    [.09,1.62,-.13,.23],[.31,1.87,-.16,.22],[.26,2.1,-.05,.2],[-.23,2.53,.1,.16],
-    [-.28,2.76,.13,.14],[.26,3.16,.03,.095],[.42,3.36,.1,.073],[.16,3.81,.06,.036]],[.97,.86,.35])
-  // Расходящиеся по грунту лапы и два заросших спила.
-  for(let i=0;i<9;i++) {
-    const t=tau*i/9, len=.75+rand()*.21
-    limb([[-.27,.83,.03,.165],[-.22+.41*Math.cos(t),.66,.35*Math.sin(t),.13],
-      [-.17+.59*Math.cos(t+.21),.566,.55*Math.sin(t+.21),.084],
-      [-.13+len*Math.cos(t),.50,len*.91*Math.sin(t),.031]])
+  // Резкий левый изгиб, обратный ход над ним и короткая вершина.
+  limb([[-.31,.683,.018,.22],[-.399,.793,.02,.203],[-.6,.951,.047,.173],
+    [-.81,1.224,.073,.139],[-.953,1.367,.048,.148],[-.783,1.457,-.012,.133],
+    [-.451,1.678,-.062,.129],[-.229,1.781,-.061,.12],[-.036,1.795,-.018,.102],
+    [.082,1.901,.04,.087],[.011,2.095,.071,.069],[-.209,2.278,.033,.052],
+    [-.349,2.403,-.023,.041],[-.42,2.536,-.052,.019]],[.536,.409,.279],'trunk')
+  limb([[-.916,1.341,.061,.125],[-1.064,1.386,.088,.092],[-1.147,1.477,.11,.053],
+    [-1.16,1.566,.082,.021]],undefined,'bleached')
+  limb([[-.622,.96,.012,.09],[-.688,.811,-.038,.052],[-.657,.685,-.15,.036]])
+  for(let i=0;i<8;i++){
+    const a=tau*i/8,r=.388+rand()*.138
+    const root=(l:number,h:number,t:number,w:number):Knot=>[-.331+l*Math.cos(a+t),h,l*.8*Math.sin(a+t),w]
+    const bend=root(.281,.734+rand()*.043,.11,.052)
+    limb([root(.099,.87,0,.088),root(.195,.784,.04,.076),bend,root(r,.682,.35,.017)])
+    limb([[bend[0],bend[1],bend[2],.032],root(r*.83,.724,-.14,.026),root(r,.685,-.241,.009)])
   }
-  limb([[-.39,1.11,.07,.19],[-.67,1.24,.24,.14],[-.76,1.4,.29,.108]],undefined,'cut')
-  limb([[.29,1.89,-.14,.14],[.46,2,-.37,.095],[.49,2.13,-.45,.078]],undefined,'cut')
 
-  // Каждая подушка опирается на свою развилку; крона видна с обеих дорожек.
-  limb([[.08,1.64,-.11,.164],[-.51,1.92,-.16,.126],[-.95,1.96,.07,.096],[-1.38,2.24,.17,.071],[-1.50,2.47,.16,.038]],[.88,.72,.37],'wired')
-  limb([[-.95,1.96,.07,.078],[-1.03,2.23,-.46,.06],[-1.28,2.58,-.68,.026]],[.63,.53,.31])
-  limb([[.26,2.06,-.06,.146],[.76,2.37,.05,.101],[1.23,2.46,.26,.081],[1.44,2.88,.18,.04]],[.81,.78,.39])
-  limb([[.76,2.37,.05,.078],[1.04,2.4,-.54,.065],[1.11,2.67,-1,.026]],[.71,.63,.29])
-  limb([[-.21,2.53,.09,.119],[-.31,2.67,.66,.085],[.06,2.82,1.02,.054],[.11,2.98,1.2,.03]],[.89,.58,.36])
-  limb([[-.29,2.74,.11,.105],[-.82,3.01,.36,.076],[-1.09,3.3,.5,.031]],[.77,.71,.33])
-  limb([[.25,3.15,.03,.074],[-.36,3.23,-.64,.06],[-.41,3.46,-.91,.033]],[.76,.53,.35])
-  limb([[.37,3.34,.1,.061],[.88,3.35,.43,.042],[1.02,3.53,.52,.025]],[.51,.58,.28])
+  // Длинная нижняя лапа идёт вправо почти горизонтально. Под ней видны развилки.
+  limb([[-.32,1.745,-.047,.098],[.029,1.683,-.028,.086],[.416,1.484,.072,.062],
+    [.707,1.425,.102,.049],[.902,1.508,.029,.026]],[.414,.346,.204],'wired')
+  limb([[.413,1.474,.062,.059],[.279,1.343,.189,.044],[.133,1.4,.285,.022]],[.445,.282,.229])
+  limb([[.706,1.43,.107,.041],[.535,1.371,.281,.03],[.463,1.496,.359,.018]],[.354,.245,.196])
+  limb([[.416,1.485,.072,.038],[.644,1.526,-.219,.032],[.676,1.678,-.322,.016]],[.396,.301,.22])
+  limb([[.892,1.505,.039,.023],[1.028,1.435,.189,.018],[1.093,1.468,.237,.013]],[.238,.191,.132])
 
-  // У подушек плотный тёмный низ и неровный ажурный край из наклонных пучков.
+  // Второй ярус открыт слева. Задние ветви дают объём со стороны лавки.
+  limb([[-.209,1.767,-.058,.084],[-.51,1.854,-.043,.069],[-.79,1.784,.051,.041],
+    [-.898,1.876,.127,.017]],[.313,.281,.18])
+  limb([[-.511,1.85,-.046,.044],[-.602,1.97,-.192,.031],[-.663,2.027,-.316,.015]],[.316,.283,.189])
+  limb([[-.075,1.806,.006,.049],[-.033,1.674,-.308,.034],[-.124,1.699,-.425,.013]],[.331,.243,.18])
+  limb([[.013,2.046,.063,.071],[.306,2.052,.049,.048],[.583,1.948,.016,.033],
+    [.659,1.999,-.056,.018]],[.303,.332,.213])
+  limb([[.32,2.058,.055,.053],[.415,2.104,.183,.034],[.442,2.198,.221,.019]],[.327,.293,.193])
+  limb([[.176,2.052,.063,.04],[.138,2.209,-.181,.027],[.217,2.284,-.269,.014]],[.394,.284,.218])
+  limb([[-.219,2.288,.031,.038],[-.467,2.179,.234,.032],[-.542,2.238,.291,.019]],[.326,.258,.169])
+  limb([[-.224,2.271,.033,.056],[-.079,2.208,.214,.035],[.013,2.321,.283,.018]],[.368,.242,.22])
+  limb([[-.357,2.416,-.016,.031],[-.697,2.388,-.057,.029],[-.811,2.452,-.112,.014]],[.304,.31,.162])
+  limb([[-.427,1.694,-.068,.068],[-.42,1.758,.051,.058],[-.4,1.817,.123,.041]],undefined,'cut')
+
+  // Подушки хвои разбиты на отдельные побеги с тёмной изнанкой и светлыми кончиками.
   function pad(a:number,b:number,c:number,rx:number,rz:number,h:number,stem:XYZ) {
-    const edge=(t:number,d:number,y:number) => {
-      const r=d*(.92+.08*Math.cos(t*5+a)+.06*Math.sin(t*3+c))
-      return point(a+rx*r*Math.cos(t),b+h*y,c+rz*r*Math.sin(t))
-    }
-    // Развилки под кроной видны вблизи снизу, с высоты глаз.
-    for(const angle of [a+.4,a+2.7,a+4.4]) {
-      const bend=edge(angle,.39,-.44)
-      leaves.beam(stem,bend,.026,0x4e3e30)
-      leaves.beam(bend,edge(angle+.19,.68,.12),.016,0x5d4935)
-      leaves.beam(bend,edge(angle-.34,.54,.11),.012,0x3b3428)
-    }
-    const top=point(a,b+.77*h,c), base=point(a,b-.27*h,c)
-    const rim=Array.from({length:15},(_,j)=>edge(j*tau/15,.91,rand()*.17-.08))
-    const shoulder=rim.map((_,j)=>edge(j*tau/15,.62,.49+rand()*.18))
-    for(let i=0;i<rim.length;i++) {
-      const n=(i+1)%rim.length
-      leaves.planarTriangle(base,rim[i],rim[n],needles[i%2],1)
-      leaves.quad(rim[i],rim[n],shoulder[n],shoulder[i],needles[1+i%2])
-      leaves.planarTriangle(shoulder[i],shoulder[n],top,needles[3+i%2],1)
-    }
-    for(let i=0;i<Math.round(305*rx*rz);i++) {
-      const t=rand()*tau, d=Math.sqrt(rand())
-      const y=.86-d*d+(rand()-.5)*.52
-      const [u,v,w]=edge(t,d,y)
-      const s=.052+rand()*.104, angle=t+rand()*1.7
-      const dx=s*Math.cos(angle), dz=s*Math.sin(angle)
-      const color=needles[Math.max(0,Math.min(5,Math.floor(y*3.4+rand()*1.6+1)))]
-      // Внутренний угол пучка утоплен в подушку: ни одной висящей хвоинки.
-      const anchor=edge(t,d*.72,.46*(1-d))
-      leaves.quad(anchor,[u-dz*.53,v+s*.33,w+dx*.53],
-        [u+dx,v+s*.55,w+dz],[u+dz*.53,v-s*.51,w-dx*.53],color)
+    const turn=rand()*tau
+    const n=rx>.39 ? 7 : 5
+    for(let i=0;i<=n;i++){
+      const angle=turn+i*tau/n, outer=i!==n
+      const spread=outer ? .49+rand()*.19 : 0
+      const u=a+rx*spread*Math.cos(angle),w=c+rz*spread*Math.sin(angle)
+      const v=b+h*(outer ? rand()*.39-.19 : .37)
+      const size=outer ? .32+rand()*.117 : .56
+      const edge=(t:number,d:number,y:number)=>point(
+        u+rx*size*Math.cos(t)*d,v+h*size*y,w+rz*size*Math.sin(t)*d)
+      const bottom=edge(0,0,-.52),top=edge(0,0,1.08)
+      const fork=point(a+(u-a)*.64,b-h*.5,c+(w-c)*.64)
+      leaves.beam(stem,fork,.014,0x533629)
+      leaves.beam(fork,edge(0,0,.1),.01,0x785333)
+      leaves.beam(fork,edge(angle+1.6,.59,.19),.006,0x593a29)
+      const rim=Array.from({length:9},(_,j)=>edge(j*tau/9,.77+rand()*.2,rand()*.32-.21))
+      for(let j=0;j<rim.length;j++){
+        const next=rim[(j+1)%rim.length]
+        leaves.planarTriangle(bottom,rim[j],next,needles[j%2],1)
+        leaves.planarTriangle(rim[j],top,next,needles[1+j%2],1)
+      }
+      // Три острые хвоинки одного веера имеют общее основание под поверхностью кроны.
+      const count=Math.round(24*rx*size/.17)
+      for(let j=0;j<count;j++){
+        const t=j*2.39996+turn, d=Math.sqrt((j+.5)/count)
+        const y=.88-d*d, root=edge(t,.61*d,y*.42-.23)
+        const shade=Math.floor(1.65+2.97*y+rand()*1.4+(outer ? 0 : .49))
+        for(let k=-1;k<=1;k++){
+          const r=d+.112+rand()*.173
+          const tip=edge(t+k*.26,r,y+.165+rand()*.63)
+          const base=edge(t+k*.28-.31,d*.87,y*.83+.02)
+          leaves.planarTriangle(root,base,tip,needles[Math.min(6,shade+(k===0 ? 1 : 0))],1)
+        }
+      }
     }
   }
 }

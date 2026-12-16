@@ -14,7 +14,14 @@ export function applyCabinGrade(material: Material, lighting: ReturnType<typeof 
   material.onBeforeCompile = (shader, renderer) => {
     basic(shader, renderer)
     Object.assign(shader.uniforms, lighting)
+    // В GLB цвет закодирован как sqrt(linear / 2). Восстанавливаем до интерполяции.
     shader.vertexShader = varyings + shader.vertexShader.replace(
+      '#include <color_vertex>',
+      `#include <color_vertex>
+       #ifdef USE_COLOR_ALPHA
+         vColor.rgb = 2. * vColor.rgb * vColor.rgb;
+       #endif`,
+    ).replace(
       '#include <project_vertex>',
       `#include <project_vertex>
        vCabinWorld = (modelMatrix * vec4(transformed, 1.)).xyz;
@@ -27,12 +34,15 @@ export function applyCabinGrade(material: Material, lighting: ReturnType<typeof 
         `#include <colorspace_fragment>
          vec3 base = gl_FragColor.rgb;
          float value = dot(base,vec3(.2126,.7152,.0722));
-         vec3 room = mix(vec3(value),base,.62)*.91 + vec3(.034,.033,.031);
+         vec3 room = mix(vec3(value),base,.77)*vec3(.99,.945,.902) + vec3(.03,.028,.027);
          vec3 siding = mix(vec3(value),base,.33)*vec3(.82,.89,.825)+vec3(.04,.044,.043);
          vec3 steel = vec3(.133,.178,.196)+value*vec3(.65,.75,.86);
          siding = mix(siding,steel,smoothstep(.07,.27,base.b-base.r));
          vec3 surfaceColor = mix(room,siding,vOutside);
          vec3 local = vCabinWorld - vec3(${homeX.toFixed(2)},0.,${homeZ});
+         // Из холодного двора свет сквозь оконные проёмы кажется теплее.
+         float yard = smoothstep(.1,2.4,${homeZ + cabin.front}-cameraPosition.z);
+         surfaceColor += vec3(.19,.109,.029) * yard * (1.-vOutside) * smoothstep(0.,.54,value);
          vec2 facade = vec2(abs(local.x),local.y);
          float light = max(0.,1.-length((facade-vec2(3.99,2.11))*vec2(.8,.69)));
          light += max(0.,1.-length((facade-vec2(0.,2.14))*vec2(.66,.62)));

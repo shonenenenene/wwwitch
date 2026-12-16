@@ -1,3 +1,4 @@
+import type { TreeCart } from './treeCart.ts'
 import { homeX, homeZ } from './starter.ts'
 import { underCover, underShed, yardInteraction } from './repairYard.ts'
 
@@ -13,9 +14,14 @@ export const furniture = {
   tv: [3.93, .97, .98, .72],
   wardrobe: [3.57, -1.81, 1.7, .61],
   chair: [-2.27, -.84, .54, .52],
-  endTable: [-3.94, -.72, .96, .91],
+  endTable: [-3.985, -1.125, .88, .88],
   dining: [1.46, -1.66, .85, .85],
 } satisfies Record<string, [number, number, number, number]>
+
+// Общая привязка корпуса в Sculta и светящегося циферблата в игре.
+export const shelfClock = {
+  x:furniture.tv[0]-.205, y:2.089, z:1.009, yaw:.62, offset:.039,
+}
 
 // Центр, габариты сиденья и угол спинки. Один стул задвинут под стол, второй выдвинут в проход.
 export const diningChairs = [
@@ -47,10 +53,11 @@ export function jumpLimit(x: number, z: number) {
   return Infinity
 }
 
-export function nearby(x: number, z: number) {
+export function nearby(x: number, z: number, cart?:TreeCart) {
+  if(cart?.held)return 'rolling'
   const local = x-homeX, localZ = z-homeZ
   if (localZ > front && localZ < back && Math.abs(local) < half) {
     return Math.hypot(local-desk.x,localZ-desk.z)<2.84 ? 'desk' : null
   }
-  return yardInteraction(x,z)
+  return yardInteraction(x,z,cart)
 }

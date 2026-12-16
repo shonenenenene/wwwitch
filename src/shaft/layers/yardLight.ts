@@ -2,7 +2,7 @@ import { CanvasTexture, Mesh, MeshBasicMaterial, PlaneGeometry, SRGBColorSpace }
 import { cabin } from '../home.ts'
 import { homeX, homeZ } from '../starter.ts'
 import { randomSequence } from '../random.ts'
-import { covers, pivotPoint, propWalls, repairShedSite as shed, shedFront, yardProps, yardTree } from '../repairYard.ts'
+import { covers, pivotPoint, propWalls, repairShedSite as shed, shedFront, seatPivot, yardProps } from '../repairYard.ts'
 
 // Статичные пятна света и контактные тени на настиле. Одна плоскость только на верхнем ярусе.
 export function yardLight() {
@@ -26,13 +26,12 @@ export function yardLight() {
   }
   shadow(homeX,homeZ+(cabin.front+cabin.back)/2,2*cabin.half,cabin.back-cabin.front)
   shadow(homeX,homeZ+cabin.front-.8,1.79,1.46)
-  shadow(yardTree.x,yardTree.z,yardTree.width,yardTree.depth)
   shadow(shed.x,shed.z,shed.width,shed.depth,shed.yaw)
   for(const [x,z,w,d,yaw=0] of propWalls) shadow(x,z,w,d,yaw)
-  // Две затёртые полосы у ворот и следы масла возле компрессора.
   for (const {x,z,dx,dz,width,reach} of covers){
     shadow(x+dx*reach/2,z+dz*reach/2,(dx ? reach : width)*.80,(dx ? width : reach)*.77,0,.026)
   }
+  // Две затёртые полосы у ворот и следы масла возле компрессора.
   const rand=randomSequence(94)
   ctx.save()
   ctx.translate(shed.x,shed.z)
@@ -45,7 +44,9 @@ export function yardLight() {
     }
   }
   ctx.restore()
-  for(const [x,z] of [[18.29,5.51],[16.36,5.66],[19.79,-2.18]]) {
+  const [pumpX,pumpZ]=yardProps.compressor
+  const [cartX,cartZ]=yardProps.diagnostics
+  for(const [x,z] of [[pumpX-.3,pumpZ+.44],[cartX-.37,cartZ-.48]]) {
     for(let i=0;i<28;i++){
       const r=.024+rand()**3*.17
       ctx.fillStyle='rgba(32,20,11,.33)'
@@ -69,12 +70,14 @@ export function yardLight() {
   const front=homeZ+cabin.front
   glow(homeX,front-1.6,1.68,2.1,.24)
   glow(homeX,5,2.06,1.92,.23)
-  glow(17.65,4.44,2.35,1.41,.21)
+  glow(17.65,4.44,2.35,1.41,.12)
+  const [u,v]=pivotPoint(seatPivot,seatPivot.x-1.11,seatPivot.z+.56)
+  glow(u,v,1.31,1.09,.29)
   glow(yardProps.board[0]+.47,yardProps.board[1],1.45,2.32,.19)
   for(const sign of [-1,1]) {
     glow(homeX+sign*3.99,front-.53,1.46,1.74,.19)
     const [x,z]=pivotPoint(shed,shed.x+sign*1.57,shedFront-.49)
-    glow(x,z,1.49,1.65,.21)
+    glow(x,z,1.49,1.65,.1)
   }
   const map=new CanvasTexture(canvas)
   map.colorSpace=SRGBColorSpace

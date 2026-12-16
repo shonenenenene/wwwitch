@@ -68,6 +68,19 @@ export class Batch {
     this.uvs.splice(offset,8,l,1-b,r,1-b,r,1-t,l,1-t)
   }
 
+  // Выпуклый контур с собственными UV внутри листа. Начало UV слева вверху.
+  patchPolygon(vertices: [XYZ,number,number][],rect: readonly number[],color=0xffffff) {
+    const [l,t,r,b]=rect
+    const base=this.positions.length/3
+    tint.setHex(color)
+    for(const [p,u,v] of vertices){
+      this.positions.push(...p)
+      this.colors.push(tint.r,tint.g,tint.b)
+      this.uvs.push((l+u*(r-l))/1024,1-(t+v*(b-t))/1024)
+    }
+    for(let i=2;i<vertices.length;i++)this.indices.push(base,base+i-1,base+i)
+  }
+
   // Квадратное сечение подходит и для тонких проводов, и для раскосов моста.
   beam(a: XYZ, b: XYZ, radius: number, color: number) {
     const start = new Vector3(...a), end = new Vector3(...b)
