@@ -172,7 +172,7 @@ function Shaft({ mode, input, player, reduced, sound, radio, onLayer, onNearby, 
     sound.update(atmosphere, openingGate, camera, time.current, radio, cart)
     previous.current = atmosphere
     tour.seek = false
-    shaft.current?.update(reduced ? 0 : time.current, gl.domElement.height, reduced, atmosphere, transition === 'cut', radio, cart)
+    shaft.current?.update(reduced ? 0 : time.current, gl.domElement.height, reduced, atmosphere, transition === 'cut', radio)
   })
   return null
 }

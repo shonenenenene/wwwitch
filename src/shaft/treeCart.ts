@@ -10,8 +10,11 @@ export function parkedCart(){
 }
 export type TreeCart=ReturnType<typeof parkedCart>
 
-export function toggleCart(p:Player){
-  if(p.cart.held || (p.grounded && nearby(p.x,p.z,p.cart)==='tree')){
+// Пока модель не следует за тележкой, доступен только осмотр бонсая.
+export const cartMovementEnabled = false
+
+export function toggleCart(p:Player, enabled=cartMovementEnabled){
+  if(p.cart.held || (enabled && p.grounded && nearby(p.x,p.z,p.cart)==='tree')){
     p.cart.held=!p.cart.held
     p.vx=p.vz=0
   }

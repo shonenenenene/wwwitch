@@ -16,18 +16,30 @@ function walk(p,dx,dz,seconds){
   const input={...controls,forward:1,yaw:Math.atan2(-dx,-dz),run:true,jump:true}
   for(let i=0;i<seconds*120;i++)step(p,input,1/120)
 }
+test('В игре бонсай можно осмотреть, но нельзя сдвинуть тележку',()=>{
+  const p=byTree()
+  const parked={...p.cart}
+  assert.equal(nearby(p.x,p.z,p.cart),'tree')
+  assert.equal(toggleCart(p),false)
+  for(let i=0;i<60;i++)step(p,{...controls,forward:1,yaw:yardTree.yaw},1/120)
+  const [,z]=pivotPoint(yardTree,p.x,p.z,true)
+  assert.ok(z>yardTree.z+yardTree.depth/2+.21)
+  assert.deepEqual(p.cart,parked)
+  assert.equal(nearby(p.x,p.z,p.cart),'tree')
+})
+
 test('Тянуть можно только рядом, осмотр и граница перемещаются вместе с лотком',()=>{
   const p=byTree()
-  assert.equal(toggleCart(spawn()),false)
+  assert.equal(toggleCart(spawn(),true),false)
   assert.ok(cartFits(p.cart.x,p.cart.z))
   const oldX=p.x,oldZ=p.z
   assert.equal(nearby(p.x,p.z,p.cart),'tree')
-  assert.equal(toggleCart(p),true)
+  assert.equal(toggleCart(p,true),true)
   walk(p,0,-1,1.8)
   assert.ok(p.cart.z<yardTree.z-2.5 && Math.abs(p.cart.roll)>0)
   assert.equal(p.y,0)
   assert.ok(Math.abs((p.z-oldZ)-(p.cart.z-yardTree.z))<1e-6)
-  assert.equal(toggleCart(p),false)
+  assert.equal(toggleCart(p,true),false)
   assert.equal(nearby(oldX,oldZ,p.cart),null)
   assert.equal(nearby(p.x,p.z,p.cart),'tree')
   const parked=p.cart.z
@@ -44,7 +56,7 @@ test('Ограждение целиком остаётся в круге ост�
   assert.equal(cartFits(homeX,-11),false)
   assert.equal(cartFits(homeX+11,0),false)
   const p=byTree()
-  toggleCart(p)
+  toggleCart(p,true)
   walk(p,0,-1,9)
   assert.ok(p.cart.z < -8.8)
   for(const s of [-1,1]) for(const t of [-1,1]){
@@ -61,7 +73,7 @@ test('Лавка, дом, навесы, крыльцо и мастерская �
     assert.equal(cartFits(x,z),false)
   }
   const p=byTree()
-  toggleCart(p)
+  toggleCart(p,true)
   walk(p,1,0,2)
   assert.ok(p.cart.x>yardTree.x+.25 && p.cart.x<28.3)
   assert.ok(cartFits(p.cart.x,p.cart.z))

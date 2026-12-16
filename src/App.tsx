@@ -3,7 +3,7 @@ import {
 } from 'react'
 import { Controls, useMovement } from './shaft/Controls'
 import { neutral, reset, spawn } from './shaft/motion'
-import { toggleCart } from './shaft/treeCart'
+import { cartMovementEnabled, toggleCart } from './shaft/treeCart'
 import { nearby } from './shaft/home'
 import { layers } from './shaft/route'
 import { duration, type Mode } from './shaft/tour'
@@ -113,7 +113,7 @@ export default function App() {
     setPanel({ page: p, inWorld: playing })
   }
   useEffect(()=>{
-    if(!playing && player.cart.held)toggleCart(player)
+    if((!playing || !cartMovementEnabled) && player.cart.held)toggleCart(player)
   },[playing,player])
 
   function interact() {
@@ -199,7 +199,7 @@ export default function App() {
       }
       if (playing && ev.code === 'KeyR') reset(player, input)
       if (playing && ev.code === 'KeyE' && !player.cart.held) interact()
-      if (playing && ev.code === 'KeyF') toggleCart(player)
+      if (cartMovementEnabled && playing && ev.code === 'KeyF') toggleCart(player)
     }
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
@@ -244,12 +244,12 @@ export default function App() {
             {!touch && <kbd>E</kbd>}{prompts[item]}
             {item==='radio' && !enabled && <small>Звук выкл</small>}
           </button>}
-          {(item==='tree' || item==='rolling') && <button onClick={()=>toggleCart(player)}>
+          {cartMovementEnabled && (item==='tree' || item==='rolling') && <button onClick={()=>toggleCart(player)}>
             {!touch && <kbd>F</kbd>}{item==='rolling' ? 'Отпустить' : 'Катить'}
           </button>}
         </div>}
         {!touch && (layer === 0 || !locked) && <div className={s.hints}>
-          {layer === 0 && (item==='rolling' ? 'WASD · Катить тележку　 ' : 'WASD · Движение　 Shift · Бег　 Пробел · Прыжок　 ')}
+          {layer === 0 && (cartMovementEnabled && item==='rolling' ? 'WASD · Катить тележку　 ' : 'WASD · Движение　 Shift · Бег　 Пробел · Прыжок　 ')}
           {locked ? 'Мышь · Обзор' : 'Обзор · Кликните по сцене или тяните мышью'}
         </div>}
       </>}
