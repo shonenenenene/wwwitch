@@ -1,6 +1,6 @@
 import type { Kit } from '../architecture'
 import { liftDrum } from './liftDrum.ts'
-import { homeX, spineZ } from '../starter.ts'
+import { homeX, spineZ, starterHeight } from '../starter.ts'
 import { islandDeck } from './islandDeck.ts'
 import { islandLandmarks } from './islandLandmarks.ts'
 import { islandBackdrop } from './islandBackdrop.ts'
@@ -23,9 +23,9 @@ export function courtyard(kit: Kit) {
     metal.box(x,.006,spineZ-2.45,.52,.021,.12,0xb7bba2)
     if(Math.round((x+18)/2.8)%3===0) block(x,-13,spineZ,1.9,25,3.1,0x5c6760)
   }
-  for(const z of [-6,-8,-10,-12,-14,-19,-21]) {
+  for(const z of [-6,-8,-10,-14,-19,-21]) {
     const x=z>-16 ? homeX : 0
-    metal.box(x+1.6,.02,z,.105,.028,.58,0xb5bc9b)
+    metal.box(x+1.6,starterHeight(x,z)+.02,z,.105,.028,.58,0xb5bc9b)
   }
   // Низкие фонари обозначают поворот влево, не перекрывая саму развилку.
   for(const x of [22.8,17,10.5,4]) {

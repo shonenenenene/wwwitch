@@ -1,9 +1,11 @@
 import {
-  DoubleSide, FrontSide, Mesh, MeshBasicMaterial, NearestMipmapLinearFilter,
+  CanvasTexture, PlaneGeometry, DoubleSide, FrontSide, Mesh, MeshBasicMaterial, NearestMipmapLinearFilter,
   ImageLoader, SRGBColorSpace, Texture, type BufferGeometry,
 } from 'three'
 import { applyPS1TextureFiltering, type lightingUniforms } from '@/components/Scene/ps1'
 import { applyCabinGrade } from './grade'
+import { furniture } from '../home'
+import { fadedCopy } from '../printAtlas'
 import { printGeometry } from './prints'
 import type { Batch } from '../batch'
 import { loadModel } from '../loadModel'
@@ -44,11 +46,35 @@ export async function loadCabinModel(): Promise<BufferGeometry> {
   return mesh.geometry
 }
 
+// Сменная табличка под строкой «Схема-макет ПС 110». Исходная схема остаётся
+// в атласе стен, без растрового эффекта листовок и без повторного сжатия.
+function substationLabel(lighting:Lighting){
+  const canvas=document.createElement('canvas')
+  canvas.width=384
+  canvas.height=32
+  const ctx=canvas.getContext('2d')!
+  ctx.fillStyle='#849076'
+  ctx.fillRect(0,0,384,32)
+  ctx.fillStyle='#cdd2bb'
+  ctx.fillRect(1,1,382,29)
+  ctx.fillStyle='#2d392e'
+  ctx.textAlign='center'
+  ctx.font='bold 24px monospace'
+  ctx.letterSpacing='2px'
+  ctx.fillText('СЕКТОР № 19 «ЧИСТЫЙ»',192,24)
+  for(const x of [9,375])ctx.fillRect(x-2,14,4,4)
+  const plate=new Mesh(new PlaneGeometry(.966,.081),finish(new CanvasTexture(canvas),lighting,true))
+  plate.rotation.y=Math.PI
+  plate.position.set(furniture.bench[0],2.441,1.257)
+  return plate
+}
+
 export function trailer(screen: Batch, lighting: Lighting, image: HTMLImageElement, geometry: BufferGeometry, paper: Texture) {
   screen.quad([-3.08,1.06,-1.75],[-2.296,1.06,-1.75],
     [-2.296,1.508,-1.75],[-3.08,1.508,-1.75],0xe9e9d8)
   const prints = new Mesh(printGeometry(),finish(paper,lighting,true))
   const room = new Mesh(geometry,finish(new Texture(image),lighting))
-  room.add(prints)
+  fadedCopy(prints.material)
+  room.add(prints,substationLabel(lighting))
   return room
 }

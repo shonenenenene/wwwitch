@@ -117,9 +117,10 @@ export default function App() {
   },[playing,player])
 
   function interact() {
-    if(item==='rolling'){toggleCart(player);return}
-    if (item === 'radio') setRadio(on=>!on)
-    else if (item) open(item)
+    // Сразу после F подсказка предыдущего кадра ещё может показывать «Отпустить».
+    const target=nearby(player.x,player.z,player.cart)
+    if (target === 'radio') setRadio(on=>!on)
+    else if (target && target !== 'rolling') open(target)
   }
   function closePanel() {
     if (panel?.back) setPanel({ page: panel.back, inWorld: panel.inWorld })
@@ -198,7 +199,7 @@ export default function App() {
         else start(mode === 'title' ? 'play' : tour.source)
       }
       if (playing && ev.code === 'KeyR') reset(player, input)
-      if (playing && ev.code === 'KeyE' && !player.cart.held) interact()
+      if (playing && ev.code === 'KeyE') interact()
       if (cartMovementEnabled && playing && ev.code === 'KeyF') toggleCart(player)
     }
     window.addEventListener('keydown', key)

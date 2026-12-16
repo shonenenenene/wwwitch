@@ -5,16 +5,18 @@ import { randomSequence } from '../random.ts'
 import { yardTree } from '../repairYard.ts'
 import { print } from './garagePrints.ts'
 import { drum, wire } from './machinery.ts'
+import { chassis } from './treeWheels.ts'
 import { treeShelter } from './treeShelter.ts'
 
 const copper=0xbf743f, rust=0x8c5135, iron=0x343b37, zinc=0x929586, enamel=0x556b65
 const {x,z}=yardTree
 
-export function yardBonsai(kit: Kit) {
+export function yardBonsai(kit: Kit, cloth=kit.metal) {
+  chassis(kit.metal)
   planter(kit)
   substrate(kit.metal)
   bonsai(kit.foliage,x,z,copper)
-  treeShelter(kit.metal)
+  treeShelter(kit.metal,cloth)
 }
 
 // Сварной корпус старого фильтра, стянутый поверх заплат двумя стальными лентами.

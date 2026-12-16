@@ -5,30 +5,31 @@ import { courtyardWalls } from './route.ts'
 import { homeX, islandRadius } from './starter.ts'
 
 export const wheelRadius=.118
+export const axleX=1.12, axleZ=.55
 export function parkedCart(){
-  return {x:yardTree.x,z:yardTree.z,held:false,roll:0,heading:yardTree.yaw}
+  const wheels=[-axleX,axleX].flatMap(x=>[-axleZ,axleZ].map(z=>({
+    x,z,roll:0,heading:yardTree.yaw,
+  })))
+  return {x:yardTree.x,z:yardTree.z,yaw:yardTree.yaw,held:false,wheels}
 }
 export type TreeCart=ReturnType<typeof parkedCart>
 
-// Пока модель не следует за тележкой, доступен только осмотр бонсая.
-export const cartMovementEnabled = false
+// Для опубликованной версии оставляем только осмотр.
+export const cartMovementEnabled = import.meta.env?.DEV === true
 
 export function toggleCart(p:Player, enabled=cartMovementEnabled){
-  if(p.cart.held || (enabled && p.grounded && nearby(p.x,p.z,p.cart)==='tree')){
+  if(p.cart.held || (enabled && p.grounded && onDeck(p.x,p.z) && nearby(p.x,p.z,p.cart)==='tree')){
     p.cart.held=!p.cart.held
     p.vx=p.vz=0
   }
   return p.cart.held
 }
 
-const {yaw,width,depth}=yardTree
-const c=Math.cos(yaw),s=Math.sin(yaw)
-const corners=[-1,1].flatMap(a=>[-1,1].map(b=>[
-  a*c*width/2+b*s*depth/2,-a*s*width/2+b*c*depth/2,
-]))
+const {width,depth}=yardTree
+const halfWidth=width/2, halfDepth=depth/2
+const onDeck=(x:number,z:number)=>Math.hypot(x-homeX,z)<=islandRadius-.22
 
-// Ориентация рамы неизменна. Проекции обеих коробок на четыре разделяющие
-// оси можно посчитать один раз. Под низкими навесами робот проходит один.
+// Под низкими навесами робот проходит один.
 const shop=repairShedSite
 const obstacles=[
   ...courtyardWalls,
@@ -39,53 +40,80 @@ const obstacles=[
   ]),
 ].map(([x,z,w,d,a=0],i)=>{
   const u=Math.cos(a),v=Math.sin(a)
-  const cos=Math.abs(c*u+s*v),sin=Math.abs(c*v-s*u)
-  return {x,z,u,v,solid:i<courtyardWalls.length,px:w/2+.22,pz:d/2+.22,
-    along:(w+cos*width+sin*depth)/2+.05,across:(d+sin*width+cos*depth)/2+.05,
-    long:(width+cos*w+sin*d)/2+.05,short:(depth+sin*w+cos*d)/2+.05}
+  return {x,z,u,v,solid:i<courtyardWalls.length,w:w/2,d:d/2}
 })
 
-export function cartFits(x:number,z:number){
-  for(const [u,v] of corners){
-    if((x+u-homeX)**2+(z+v)**2>(islandRadius-.27)**2)return false
-  }
+// Проверяем углы у перил, затем проекции на две оси рамы и две оси препятствия.
+export function cartFits(x:number,z:number,yaw=yardTree.yaw){
+  const c=Math.cos(yaw),s=Math.sin(yaw)
+  const dx=x-homeX
+  const corner=dx*dx+z*z+halfWidth**2+halfDepth**2
+    +width*Math.abs(dx*c-z*s)+depth*Math.abs(dx*s+z*c)
+  if(corner>(islandRadius-.27)**2)return false
   for(const o of obstacles){
-    const dx=x-o.x,dz=z-o.z
-    if(Math.abs(dx*o.u-dz*o.v)<o.along && Math.abs(dx*o.v+dz*o.u)<o.across &&
-       Math.abs(dx*c-dz*s)<o.long && Math.abs(dx*s+dz*c)<o.short)return false
+    const u=x-o.x,v=z-o.z
+    const cos=Math.abs(c*o.u+s*o.v),sin=Math.abs(c*o.v-s*o.u)
+    if(Math.abs(u*o.u-v*o.v)<o.w+cos*halfWidth+sin*halfDepth+.05 &&
+       Math.abs(u*o.v+v*o.u)<o.d+sin*halfWidth+cos*halfDepth+.05 &&
+       Math.abs(u*c-v*s)<halfWidth+cos*o.w+sin*o.d+.05 &&
+       Math.abs(u*s+v*c)<halfDepth+sin*o.w+cos*o.d+.05)return false
   }
   return true
 }
 
 function clearForPlayer(x:number,z:number){
-  if(Math.hypot(x-homeX,z)>islandRadius-.22)return false
+  if(!onDeck(x,z))return false
   for(const o of obstacles){
     if(!o.solid)break
     const dx=x-o.x,dz=z-o.z
-    if(Math.abs(dx*o.u-dz*o.v)<o.px && Math.abs(dx*o.v+dz*o.u)<o.pz)return false
+    if(Math.abs(dx*o.u-dz*o.v)<o.w+.22 && Math.abs(dx*o.v+dz*o.u)<o.d+.22)return false
   }
   return true
 }
 
-// При захвате сохраняем расстояние до ручки. Если упёрлись в стену,
-// разрешаем движение вдоль неё, не сдвигая игрока отдельно от тележки.
-export function rollCart(p:Player,dt:number){
-  const cart=p.cart
-  let dx=p.vx*dt,dz=p.vz*dt
-  const clear=(u:number,v:number)=>cartFits(cart.x+u,cart.z+v) && clearForPlayer(p.x+u,p.z+v)
-  if(!clear(dx,dz)){
-    if(dx && clear(dx,0))dz=0
-    else if(dz && clear(0,dz))dx=0
-    else return
+function moveFrame(cart:TreeCart,x:number,z:number,yaw:number){
+  // В повороте внешняя пара колёс проходит большее расстояние.
+  const dc=Math.cos(yaw)-Math.cos(cart.yaw),ds=Math.sin(yaw)-Math.sin(cart.yaw)
+  for(const wheel of cart.wheels){
+    const dx=x-cart.x+dc*wheel.x+ds*wheel.z
+    const dz=z-cart.z-ds*wheel.x+dc*wheel.z
+    const distance=Math.hypot(dx,dz)
+    if(distance<1e-7)continue
+    const sign=dx*Math.sin(wheel.heading)+dz*Math.cos(wheel.heading)<0 ? -1 : 1
+    wheel.heading=Math.atan2(dx*sign,dz*sign)
+    wheel.roll+=sign*distance/wheelRadius
   }
-  const distance=Math.hypot(dx,dz)
-  if(distance<1e-6)return
-  cart.x+=dx
-  cart.z+=dz
-  p.x+=dx
-  p.z+=dz
-  p.travel+=distance
-  const reverse=dx*Math.sin(cart.heading)+dz*Math.cos(cart.heading)<0 ? -1 : 1
-  cart.heading=Math.atan2(dx*reverse,dz*reverse)
-  cart.roll+=reverse*distance/wheelRadius
+  cart.x=x
+  cart.z=z
+  cart.yaw=yaw
+}
+
+// Ведём за ближайшую сторону. Поперечный шаг поворачивает раму вокруг центра,
+// продольный — тянет или толкает. При сдаче назад уменьшаем чувствительность.
+function tow(p:Player,dx:number,dz:number){
+  const x=p.x+dx,z=p.z+dz
+  if(!clearForPlayer(x,z))return false
+  const cart=p.cart
+  const rx=p.x-cart.x,rz=p.z-cart.z
+  const pull=dx*rx+dz*rz
+  const angle=Math.atan2(dx*rz-dz*rx,rx*rx+rz*rz+pull)*(pull<0 ? .43 : .96)
+  // У стены поворачиваем на меньший угол либо катим вдоль неё без разворота.
+  for(let i=0;i<3;i++){
+    const turn=i===0 ? angle : i===1 ? angle*.5 : 0
+    const c=Math.cos(turn),s=Math.sin(turn)
+    const cx=x-c*rx-s*rz,cz=z+s*rx-c*rz
+    if(!cartFits(cx,cz,cart.yaw+turn))continue
+    moveFrame(cart,cx,cz,cart.yaw+turn)
+    p.x=x
+    p.z=z
+    p.travel+=Math.hypot(dx,dz)
+    return true
+  }
+  return false
+}
+
+export function rollCart(p:Player,dt:number){
+  const dx=p.vx*dt,dz=p.vz*dt
+  if(Math.hypot(dx,dz)<1e-6 || tow(p,dx,dz))return
+  if(dx && dz && !tow(p,dx,0))tow(p,0,dz)
 }

@@ -1,3 +1,5 @@
+import type { Material } from 'three'
+
 // Координаты в сетке Batch 1024 × 1024. Один атлас используют дом и двор.
 // Поля между листами оставлены под фильтрацию на дальних расстояниях.
 export const paper = {
@@ -10,3 +12,22 @@ export const paper = {
   tekken: [304,728,534,1016],
   embrace: [552,728,840,1016],
 } as const
+
+// Одна сетка растра на весь лист. В вагончике и во дворе одинаковая степень сжатия.
+// Входные UV в координатах атласа, поэтому крупные блоки не плывут за камерой.
+export function fadedCopy(material:Material){
+  const grade=material.onBeforeCompile
+  const key=material.customProgramCacheKey()
+  material.customProgramCacheKey=()=>key+'-photocopy'
+  material.onBeforeCompile=(shader,renderer)=>{
+    grade(shader,renderer)
+    shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
+      vec2 sheet=vMapUv;
+      vec4 ink=texture2D(map,sheet,.65);
+      vec2 low=(floor(sheet*456.)+.5)/456.;
+      vec3 copyInk=textureGrad(map,low,dFdx(sheet)*2.1,dFdy(sheet)*2.1).rgb;
+      float spots=fract(sin(dot(floor(sheet*114.),vec2(23.167,94.83)))*5371.1)-.5;
+      ink.rgb=mix(ink.rgb,copyInk,.57)*(1.+.075*spots);
+      diffuseColor*=ink;`)
+  }
+}

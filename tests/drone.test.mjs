@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { droneView, flightDuration, landingDuration } from '../src/intro/flight.ts'
 import { cabin, porch } from '../src/shaft/home.ts'
-import { homeX, homeZ, starterFloor } from '../src/shaft/starter.ts'
+import { homeX, homeZ, starterFloor, deckHeight } from '../src/shaft/starter.ts'
 import { spawn } from '../src/shaft/motion.ts'
 
 test('the opening observes the real courtyard and settles without a camera cut', () => {
@@ -28,7 +28,7 @@ test('the landing stays in the door opening and hands the exact frame to the pla
       const frame=droneView(flightDuration,portrait,false,landingDuration*i/240)
       if (frame.z > homeZ+porch.end -.12) {
         assert.ok(Math.abs(frame.x-homeX)<cabin.door-.1)
-        assert.ok(frame.y<2.1)
+        assert.ok(frame.y-deckHeight<2.1)
       }
     }
     const landed = droneView(flightDuration,portrait,false,landingDuration)

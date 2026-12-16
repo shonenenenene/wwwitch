@@ -87,13 +87,13 @@ export function underShed(x:number,z:number) {
   return Math.abs(u-shed.x)<shed.width/2+.1 && v>shedFront-.33 && v<shed.z+shed.depth/2+.14
 }
 
-export function yardInteraction(x:number,z:number,tree:{x:number,z:number}=yardTree) {
+export function yardInteraction(x:number,z:number,tree:Pivot=yardTree) {
   const [u,v] = pivotPoint(shed,x,z,true)
   if (u<shed.x+1.4 && v<shed.z+.82 && Math.hypot(u-receiver.x,v-receiver.z)<1.09) return 'radio'
   if (Math.abs(u-shed.x)<1.6 && v>shed.z-.24 && v<shed.z+shed.depth/2-shed.wall) return 'shed'
-  const [tx,tz]=pivotPoint(yardTree,x-tree.x+yardTree.x,z-tree.z+yardTree.z,true)
-  const dx=Math.max(0,Math.abs(tx-yardTree.x)-yardTree.width/2)
-  const dz=Math.max(0,Math.abs(tz-yardTree.z)-yardTree.depth/2)
+  const [tx,tz]=pivotPoint(tree,x,z,true)
+  const dx=Math.max(0,Math.abs(tx-tree.x)-yardTree.width/2)
+  const dz=Math.max(0,Math.abs(tz-tree.z)-yardTree.depth/2)
   if (Math.hypot(dx,dz)<.59) return 'tree'
   return null
 }

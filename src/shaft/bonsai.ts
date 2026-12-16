@@ -29,18 +29,24 @@ export function bonsai(leaves: Batch, x: number, z: number, copper: number) {
         .addScaledVector(u,r*scale*Math.cos(t)).addScaledVector(v,r*scale*Math.sin(t))
         .addScaledVector(axis,offset).toArray()
     })
-    const sides=main ? 16 : 7
+    const sides=main ? 24 : 9
     const rims=rings.map((ring,k)=>Array.from({length:sides},(_,j)=>
-      ring(tau*j/sides,(j%2 ? 1 : .86)+.044*Math.sin(k*1.3+j*3))))
+      ring(tau*j/sides,(j%2 ? 1 : .9)+.044*Math.sin(k*1.3+j*3))))
+    const rows=main ? 13 : rings.length-1
+    const span=main ? 1008 : 314
+    const left=main ? 8 : 8+Math.round(Math.abs(path[0][0]*1397)%670)
     for(let k=1;k<rings.length;k++) {
       for(let j=0;j<sides;j++) {
         const n=(j+1)%sides
         // Светлая жила древесины расширяется от корней к сломанному сучку.
         const ridge=j>sides/2 ? j-sides : j
-        const pale=finish==='bleached' || (main && k<=14 && ridge>=-2 && ridge<(k<5 ? 0 : 1))
+        const pale=finish==='bleached' || (main && k<=14 && ridge>=-3 && ridge<(k<5 ? 0 : 2))
         const tint=pale ? [0xe3cea3,0xbca482,0xe6d4b0,0xb39c7c][j%4] : bark[j%bark.length]
         const shade=Math.round(Math.sin(.8*k+j*1.7)*7)
-        leaves.quad(rims[k-1][j],rims[k][j],rims[k][n],rims[k-1][n],tint+shade*0x010101)
+        const v=632-(k-1)%rows*620/rows
+        const rect=[left+j*span/sides,v-620/rows,left+(j+1)*span/sides,v]
+        leaves.patchCorners(rims[k-1][j],rims[k-1][n],rims[k][n],rims[k][j],
+          rect,tint+(shade+(pale ? 10 : 24))*0x010101)
       }
     }
     // Узкие трещины в высохшем участке идут по изгибу ствола и сходят на нет.
@@ -136,10 +142,11 @@ export function bonsai(leaves: Batch, x: number, z: number, copper: number) {
       const rim=Array.from({length:9},(_,j)=>edge(j*tau/9,.77+rand()*.2,rand()*.32-.21))
       for(let j=0;j<rim.length;j++){
         const next=rim[(j+1)%rim.length]
-        leaves.planarTriangle(bottom,rim[j],next,needles[j%2],1)
-        leaves.planarTriangle(rim[j],top,next,needles[1+j%2],1)
+        const core=[140,903,232,1009]
+        leaves.patchPolygon([[bottom,.5,1],[rim[j],0,0],[next,1,0]],core,needles[j%2])
+        leaves.patchPolygon([[rim[j],0,1],[top,.5,0],[next,1,1]],core,needles[1+j%2])
       }
-      // Три острые хвоинки одного веера имеют общее основание под поверхностью кроны.
+      // Три расходящихся побега одного веера. На краях хвоя вырезана по альфе.
       const count=Math.round(24*rx*size/.17)
       for(let j=0;j<count;j++){
         const t=j*2.39996+turn, d=Math.sqrt((j+.5)/count)
@@ -149,7 +156,14 @@ export function bonsai(leaves: Batch, x: number, z: number, copper: number) {
           const r=d+.112+rand()*.173
           const tip=edge(t+k*.26,r,y+.165+rand()*.63)
           const base=edge(t+k*.28-.31,d*.87,y*.83+.02)
-          leaves.planarTriangle(root,base,tip,needles[Math.min(6,shade+(k===0 ? 1 : 0))],1)
+          const left=(j+k)%2 ? 18 : 426
+          const color=needles[Math.min(6,shade+(k===0 ? 1 : 0))]
+          const spray=[left,670,left+336,1014]
+          if(k===0){
+            // У центрального побега шире силуэт, промежутки между иглами даёт текстура.
+            const end=(s:number):XYZ=>[tip[0]+s*(base[0]-root[0]),tip[1],tip[2]+s*(base[2]-root[2])]
+            leaves.patchCorners(root,base,end(.48),end(-.48),spray,color)
+          }else leaves.patchPolygon([[root,0,1],[base,1,1],[tip,.5,0]],spray,color)
         }
       }
     }

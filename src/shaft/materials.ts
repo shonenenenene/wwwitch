@@ -4,6 +4,8 @@ import {
 import { applyPS1Material, applyPS1TextureFiltering, lightingUniforms } from '@/components/Scene/ps1'
 import { displayName } from '../profile'
 
+import { fadedCopy } from './printAtlas'
+import { treeSurface } from './layers/treeSurface'
 import { garagePrints } from './layers/garagePrints'
 import { randomSequence } from './random'
 
@@ -136,6 +138,7 @@ export function yardMaterials(lighting: Lighting, atlas: Texture, paperAtlas: Te
   posters.map!.minFilter=NearestMipmapLinearFilter
   const paper=material(lighting)
   paper.map=paperAtlas
+  fadedCopy(paper)
   return {photos,posters,paper}
 }
 
@@ -186,11 +189,13 @@ function shiftDesktop() {
 
 export function makeMaterials() {
   const lighting = lightingUniforms()
-  const leaves = material(lighting)
+  const leaves = material(lighting,treeSurface(surface(512)))
+  leaves.map!.generateMipmaps=true
+  leaves.map!.minFilter=NearestMipmapLinearFilter
   leaves.side = DoubleSide
   const screen = shiftDesktop()
   return {
-    lighting, leaves, terminal: material(lighting, screen), plain: material(lighting), stone: material(lighting, concreteSurface(), true),
+    lighting, leaves, canvas: material(lighting), terminal: material(lighting, screen), plain: material(lighting), stone: material(lighting, concreteSurface(), true),
     castConcrete: material(lighting, transferConcreteSurface(), true),
     numbers: ['01', '02', '03'].map(n => stencil(lighting, n)),
   }

@@ -6,7 +6,8 @@ import { loadCabinAtlas, loadCabinModel, type CabinAtlas } from '@/shaft/cabin'
 import { loadGarage, type Garage } from '@/shaft/garage'
 import { droneView, flightDuration, landingDuration } from '@/intro/flight'
 import { advanceTour, duration, tourView, usesTourCamera, type Mode } from '@/shaft/tour'
-import { end, layerAt } from '@/shaft/route'
+import { starterHeight } from '@/shaft/starter'
+import { end, layerAt, lift } from '@/shaft/route'
 import { nearby } from '@/shaft/home'
 import { stepInWater, waterTransition, weather, type Weather } from '@/shaft/journey'
 import { step, type Input, type Player } from '@/shaft/motion'
@@ -149,7 +150,9 @@ function Shaft({ mode, input, player, reduced, sound, radio, onLayer, onNearby, 
       if (mode === 'tour' && tour.time >= duration) onFinish()
     } else {
       const bob = reduced ? 0 : Math.sin(player.travel / 1.95 * Math.PI) * .026
-      camera.position.set(player.x, 1.7 + player.y + bob, player.z)
+      // Ноги идут по отдельным проступям, взгляд плавно проходит перепад.
+      const base=player.grounded && -player.z<lift.entry ? starterHeight(player.x,player.z,true) : player.y
+      camera.position.set(player.x, 1.7 + base + bob, player.z)
       camera.rotation.set(input.pitch, input.yaw, 0, 'YXZ')
     }
     const fov = 74
@@ -172,7 +175,7 @@ function Shaft({ mode, input, player, reduced, sound, radio, onLayer, onNearby, 
     sound.update(atmosphere, openingGate, camera, time.current, radio, cart)
     previous.current = atmosphere
     tour.seek = false
-    shaft.current?.update(reduced ? 0 : time.current, gl.domElement.height, reduced, atmosphere, transition === 'cut', radio)
+    shaft.current?.update(reduced ? 0 : time.current, gl.domElement.height, reduced, atmosphere, transition === 'cut', radio, cart)
   })
   return null
 }

@@ -54,7 +54,7 @@ test('Прыжок с разбега не проскакивает лифт. В�
 })
 
 test('Платформа, камера, освещение и ограждение синхронны при проходе и перемотке', () => {
-  const p = { ...spawn(), x: 0, z: -lift.center }
+  const p = { ...spawn(), x: 0, y: liftPose(0).y, z: -lift.center }
   const input = { ...neutral(), forward: 1, run: true }
   const frames = Math.round(lift.seconds * 120)
   let garden = 1

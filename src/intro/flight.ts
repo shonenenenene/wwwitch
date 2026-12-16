@@ -1,4 +1,4 @@
-import { homeX, homeZ } from '../shaft/starter.ts'
+import { homeX, homeZ, deckHeight } from '../shaft/starter.ts'
 
 export const flightDuration = 2.8
 export const landingDuration = 3.2
@@ -26,7 +26,7 @@ export function droneView(seconds: number, portrait: boolean, reduced = false, l
   const yaw = Math.atan2(orbitX,z-homeZ-.65) + Math.PI*turn
   const framing = portrait ? 70 : 61
   return {
-    x, y, z, pitch, yaw, fov: framing + (74-framing)*interval(.06,.95,k),
+    x, y:y+deckHeight, z, pitch, yaw, fov: framing + (74-framing)*interval(.06,.95,k),
     found: t === 1,
   }
 }

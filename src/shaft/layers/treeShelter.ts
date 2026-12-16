@@ -34,7 +34,7 @@ function fence(m:Batch,ax:number,az:number,bx:number,bz:number,height:number){
   }
 }
 
-export function treeShelter(m:Batch){
+export function treeShelter(m:Batch,cloth=m){
   const b=m.box.bind(m)
   // Одна сторона держится на сварной стойке, другая на обрезке составной трубы.
   const backHeight=roof.height-.061
@@ -72,15 +72,61 @@ export function treeShelter(m:Batch){
     }
   }
   // Непромокаемая ткань с двойной подгибкой, швами и заплатой.
-  yardTarp(m,roof,3)
+  const selvedge=yardTarp(cloth,roof,3)
   const handle=tarpPin(roof,3,-1,1)
   m.beam(handle,tarpPin(roof,3,1,1),.029,iron)
   // Свободная часть свёрнута на перекладине, прихвачена стропами.
-  drum(m,2,x-.021,3.226,z,.082,1.221,0x7f8266,0x505040)
-  for(const v of [-.524,-.197,.371,.523])drum(m,2,x-.021,3.226,z+v,.088,.034,0x51422e)
+  rolledTarp(m,selvedge)
   wire(m,[handle,[x+.661,3.152,front],[right,3.167,front],[right,3.187,rear],
     [right+.049,1.824,rear]],.008,rope)
-  tiedCurtain(m)
+  tiedCurtain(cloth)
+}
+
+// На торце видна спираль намотки. Мягкие складки сужаются под кожаными ремнями.
+function rolledTarp(m:Batch,edge:XYZ[]){
+  const u=x+.048, h=3.365, length=.617, r=.14
+  const rim=(angle:number,v:number,radius:number):XYZ=>[
+    u+Math.cos(angle)*radius,h+Math.sin(angle)*radius+.028*v,z+v,
+  ]
+  // Подворачиваем край полотна под последний виток по всей длине перекладины.
+  const tuck=(p:XYZ)=>rim(-1.75,p[2]-z,r-.016)
+  for(let i=1;i<edge.length;i++){
+    const a=edge[i-1],b=edge[i]
+    m.quad(a,b,tuck(b),tuck(a),0x6a705e)
+    m.quad(a,tuck(a),tuck(b),b,0x535643)
+  }
+  const sections=[-.617,-.534,-.452,-.406,-.322,-.07,.165,.288,.367,.419,.51,.617]
+  const ring=(j:number,k:number)=>{
+    const a=j*Math.PI/9,v=sections[k]
+    const tight=k===2 || k===3 || k===8 || k===9
+    return rim(a,v,r+(tight ? -.009 : .004*Math.cos(5*a+v*8)+.005*Math.sin(7*a-v*4)))
+  }
+  for(let j=0;j<18;j++){
+    const light=Math.round(20*Math.sin((j+.5)*Math.PI/9))*0x010101
+    for(let k=0;k<sections.length-1;k++){
+      const belt=k===2 || k===8
+      const color=belt ? 0x70472e : (k===0 || k===10) ? 0x636448 : j===13 ? 0x50533d : 0x838367
+      m.quad(ring(j,k),ring(j+1,k),ring(j+1,k+1),ring(j,k+1),color+light)
+    }
+    for(const k of [0,sections.length-1]){
+      const mid=rim(0,sections[k],0)
+      const [a,b]=k===0 ? [j+1,j] : [j,j+1]
+      m.planarTriangle(mid,ring(a,k),ring(b,k),0xb7ab86,1)
+    }
+  }
+  for(const s of [-1,1]){
+    const v=s*(length+.002)
+    const spiral=(i:number)=>rim(i*Math.PI/8,v,.025+.00176*i)
+    for(let i=0;i<64;i++)m.beam(spiral(i),spiral(i+1),.005,0x514f3e)
+    m.beam(rim(0,v,0),[x+.076,3.244+s*.022,z+s*.669],.019,iron)
+    drum(m,2,u,h+.028*v,z+v+s*.029,.032,.069,rust,iron)
+  }
+  for(const v of [-.429,.393]){
+    m.box(u+.118,h-.048+.028*v,z+v,.029,.081,.071,0xa8a591)
+    m.box(u+.136,h-.048+.028*v,z+v,.01,.043,.045,0x452e22)
+    m.beam([u+.132,h-.071,z+v],[u+.104,h-.203,z+v+.018],.022,0x684732)
+  }
+  m.beam([u+.061,h-.128,z-length],[u+.061,h-.102,z+length],.012,0x51513c)
 }
 
 // Боковой край приподнят у входа и подобран шнуром. Складки расходятся от узла.

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { cabin, desk, nearby, furniture, diningChairs } from '../src/shaft/home.ts'
 import { neutral, spawn, step, reset } from '../src/shaft/motion.ts'
 import { stepInWater } from '../src/shaft/journey.ts'
-import { homeX, homeZ } from '../src/shaft/starter.ts'
+import { homeX, homeZ, deckHeight } from '../src/shaft/starter.ts'
 
 function move(p, direction, frames = 120) {
   const keys = { ...neutral(), ...direction }
@@ -27,8 +27,8 @@ test('Прыжок из вагончика не поднимает камеру 
   for (const z of [0, cabin.front, cabin.front - .92]) {
     const p = { ...spawn(), z: z+homeZ }
     move(p, { jump: true }, 16)
-    assert.ok(p.y > 0)
-    assert.ok(p.y + 1.7 < (z === 0 ? 2.45 : 2.18))
+    assert.ok(p.y > deckHeight)
+    assert.ok(p.y - deckHeight + 1.7 < (z === 0 ? 2.45 : 2.18))
   }
 })
 

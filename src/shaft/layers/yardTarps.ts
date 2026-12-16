@@ -77,4 +77,5 @@ export function yardTarp(m:Batch,c:Cover,index:number) {
     m.beam(raised(knot,.013),raised(knot,-.019),.022,0x837251)
     m.beam(knot,raised(knot,-.064-.015*side),.009,0x948560)
   }
+  return grid[rows]
 }

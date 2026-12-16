@@ -2,7 +2,7 @@ import { parkedCart, rollCart } from './treeCart.ts'
 import { yardTree } from './repairYard.ts'
 import { checkpoints, clamp, courtyardWalls, depthAt, end, heading, lift, liftPose, routeAt } from './route.ts'
 import { jumpLimit } from './home.ts'
-import { homeX, homeZ, islandRadius, starterFloor } from './starter.ts'
+import { deckHeight, homeX, homeZ, islandRadius, starterFloor, starterHeight } from './starter.ts'
 
 export type Input = {
   forward: number
@@ -21,7 +21,7 @@ export function spawn(checkpoint = 0) {
   const s = checkpoints[checkpoint]
   const { x, y } = routeAt(s)
   return {
-    x: checkpoint === 0 ? homeX : x, y, z: checkpoint === 0 ? homeZ : -s, vx: 0, vy: 0, vz: 0, grounded: true,
+    x: checkpoint === 0 ? homeX : x, y:checkpoint===0 ? deckHeight : y, z: checkpoint === 0 ? homeZ : -s, vx: 0, vy: 0, vz: 0, grounded: true,
     cart: parkedCart(), grace: .09, travel: 0, checkpoint, falling: false, boost: 0,
     liftProgress: s < lift.center ? 0 : 1,
   }
@@ -86,7 +86,7 @@ export function step(p: Player, input: Input, dt: number) {
     }
     for(let i=0;i<=courtyardWalls.length;i++){
       const [cx,cz,w,d,angle=0]=courtyardWalls[i] ??
-        [p.cart.x,p.cart.z,yardTree.width,yardTree.depth,yardTree.yaw]
+        [p.cart.x,p.cart.z,yardTree.width,yardTree.depth,p.cart.yaw]
       // Проверка в осях предмета позволяет скользить вдоль косой стены.
       const cos = Math.cos(angle), sin = Math.sin(angle)
       const u = (x-cx)*cos + (s+cz)*sin
@@ -137,23 +137,24 @@ export function step(p: Player, input: Input, dt: number) {
   p.z = -s
   p.vy -= (wet ? 7 : 21) * dt
   p.y += p.vy * dt
-  const limit = atStart ? jumpLimit(x - homeX, p.z) : Infinity
+  const floor = atStart && s < lift.entry ? starterHeight(x,p.z) : next.y
+  const limit = atStart ? deckHeight + jumpLimit(x - homeX, p.z) : Infinity
   if (p.y > limit) {
     p.y = limit
     p.vy = Math.min(0, p.vy)
   }
-  if (p.y < next.y - .35) p.falling = true
+  if (p.y < floor - .35) p.falling = true
   const onFloor = !p.falling && (atStart && s < lift.entry ? starterFloor(x, p.z) : Math.abs(x - next.x) <= half)
-  p.grounded = onFloor && (p.grounded || (p.vy <= 0 && p.y <= next.y))
+  p.grounded = onFloor && (p.grounded || (p.vy <= 0 && p.y <= floor))
   if (p.grounded) {
-    p.y = next.y
+    p.y = floor
     p.vy = 0
     p.grace = .09
     p.travel += Math.hypot(p.x - prevX, p.z - prevZ)
     p.checkpoint = downstairs ? Math.max(1, checkpoints.findLastIndex(mark => s >= mark)) : 0
   } else p.grace -= dt
 
-  if (p.y < next.y - 8) {
+  if (p.y < floor - 8) {
     reset(p, input)
     return true
   }

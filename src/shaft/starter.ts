@@ -1,6 +1,16 @@
 export const homeX = 25
 export const homeZ = 2.35
 export const islandRadius = 11.6
+export const risers=3, tread=.4, rise=.18
+export const deckHeight=risers*rise
+export const stairRun=(risers-1)*tread
+
+// Расстояние от верхней кромки, общее для северного и восточного выходов.
+export function starterHeight(x:number,z:number,smooth=false){
+  const distance=Math.max(-z,x-homeX)-islandRadius
+  const down=smooth ? distance/tread+.5 : Math.floor(distance/tread)+1
+  return rise*(risers-Math.min(risers,Math.max(0,down)))
+}
 export const spineZ = -16
 export const gateX = -20.8
 export const bulkheadX = 47.4

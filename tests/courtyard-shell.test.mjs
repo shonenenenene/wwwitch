@@ -6,12 +6,12 @@ import { islandDeck } from '../src/shaft/layers/islandDeck.ts'
 import { liftDrum } from '../src/shaft/layers/liftDrum.ts'
 import { liftShaft } from '../src/shaft/layers/lift.ts'
 import { lift } from '../src/shaft/route.ts'
-import { starterFloor } from '../src/shaft/starter.ts'
+import { starterFloor, deckHeight, starterHeight, homeX, islandRadius, tread, risers } from '../src/shaft/starter.ts'
 
 const rails = [], metal = new Batch(), stone = new Batch()
 const beam = metal.beam.bind(metal)
 metal.beam = (a,b,r,c) => {
-  if (a[1] === .98 && b[1] === .98) rails.push([a,b])
+  if (r===.048) rails.push([a,b])
   beam(a,b,r,c)
 }
 const kit = {stone,metal,stencil:new Batch(),red:[],white:[]}
@@ -56,9 +56,23 @@ test('У колонны есть наружная и внутренняя сте
   }
 })
 
-test('У площадок и проходов нет перепада высоты на стыках', () => {
-  for (const [x,z] of [[25,-9],[25,-12],[25,-16],[6,-16],[0,-21],[38,-1]]) {
-    const ground = hit(x,.25,z,0,-1,0,1)
-    assert.ok(ground && Math.abs(ground.point.y)<.001, 'Порог на стыке: '+[x,z])
+test('Оба выхода с острова спускаются на дорогу по ступеням без щелей',()=>{
+  for(const east of [false,true]){
+    const heights=[]
+    for(let i=0;i<=risers;i++){
+      const d=islandRadius+(i-.5)*tread
+      const x=east ? homeX+d : homeX,z=east ? -1 : -d
+      // Высоту задаёт бетон. Сверху выступают противоскользящие полосы.
+      const ground=new Raycaster(new Vector3(x,1,z),new Vector3(0,-1,0)).intersectObject(group.children[0])[0]
+      const y=deckHeight*(1-i/risers)
+      assert.ok(ground && Math.abs(ground.point.y-y)<.005)
+      assert.ok(Math.abs(starterHeight(x,z)-y)<.005)
+      heights.push(y)
+    }
+    assert.ok(new Set(heights).size>=4)
+  }
+  for(const [x,z] of [[25,-16],[6,-16],[0,-21],[38,-1]]){
+    const ground=hit(x,.25,z,0,-1,0,1)
+    assert.ok(ground && Math.abs(ground.point.y)<.001)
   }
 })
