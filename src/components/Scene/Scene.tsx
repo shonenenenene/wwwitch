@@ -195,6 +195,7 @@ function Shaft({ mode, input, player, reduced, sound, gear, darkInput, onDarkHud
         darkInput.holding=false
         fell=true
       }
+      if(gear.engulf)darkInput.holding=false
       darkInput.take=darkInput.release=darkInput.cancel=false
     }
     let liftProgress = player.liftProgress
@@ -250,6 +251,7 @@ function Shaft({ mode, input, player, reduced, sound, gear, darkInput, onDarkHud
     const hud:DarkHud|null = show ? {
       prompt:gear.prompt,equipped:gear.equipped,hasFlare:gear.lit && !gear.swing,
       canTake:gear.prompt.startsWith('E ·'),remaining:gear.remaining,
+      charge:darkInput.holding ? Math.floor(gear.charge*16)/16 : 0,
     } : null
     const key = hud ? JSON.stringify(hud) : ''
     if(key!==lastDarkHud.current){lastDarkHud.current=key;onDarkHud(hud)}

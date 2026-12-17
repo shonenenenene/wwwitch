@@ -178,11 +178,13 @@ test('У кабины отдельная партитура: играет в п�
   frame(.9,.12)
   assert.ok(sound.liftSpeaker.gain.value>.55)
   assert.ok(sound.melody.gain.value<.08)
-  const count=nodes.length
+  const countLiftNotes=()=>nodes.filter(n=>n.kind==='osc' && n.output?.output===sound.liftSpeaker).length
+  const count=countLiftNotes()
+  assert.ok(count>0)
   frame(.91,.121)
-  assert.equal(nodes.length,count)
+  assert.equal(countLiftNotes(),count)
   frame(4.2,.5)
-  assert.ok(nodes.length>count)
+  assert.ok(countLiftNotes()>count)
   sound.toggle(false)
   assert.equal(sound.liftSpeaker.gain.value,0)
   sound.toggle(true)

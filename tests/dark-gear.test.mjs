@@ -65,13 +65,19 @@ test('Пауза отменяет замах. Девять огней остаю
   tick(g,90,p)
   assert.equal(g.remaining,0)
   assert.ok(!g.hasFlare && g.lights.length===9 && g.lights.every(l=>l.rest))
+  for(const s of [82,-shade.z-13]){
+    stepDarkGear(g,.01,at(s),{})
+    assert.equal(g.prompt,'','пустой запас не оставляет подсказку на экране')
+  }
+  stepDarkGear(g,.01,p,{})
+  assert.match(g.prompt,/Подобрать светоч/)
   stepDarkGear(g,.01,p,{take:true})
   assert.ok(g.hasFlare && g.remaining===1 && g.lights.length===8)
   stepDarkGear(g,.01,at(drain),{})
   assert.equal(g.active,false)
 })
 
-test('Облако остаётся на месте, не нападает и сгорает только от пересечения траектории',()=>{
+test('Прямое попадание сжигает облако, бросок в бездну не срабатывает',()=>{
   const g=equip(),p=at(-shade.z-13)
   tick(g,27,p)
   const miss=launch(g,p,1.2,Math.PI/2)
@@ -203,4 +209,33 @@ test('Огонь появляется на чирканье, перед брос
   tick(g,.2,p)
   assert.equal(g.lights.length,1)
   assert.ok(!g.lit)
+})
+
+test('Светоч на настиле под краем тени сжигает её, не пролетая сквозь объём',()=>{
+  const g=equip(), p=at(123)
+  const z=shade.z+.15, floor=routeAt(-z).y
+  const light={x:shade.x+2.6,y:floor+.17,z,vx:0,vy:-2,vz:0,age:1,rest:false,yaw:0,roll:0,spin:0}
+  assert.ok(Math.hypot(light.x-shade.x,light.y-shade.y,light.z-shade.z)>shade.radius)
+  g.lights.push(light)
+  stepDarkGear(g,.1,p,{})
+  assert.ok(light.rest && g.hit && g.burn)
+  assert.ok(g.burn.y<-2)
+  stepDarkGear(g,.1,p,{})
+  assert.ok(!g.hit && g.burn.age>=.1)
+})
+
+test('Огонь ниже пола или сбоку не сжигает тень; приземление успевает сорвать захват',()=>{
+  const z=shade.z, floor=routeAt(-z).y
+  const light={x:shade.x+2.6,y:floor+.035,z,vx:0,vy:0,vz:0,age:1,rest:true,yaw:0,roll:0,spin:0}
+  for(const off of [{y:floor-1},{x:shade.x+shade.radius+.5}]){
+    const g=equip()
+    g.lights.push({...light,...off})
+    stepDarkGear(g,.1,at(123),{})
+    assert.equal(g.burn,null)
+  }
+  const g=equip()
+  g.engulf=.4
+  g.lights.push({...light,y:floor+.18,vy:-2,rest:false})
+  assert.equal(stepDarkGear(g,.1,at(-z),{}),false)
+  assert.ok(g.burn && g.engulf===0)
 })

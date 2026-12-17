@@ -69,13 +69,26 @@ function deflectInHall(l:Light){
   }
 }
 
+function ignite(g:DarkGear,x:number,y:number,z:number){
+  g.burn={x,y,z,age:0}
+  g.hit=true
+}
+
+// Светоч на настиле под облаком поджигает его снизу. Огонь, падающий
+// в бездну за краем или под настилом, не считается попаданием.
+function igniteFromDeck(g:DarkGear,light:Light){
+  if(g.burn || Math.hypot(light.x-shade.x,light.z-shade.z)>shade.radius)return
+  const road=routeAt(-light.z,1)
+  if(Math.abs(light.x-road.x)>road.width*.5 || Math.abs(light.y-road.y-.035)>.075)return
+  ignite(g,light.x-shade.x,light.y-shade.y,light.z-shade.z)
+}
+
 // Проверяем весь отрезок, чтобы быстрый бросок не проскочил облако на слабом ПК.
 function pierce(g:DarkGear,l:Light,dx:number,dy:number,dz:number){
   const x=l.x-shade.x,y=l.y-shade.y,z=l.z-shade.z
   const u=clamp(-(x*dx+y*dy+z*dz)/Math.max(1e-8,dx*dx+dy*dy+dz*dz))
   if(Math.hypot(x+dx*u,y+dy*u,z+dz*u)<shade.radius){
-    g.burn={x:x+dx*u,y:y+dy*u,z:z+dz*u,age:0}
-    g.hit=true
+    ignite(g,x+dx*u,y+dy*u,z+dz*u)
   }
 }
 
@@ -112,6 +125,7 @@ function fly(g:DarkGear,l:Light,dt:number){
         l.yaw+=l.spin*.34*Math.sin(l.age*12)
       }
       g.landed=l
+      igniteFromDeck(g,l)
     }
   }
 }
@@ -130,7 +144,7 @@ function hint(g:DarkGear,p:Traveller){
   if(g.nearBag && g.remaining<capacity){
     return g.refills ? 'E · Пополнить до 9 · осталось пополнений — '+g.refills : 'Сумка пуста'
   }
-  if(!g.remaining)return 'Светочи закончились'
+  if(!g.remaining)return ''
   if(!g.burn && p.z-shade.z>3 && p.z-shade.z<20)return 'ЛКМ · Бросьте светоч сквозь тень'
   return ''
 }
@@ -171,6 +185,16 @@ function hand(g:DarkGear,dt:number,p:Traveller,input:Action,fell:boolean){
   }else if(input.holding)g.charge=clamp(g.charge+dt/holdSeconds)
 }
 
+function advanceFlares(g:DarkGear,dt:number){
+  if(g.burn)g.burn.age+=dt
+  for(let i=g.lights.length-1;i>=0;i--){
+    const light=g.lights[i]
+    if(light.rest)igniteFromDeck(g,light)
+    else fly(g,light,dt)
+    if(light.y<lift.bottom-26)g.lights.splice(i,1)
+  }
+}
+
 // Возвращает true ровно один раз за захват: пора сбросить игрока вместе со снаряжением.
 export function stepDarkGear(g:DarkGear,dt:number,p:Traveller,input:Action,fell=false){
   const s=-p.z
@@ -182,6 +206,8 @@ export function stepDarkGear(g:DarkGear,dt:number,p:Traveller,input:Action,fell=
     g.prompt=''
     return false
   }
+  if(!g.engulf || g.engulf<engulfAt)advanceFlares(g,dt)
+  if(g.engulf && g.burn)g.engulf=0
   if(g.engulf){
     const t=g.engulf+dt
     const restart=g.engulf<engulfAt && t>=engulfAt
@@ -194,12 +220,7 @@ export function stepDarkGear(g:DarkGear,dt:number,p:Traveller,input:Action,fell=
   }
   g.nearBag=Math.hypot(s-flareBag.s,p.x-flareBag.x)<3.2 && Math.abs(p.y-lift.bottom)<1.9
   g.requiresFlare=!g.equipped && s>=lift.exit && s<flareGate+2
-  if(g.burn)g.burn.age+=dt
-  for(let i=g.lights.length-1;i>=0;i--){
-    const light=g.lights[i]
-    if(!light.rest)fly(g,light,dt)
-    if(light.y<lift.bottom-26)g.lights.splice(i,1)
-  }
+
   // Брошенный огонь проверяется первым: попадание в последний кадр спасает.
   if(!g.burn && Math.abs(p.z-shade.z)<shade.radius &&
     Math.hypot(p.x-shade.x,p.y+1.7-shade.y,p.z-shade.z)<shade.radius){
