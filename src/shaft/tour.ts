@@ -1,4 +1,4 @@
-import { clamp, drain, end, exit, heading, lift, routeAt, smooth } from './route.ts'
+import { clamp, drain, end, exit, heading, lift, routeAt, smooth, waterfall } from './route.ts'
 
 import { starterView, starterHeight } from './starter.ts'
 
@@ -7,6 +7,8 @@ const extraDescent = lift.seconds - 3.6
 export const duration = 60 + extraDescent
 export const liftStart = 5.6
 const liftEnd = liftStart + lift.seconds
+// The first ram hits when the tour looks into the first bay.
+export const tourPressTime = (time:number)=>time-(33+extraDescent)
 
 export function usesTourCamera(mode: Mode, source: 'play' | 'tour') {
   return mode === 'tour' || (mode === 'finish' && source === 'tour')
@@ -21,13 +23,17 @@ const keys = [
   [9.9, 37, .04, 0], [12.4, 126, .36, -.22], [14.9, 214, .18, .16],
   [18, 336, .09, 0], [22, 474, .08, 0], [23.3, 500, -.08, 0],
   [23.9, drain, -.52, 0], [24.8, 515, -1.02, .04],
-  [25.6, 525, -.48, .01], [26.4, 535, .11, 0], [28.8, 602, .12, -.32],
-  [30, 630, .08, -.94], [31.45, 651, -.04, -1.6], [33, 687, -.21, 0],
-  [34, 711, .04, .11], [36, 760, .02, 1.4], [38, 805, .22, 0], [42, exit, .18, 0], [44, 920, .12, .08],
-  [48, 1030, .31, .04], [53, 1170, .22, -.17], [56, 1256, .18, 0],
-  [59, 1315, .08, 0], [60, end, .095, 0],
+  [25.6, 525, -.48, .01], [26.4, 535, .11, 0],
+  [29.5, 587, .23, 0], [31.3, 612, .13, -.83], [33, 642, -.13, -1.55],
+  [34.4, 664, .09, -.38], [36.35, 694, -.54, 1.22], [38, 720, .13, -.37],
+  [39.8, 743, -.19, -1.35], [41.8, 789, .32, 0],
+  [43.3, waterfall.lip, -.21, 0], [44.8, 839.5, -.8, -.06],
+  [46.4, waterfall.impact, -.72, 0], [47, waterfall.pool, .13, 0],
+  [48.5, exit, .33, 0], [51, 905, .19, -.04], [54, 934, .26, -.28],
+  [57, 965, .18, .18], [59, 985, .18, 0], [60, end, .21, 0],
   ].map(([t,s,pitch,yaw])=>[t+extraDescent,s,pitch,yaw]),
 ]
+
 export function advanceTour(t: number, dt: number, mode: Mode, hidden: boolean) {
   return mode === 'tour' && !hidden ? Math.min(duration, t + dt) : t
 }

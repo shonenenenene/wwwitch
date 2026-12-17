@@ -51,6 +51,42 @@
 }
 .header, .hud { top: max(calc(var(--inset) - 8px), env(safe-area-inset-top)) }
 .footer { bottom: max(calc(var(--inset) - 8px), env(safe-area-inset-bottom)) }
+.devLocations {
+  position: absolute;
+  z-index: 1;
+  right: max(var(--edge), env(safe-area-inset-right));
+  bottom: max(calc(var(--inset) + 44px), calc(env(safe-area-inset-bottom) + 53px));
+  pointer-events: auto;
+  font-size: .85em;
+}
+.devLocations summary, .devLocationOptions button {
+  min-height: 44px;
+  padding: .8em 1em;
+  border: 1px solid #dfe9d86b;
+  background: #101511f2;
+  color: #e4ecdf;
+  white-space: nowrap;
+}
+.devLocations summary { cursor: pointer; min-width: 108px; line-height: 1.8 }
+.devLocations summary::marker { color: var(--orange) }
+.devLocations summary:hover, .devLocations summary:focus-visible,
+.devLocationOptions button:enabled:hover, .devLocationOptions button:focus-visible { color: var(--orange) }
+.devLocationOptions {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + .35rem);
+  display: grid;
+  grid-template-columns: repeat(2, max-content);
+  gap: .25rem;
+}
+.devLocationOptions button:disabled { opacity: .7 }
+@media (max-width: 650px) {
+  .devLocations {
+    bottom: auto;
+    top: max(calc(var(--inset) + 44px), calc(env(safe-area-inset-top) + 56px));
+  }
+  .devLocationOptions { bottom: auto; top: calc(100% + .35rem) }
+}
 .header nav, .brand, .header button, .footer button, .wave, .sector, .role, .actions, .help, .primary {
   display: flex;
   align-items: center;

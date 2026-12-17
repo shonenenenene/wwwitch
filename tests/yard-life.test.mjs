@@ -7,6 +7,9 @@ import { breeze, sourceMix, hangingLine } from '../src/shaft/yardLife.ts'
 test('У приёмника своё действие, через стену и у верстака оно не срабатывает',()=>{
   const at=(u,v)=>nearby(...pivotPoint(shop,shop.x+u,shop.z+v))
   assert.equal(at(1,.4),'radio')
+  assert.equal(at(.55,-.39),'radio') // кнопка появляется уже на подходе внутри гаража
+  assert.equal(at(.40,.35),'radio') // у прохода, а не только вплотную к правой тумбе
+  assert.equal(at(1.2,-2.22),null) // снаружи перед порогом
   assert.equal(at(0,.4),null)
   assert.equal(at(1,.97),null)
   assert.equal(at(2.36,.41),null)

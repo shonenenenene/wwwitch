@@ -42,7 +42,7 @@ test('Гроза идёт с разными интервалами и остав
       last=t
     }
   }
-  assert.ok(times.length>=11 && times.length<=13)
+  assert.ok(times.length>=14 && times.length<=16)
   assert.ok(Math.abs(times[2]-2*times[1]+times[0])>.4)
 })
 
@@ -52,8 +52,8 @@ test('Дальнюю молнию иногда видно отдельно от 
   assert.ok(samples.some(w=>w.flash>.7 && w.bolt===0),'не каждая вспышка рисует разряд')
   const ids=new Map()
   for(const [i,w] of samples.entries())if(w.storm && !ids.has(w.storm.id))ids.set(w.storm.id,i*.01)
-  assert.equal(ids.size,3)
-  assert.ok([...ids.values()].every((t,i,all)=>!i || t-all[i-1]>3.5))
+  assert.equal(ids.size,4)
+  assert.ok([...ids.values()].every((t,i,all)=>!i || t-all[i-1]>3.1))
   assert.equal(weather(0,1.7,13.32,false).storm,null)
   assert.equal(weather(121,-27,13.32,true).bolt,0)
 })

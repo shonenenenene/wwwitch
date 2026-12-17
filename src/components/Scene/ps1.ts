@@ -211,8 +211,9 @@ const atmosphere = `
     float darkness = night * (.33+.44*tunnel) * (1.-.86*signal);
     shaded *= 1. - darkness * (1.-.78*flash);
     shaded *= 1. - night*opening*.57*smoothstep(22.,88.,dist);
+    float altitude=smoothstep(-34.,6.,cameraPosition.y)*smoothstep(790.,819.,-cameraPosition.z);
     float haze = max(dist - 3., 0.) * (night*mix(.029,.023,opening) + wet*.018 + day*.009)
-               + depth * (.036+.056*day);
+               + depth * (.036+.056*day)*(1.-.78*altitude);
     if (garden > 0.) {
       haze += garden * gardenDensity(p,dir,dist);
       float light = gardenLight(p);

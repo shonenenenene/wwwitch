@@ -160,7 +160,7 @@ function sleeveWear(c:Page,record:VinylRecord) {
   }
 }
 
-// Обложка подвижного конверта. Рисуем от (0,0) без обрезки снимка.
+// Обложка подвижного конверта. Кадрируем только фото, предназначенные для печати без полей.
 export function paintSleeve(c:Page,record:VinylRecord,photo:HTMLImageElement|null,size:number) {
   c.save()
   c.scale(size/92,size/92)
@@ -172,16 +172,24 @@ export function paintSleeve(c:Page,record:VinylRecord,photo:HTMLImageElement|nul
   c.fillRect(-46,-46,92,92)
   if(photo){
     const w=photo.naturalWidth,h=photo.naturalHeight
-    const scale=92/Math.max(w,h)
-    const dw=w*scale,dh=h*scale
-    // Печатная полоса на широком поле не перекрывает лица и надписи на фото.
-    c.fillStyle='#1f2221aa'
-    if(dw<92)c.fillRect(-43,-46,1,92)
-    if(dh<92)c.fillRect(-46,42,92,1)
-    c.save()
-    c.filter='saturate('+(100-27*record.wear)+'%)'
-    c.drawImage(photo,0,0,w,h,-46+(92-dw)*.63,-46+(92-dh)*.37,dw,dh)
-    c.restore()
+    if(record.sleeveCropY!==undefined){
+      const edge=Math.min(w,h)
+      c.save()
+      c.filter='saturate('+(100-27*record.wear)+'%)'
+      c.drawImage(photo,(w-edge)/2,(h-edge)*record.sleeveCropY,edge,edge,-46,-46,92,92)
+      c.restore()
+    }else{
+      const scale=92/Math.max(w,h)
+      const dw=w*scale,dh=h*scale
+      // Печатная полоса на широком поле не перекрывает лица и надписи на фото.
+      c.fillStyle='#1f2221aa'
+      if(dw<92)c.fillRect(-43,-46,1,92)
+      if(dh<92)c.fillRect(-46,42,92,1)
+      c.save()
+      c.filter='saturate('+(100-27*record.wear)+'%)'
+      c.drawImage(photo,0,0,w,h,-46+(92-dw)*.63,-46+(92-dh)*.37,dw,dh)
+      c.restore()
+    }
   }else{
     // Пока фото грузится, через высечку видна этикетка диска.
     c.fillStyle='#d2c19c'

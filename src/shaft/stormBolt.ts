@@ -8,7 +8,10 @@ export function createShaftBolt(){
   function branch(points:XYZ[],brightness:number) {
     for(let i=1;i<points.length;i++){
       vertices.push(...points[i-1],...points[i])
-      for(let j=0;j<2;j++)colors.push(brightness*.54,brightness*.73,brightness)
+      for(let j=i-1;j<=i;j++){
+        const glow=brightness*Math.min(1,points[j][1]/4,(16.3-points[j][1])/3)
+        colors.push(glow*.54,glow*.73,glow)
+      }
     }
   }
   branch([[-.22,0,-.8],[.72,1.9,-.5],[-.31,3.8,.12],[.45,5.25,.25],
@@ -26,17 +29,17 @@ export function createShaftBolt(){
   mesh.visible=false
   mesh.name='StormInOpenSpan'
   let active:number|undefined
-  // Положение закреплено в пролёте на весь удар. Перила и стены
+  // Нижний конец растворяется в небе за опорами. Стены
   // перекрывают разряд обычным буфером глубины, он не рисуется поверх игры.
   function update(w:Weather) {
     mesh.visible = w.bolt>.055 && !!w.storm && w.s<drain-30
     if(!mesh.visible || !w.storm)return
     if(active!==w.storm.id){
       active=w.storm.id
-      const s=Math.min(drain-8,Math.ceil((w.s+23)/22)*22)
-      const route=routeAt(s)
-      mesh.position.set(route.x+w.storm.bearing*3.1,route.y+3.0,-s)
-      mesh.scale.set(w.storm.id%2 ? -1 : 1,.83+.14*Math.abs(w.storm.bearing),1)
+      const route=routeAt(w.s)
+      const distance=68+Math.abs(w.storm.bearing)*82
+      mesh.position.set(route.x+w.storm.bearing*distance,route.y+distance*.38,-w.s-distance)
+      mesh.scale.set(w.storm.bearing<0 ? -3.2 : 3.2,2.62+Math.abs(w.storm.bearing)*4,2.5)
     }
     material.opacity=Math.min(.91,w.bolt)
   }

@@ -9,12 +9,8 @@ function walk(run, dt = 1 / 120) {
   const keys = { ...neutral(), forward: 1, run }
   const crossings = new Map()
   let land = false, submerged = false, time = 0, turn = 1
-  while (-p.z < end && time < 450) {
-    const s = -p.z
-    const mark = starterPath[turn]
-    if (turn < 3 && Math.hypot(p.x-mark[0],p.z-mark[1]) < .24) turn++
-    const next = starterPath[turn]
-    keys.yaw = turn < 3 ? Math.atan2(p.x-next[0],p.z-next[1]) : Math.atan2(p.x - routeAt(s + 2).x, 2)
+  const frame=()=>{
+    const s=-p.z
     assert.equal(step(p, keys, dt), false, 'Unexpected reset at ' + s)
     if (p.grounded && p.y < -8 && s < 80) land = true
     if (!p.grounded && s > 550 && p.y < waterLevel - 8) submerged = true
@@ -26,6 +22,16 @@ function walk(run, dt = 1 / 120) {
       }
     }
   }
+  while (-p.z < end && time < 450) {
+    const s = -p.z
+    const mark = starterPath[turn]
+    if (turn < 3 && Math.hypot(p.x-mark[0],p.z-mark[1]) < .24) turn++
+    const next = starterPath[turn]
+    keys.forward=1
+    keys.yaw = turn < 3 ? Math.atan2(p.x-next[0],p.z-next[1]) : Math.atan2(p.x - routeAt(s + 2).x, 2)
+    keys.vertical=s>574 && s<812 ? Math.max(-1,Math.min(1,(routeAt(s+2).y-p.y)*.45)) : 0
+    frame()
+  }
   assert.ok(land && submerged)
   assert.ok(p.y > waterLevel && p.grounded)
   assert.equal(crossings.size, 4)
@@ -36,6 +42,8 @@ test('Walking and running reach the terrace via the lift and drain without a jum
   const run = walk(true), walkTimes = walk(false)
   const slowFrames = walk(true, 1 / 60)
   assert.ok(walkTimes[3] > run[3])
+  assert.ok(walkTimes[2]-walkTimes[1]>35 && walkTimes[2]-walkTimes[1]<46)
+  assert.ok(walkTimes[3]-walkTimes[2]>15 && walkTimes[3]-walkTimes[2]<25)
   assert.ok(Math.abs(run[3] - slowFrames[3]) < .5)
   console.log('Sprint / walk, cumulative seconds', run.map(Math.round), walkTimes.map(Math.round))
 })

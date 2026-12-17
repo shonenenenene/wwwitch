@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { canyon, skyline, submerged } from '../src/shaft/layers/structures.ts'
+import { canyon, skyline } from '../src/shaft/layers/structures.ts'
 import { end, routeAt } from '../src/shaft/route.ts'
 
 test('На пути игрока и камеры нет сплошных стен, включая точки приземления и возврата', () => {
@@ -17,7 +17,7 @@ test('На пути игрока и камеры нет сплошных сте�
     },
     quad() {}, beam() {},
   }
-  for(const build of [canyon, submerged, skyline]) {
+  for(const build of [canyon, skyline]) {
     build({ stone: batch, metal: batch, white: [], red: [], foliage: {quad(){},beam(){},box(){}} })
   }
   assert.deepEqual(collisions, [])

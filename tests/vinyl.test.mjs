@@ -33,7 +33,7 @@ function setup(t) {
   const ctx={
     currentTime:0,sampleRate:12000,resume(){},close(){},
     createGain:node,createOscillator:node,createBiquadFilter:node,
-    createDelay:node,createStereoPanner:node,createBufferSource:node,
+    createDelay:node,createStereoPanner:node,createBufferSource:node,createConvolver:node,
     createChannelSplitter:node,createChannelMerger:node,
     createAnalyser(){
       const analyzer={...node(), bins:new Map(),
@@ -157,7 +157,8 @@ test('Микшер: громче у колонок, слышно у лифта, 
   assert.equal(sources.length,0)
   sound.toggle(true,side)
   assert.equal(sources.length,1,'HTMLMediaElement.play нужен внутри пользовательского события')
-  const {media,output:filter}=sources[0]
+  const {media}=sources[0]
+  const filter=sound.yard.speakerTone
   assert.equal(filter.type,'lowpass')
   const level=filter.output,master=sound.master
   const outdoor=sound.outdoor
@@ -417,8 +418,9 @@ test('Пластинка следует по ушам за мировым пов
   const sound=new Soundscape()
   const record=vinyl[0]
   sound.toggle(true,record)
-  const {media,output:distance}=sources[0]
+  const {media}=sources[0]
   media.readyState=4
+  const distance=sound.yard.speakerTone
   const level=distance.output
   const shadow=level.output
   assert.equal(shadow.type,'highshelf','за спиной верх становится чуть глуше без повторного затухания по дальности')
@@ -483,4 +485,39 @@ test('Garden Gates A to B switches media even when both share the same sleeve id
   assert.deepEqual(finishes,[b])
   deck.update(a)
   assert.equal(sources.at(-1).media.src,'/records/04.mp3')
+})
+
+test('Vinyl is coloured before distance and the garage has a quiet, local reflection tail',t=>{
+  const {sources,analyzers}=setup(t)
+  const sound=new Soundscape()
+  const record=vinyl[0]
+  sound.toggle(true,record)
+  const {media,output:rumble}=sources[0]
+  assert.equal(rumble.type,'highpass')
+  assert.ok(rumble.frequency.value>=45 && rumble.frequency.value<=80)
+  assert.ok(sources[0].outputs.includes(analyzers[0]),'speaker animation still reads the original track')
+  const colour=rumble.output, top=colour.output
+  assert.equal(colour.type,'highshelf')
+  assert.ok(colour.gain.value<0 && colour.gain.value>-5)
+  assert.equal(top.type,'lowpass')
+  assert.ok(top.frequency.value>=8000 && top.frequency.value<=12000)
+  const distance=sound.yard.speakerTone
+  const [direct, dark]=top.outputs
+  assert.equal(direct.output,distance)
+  const [echo,room]=dark.outputs
+  assert.ok(echo.delayTime.value>.08 && echo.delayTime.value<.18)
+  assert.ok(room.buffer.duration>.25 && room.buffer.duration<.65)
+  const wet=room.output.output
+  assert.equal(echo.output.output,wet)
+  assert.equal(wet.output,distance,'echo and room fade and pan with the speakers')
+  const [x,z]=receiver.world
+  const move=(x,z)=>sound.update(weather(-z,deckHeight+1.7,0,false,x,0),false,
+    testCamera(x,deckHeight+1.7,z),0,record)
+  media.readyState=4
+  move(x,z)
+  const inside=wet.gain.value
+  move(x+8,z)
+  assert.ok(inside>=.8 && wet.gain.value<inside*.5 && wet.gain.tau>=.06)
+  assert.ok(direct.gain.value>=.94 && direct.gain.value<=1.10)
+  sound.close()
 })

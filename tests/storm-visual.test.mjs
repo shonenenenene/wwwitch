@@ -4,12 +4,12 @@ import { createShaftBolt } from '../src/shaft/stormBolt.ts'
 import { weather } from '../src/shaft/journey.ts'
 import { routeAt } from '../src/shaft/route.ts'
 
-test('Отдельный разряд коротко виден в пролёте над дорогой, глубина учитывает стены',()=>{
+test('Отдельный разряд коротко виден высоко в небе, глубина учитывает стены',()=>{
   const arc=createShaftBolt()
   const at=(s,t,reduced=false)=>arc.update(weather(s,routeAt(s).y+1.7,t,reduced))
   at(98,13.32)
   assert.ok(arc.mesh.visible && arc.mesh.material.depthTest)
-  assert.ok(-arc.mesh.position.z>116 && -arc.mesh.position.z<158)
+  assert.ok(-arc.mesh.position.z>158 && arc.mesh.position.y>routeAt(98).y+25)
   const where=arc.mesh.position.clone()
   at(115,13.35)
   assert.ok(arc.mesh.position.equals(where),'разряд не следует за камерой')

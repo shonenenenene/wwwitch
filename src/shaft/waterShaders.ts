@@ -29,14 +29,14 @@ export const noise = `
 const surface = noise + `
   varying vec3 world;
   varying vec2 st;
-  uniform float flash, shaftBlack;
+  uniform float flash, shaftBlack, wetAdapt;
   uniform vec4 flare;
   uniform vec4 wakes[4];
   ${kitLighting}
 
   // Те же светильники и радиусы, что у бетона. Пена не светится сама.
   vec3 waterLight(vec3 rgb) {
-    if (shaftBlack < .5) return rgb;
+    if (shaftBlack < .5) return rgb*wetAdapt;
     vec3 dir = world-cameraPosition;
     float dist = max(length(dir),.001);
     return darkKitLight(rgb,world,dir/dist,dist) + shaftStormLight(rgb,world,dist,flash);
@@ -85,7 +85,7 @@ export const mirrorVertex = `
 export const mirrorFragment = surface + `
   varying vec4 projected;
   uniform sampler2D tDiffuse;
-  uniform float flood;
+  uniform float flood, impactZ;
 
   vec2 slope(vec2 p) {
     // Перекрёстная рябь с длинным и коротким периодами.
@@ -141,6 +141,14 @@ export const mirrorFragment = surface + `
     col+=vec3(1.,.92,.7)*(spec*.88+pow(max(0.,dot(light,reflected)),24.)*.11)*(1.-flood);
     col+=vec3(.57,.84,.83)*rings.z*.58;
     float opacity=.87+fresnel*.12;
+    if(flood<.5){
+      vec2 wakeUV=(p-vec2(0.,impactZ))*vec2(.55,1.);
+      float r=length(wakeUV)+waves.x*1.7;
+      float plume=1.-smoothstep(2.,11.,r);
+      float crests=smoothstep(.37,.95,sin(r*2.35-t*5.+waves.y*4.));
+      float foam=smoothstep(.15,.83,plume+.47*waves.y+crests*.23);
+      col=mix(col,vec3(.8,.91,.94),foam*.94);
+    }
     if(flood>.5){
       float bank=abs(st.x-.5)*2.;
       float strands=n(vec2(p.x*7.+waves.y*.61,field.y*1.3))*n(vec2(p.x*1.8,field.y*.51));
@@ -159,6 +167,7 @@ export const vortexFragment = surface + `
     if(unlitWater())discard;
     vec2 delta=world.xz-vec2(0.,drainZ);
     float r=max(length(delta),.001);
+    if(r>20.92)discard; // Чаша имеет бетонный край, вдали нет второго моря.
     float dist=length(world-cameraPosition);
     float fog=1.-smoothstep(50.,110.,dist);
     if(fog<.001) discard;
@@ -184,11 +193,16 @@ export const vortexFragment = surface + `
     vec3 col=mix(vec3(.012,.024,.044),vec3(.055,.155,.195),eye);
     col+=vec3(.34,.52,.62)*(.15*streams + .2*eddies + glitter)*eye;
     col=mix(col,vec3(.74,.87,.91),min(1.,foam*eye*(.61+spray*.65)));
-    col*=.36+.64*eye;
+    // Вода заворачивается в горло тонкими косами; бриллиантовые блики редки, не белая заливка.
+    float braid=sin(3.*atan(delta.y,delta.x)+r*1.52+seconds*2.35+streams*.96);
+    float filament=smoothstep(.86,.99,braid)*smoothstep(.42,.79,eddies)*(1.-smoothstep(8.,17.,r));
+    col+=vec3(.17,.28,.34)*filament*(.65+.35*detail);
+    col*=.30+.70*eye;
     col+=vec3(.58,.68,.77)*flash*(.38+.5*breaking);
     float underside=1.-smoothstep(-2.,.25,cameraPosition.y-world.y);
     col=mix(col,vec3(.07,.38,.53)*(.6+breaking),underside);
-    gl_FragColor=vec4(palette(waterLight(col)),fog*(1.-.4*underside));
+    float iris=smoothstep(.55,4.6,r+.42*(eddies-.5));
+    gl_FragColor=vec4(palette(waterLight(col)),fog*(.31+.69*iris)*(1.-.64*underside));
   }`
 
 // Разные скорости у отдельных струй. Тонкие разрывы видны на просвет.
@@ -212,7 +226,7 @@ export const curtainFragment = surface + `
     float mist=smoothstep(.54,.99,v)*(.35+threads);
     vec3 top=vec3(.22,.31,.38);
     vec3 col=mix(top,vec3(.88,.96,1.),clamp(jets*.77+mist*.71+spray*.15,0.,1.));
-    col*=.5+.24*offset+.53*flash;
+    col*=mix(.5+.24*offset+.53*flash,.89+.18*offset,step(800.,-world.z));
     float alpha=distanceFade*(.82*density+.14*mist*banks)*smoothstep(0.,.04,st.y);
     gl_FragColor=vec4(palette(waterLight(col)),alpha);
   }`

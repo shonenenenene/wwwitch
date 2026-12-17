@@ -29,6 +29,7 @@ test('Подстанция: сетевые гармоники, перспект�
     createChannelMerger=node
     createBiquadFilter=node
     createDelay=node
+    createConvolver=node
     createBufferSource(){const n=node();sources.push(n);return n}
     createBuffer(channels,length,sampleRate){
       const samples=new Float32Array(length)

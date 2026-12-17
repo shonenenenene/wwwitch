@@ -4,7 +4,7 @@ import { step, neutral, spawn } from '../src/shaft/motion.ts'
 import { lift, routeAt, drain, exit, end } from '../src/shaft/route.ts'
 import { createDarkGear, flareBag, flareGate, shade, stepDarkGear } from '../src/shaft/darkGear.ts'
 
-test('Playable route: ride, lamp barrier, one drifting shadow, pipe, swim and exit', () => {
+test('Playable route: ride, lamp barrier, one drifting shadow, glass disposal tunnel and exit', () => {
   const p={...spawn(),x:0,y:0,z:-lift.center}
   const keys=neutral(), gear=createDarkGear()
   let time=0, hits=0, underwater=false
@@ -51,7 +51,8 @@ test('Playable route: ride, lamp barrier, one drifting shadow, pipe, swim and ex
   keys.yaw=0
   for(let i=0;i<150;i++)frame({holding:true})
   frame({release:true})
-  go(569)
+  go(567.5)
+  go(596)
   assert.equal(hits,1)
   assert.ok(underwater && !p.grounded)
   go(631)
@@ -60,6 +61,8 @@ test('Playable route: ride, lamp barrier, one drifting shadow, pipe, swim and ex
   for(let i=0;i<88;i++)frame()
   assert.ok(p.y>y+.6)
   keys.vertical=0
+  go(725)
+  go(791)
   go(exit+2)
   assert.ok(p.grounded && p.y> -39.7)
   go(end+.2)

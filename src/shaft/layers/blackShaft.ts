@@ -409,7 +409,7 @@ export const faults=[
 })
 
 function conduits(metal:Yard['metal']){
-  for(const {x,y,z,side} of faults){
+  for(const [index,{x,y,z,side}] of faults.entries()){
     const mount=x+side*1.27
     metal.box(mount,y-.21,z,.25,7.8,.29,graphite)
     metal.box(x+side*.46,y+3.46,z,1.98,.18,.28,zinc)
@@ -424,6 +424,30 @@ function conduits(metal:Yard['metal']){
     for(let i=0;i<4;i++)inset(x,y+3.03+.086*i,.31-.023*i,.019,z+.233,zinc)
     inset(mount,y-.21,.044,3.8,z+.156,oxide)
     metal.box(mount,y+.12,z,.47,.12,.34,zinc)
+    if(index%4===1){
+      // На каждой четвёртой опоре остался вводной ящик. Сколотые
+      // изоляторы и петля кабеля читаются в боковом свете от пробоя.
+      const u=mount, h=routeAt(-z).y+1.53
+      metal.box(u,h,z+.19,.52,.76,.31,0x535748)
+      inset(u,h,.227,.334,z+.351,0x242827)
+      inset(u,h,.213,.318,z+.357,0x706d58)
+      for(let j=0;j<4;j++)inset(u,h-.14-j*.038,.137,.011,z+.362,pitch)
+      inset(u,h+.11,.11,.088,z+.362,0x332a24)
+      inset(u,h+.117,.087,.063,z+.365,bone)
+      inset(u-.018,h+.108,.058,.011,z+.369,oxide)
+      for(const d of sides){
+        const v=u+.142*d
+        inset(u+.18*d,h+.281,.014,.013,z+.364,pitch)
+        const fins=d===side ? 3 : 2
+        metal.box(v,h+.51,z+.2,.052,.29,.052,pitch)
+        for(let j=0;j<fins;j++)metal.box(v,h+.433+j*.069,z+.2,.122,.034,.122,j===1?0x75634f:bone)
+        metal.beam([v,h+.645,z+.2],[v+d*.08,h+.78,z+.21],.026,oxide)
+      }
+      const loop:XYZ[]=[[u+.13*side,h-.37,z+.21],[u+.12*side,h-.73,z+.23],
+        [u-.06*side,h-.86,z+.29],[u-.28*side,h-.78,z+.34],
+        [u-.32*side,h-.53,z+.33],[u-.15*side,h-.37,z+.21]]
+      for(let i=1;i<loop.length;i++)metal.beam(loop[i-1],loop[i],.039,pitch)
+    }
     // Из развороченной коробки свисают две петли с оголённым концом.
     const wire:XYZ[]=[[x-.25,y+2.9,z],[x-.29,y+2.2,z+.03],
       [x+.05*side,y+1.49,z+.19],[x+.07,y+.61,z+.08],[x,y+.10,z],[x,y,z]]
@@ -455,24 +479,25 @@ export function canyon(kit:Yard){
   riser(kit,8,131,43,1,y)
   riser(kit,-34,126,30,-1,y)
   // Центральное ядро уводит путь влево, в распределительную галерею.
-  riser(kit,-17,184,54,1,y+4)
-  riser(kit,-45,192,43,-1,y+4)
+  const gallery=routeAt(192).x
+  riser(kit,gallery+22,184,54,1,y+4)
+  riser(kit,gallery-6,192,43,-1,y+4)
   for(let i=0;i<4;i++){
     const z=-179-i*8
-    stone.box(-31,y+10,z,30,1.27,3,0x646965,7)
-    metal.box(-31,y+9.28,z,29,.28,1.31,graphite)
-    metal.box(-39,y+9.01,z-.2,4.13,.37,1.05,pitch)
+    stone.box(gallery+8,y+10,z,30,1.27,3,0x646965,7)
+    metal.box(gallery+8,y+9.28,z,29,.28,1.31,graphite)
+    metal.box(gallery,y+9.01,z-.2,4.13,.37,1.05,pitch)
     // Сорванные линейные светильники с обрывками кабеля.
     for(const side of sides){
-      const x=-39+side*1.69
+      const x=gallery+side*1.69
       metal.box(x,y+8.85,z-.2,.39,.16,.93,graphite)
       metal.beam([x,y+8.83,z-.21],[x-side*(.25+i*.06),y+8.33-i*.32,z+.02],.046,pitch)
       metal.beam([x,y+8.83,z+.19],[x-side*.66,y+8.7-i*.23,z+.19],.057,zinc)
     }
   }
-  stairs(kit,-17,193,1,y+.69)
+  stairs(kit,gallery+22,193,1,y+.69)
   // Двойной подвесной переход. Магистрали висят между парами фундаментов.
-  arcade(kit,230,-28,43,y+13)
+  arcade(kit,230,-18,43,y+13)
   arcade(kit,272,-9,50,y+30)
   for(const d of sides){
     const x=-13+d*11
@@ -480,14 +505,15 @@ export function canyon(kit:Yard){
     stone.box(x,y+21,-258,6.1,3.1,11,0x7d7e6e)
     metal.box(x-d*2.7,y+6,-258,.64,73,3,pitch)
     for(const off of [-2,0,2]){
-      flex(kit,[-28+d*26,y+13,-230+off],[x,y+21,-258+off],7.2+off*.45,.17)
+      flex(kit,[-18+d*26,y+13,-230+off],[x,y+21,-258+off],7.2+off*.45,.17)
       flex(kit,[x,y+21,-258+off],[-9+d*30,y+29,-272+off],6.9+off*.45,.17)
     }
   }
   intake(kit)
-  riser(kit,8,351,32,-1,y+6)
-  riser(kit,36,365,45,1,y+6)
-  stairs(kit,36,369,1,y+4)
+  const east=routeAt(369).x
+  riser(kit,routeAt(346).x-9,351,32,-1,y+6)
+  riser(kit,east+7,365,45,1,y+6)
+  stairs(kit,east+7,369,1,y+4)
   arcade(kit,401,12,51,y+28)
   riser(kit,8.4,446,19,1,-17)
   riser(kit,-16,438,21,-1,-17)

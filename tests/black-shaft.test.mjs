@@ -36,7 +36,9 @@ test('Чёрная шахта: посадочная площадка, створ
     assert.ok(p.to>p.s && Math.abs(p.tx-p.x)<p.to-p.s)
     assert.ok(Math.abs((p.ty-p.y)/(p.to-p.s))<=.19)
   }
-  assert.ok(parts.some(p=>p.x<-32) && parts.some(p=>p.x>26))
+  const length=parts.reduce((sum,p)=>sum+Math.hypot(p.to-p.s,p.tx-p.x,p.ty-p.y),0)
+  assert.ok(length<495,'Длина от выхода из лифта до слива '+length)
+  assert.ok(parts.some(p=>p.x<=-20) && parts.some(p=>p.x>=16))
   const down=new Raycaster(new Vector3(),new Vector3(0,-1,0),0,1.3)
   for(const p of parts){
     for(const s of [p.s+.001,(p.s+p.to)/2,p.to-.001]){
@@ -65,7 +67,7 @@ test('Ось, разветвления и углы маршрута не пер�
 
 test('От нижней кабины до кромки можно пробежать с редкими кадрами без прыжков',()=>{
   const p=spawn(1), keys={...neutral(),forward:1,run:true}
-  for(let i=0;i<2400 && -p.z<drain-.4;i++){
+  for(let i=0;i<1680 && -p.z<drain-.4;i++){
     keys.yaw=Math.atan2(p.x-routeAt(-p.z+2).x,2)
     assert.equal(step(p,keys,1/30),false)
     if(-p.z<drain) assert.ok(p.grounded && p.y===routeAt(-p.z).y)

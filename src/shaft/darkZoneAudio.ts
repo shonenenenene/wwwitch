@@ -1,12 +1,12 @@
-import { clamp, routeAt, smooth } from './route.ts'
+import { presses, pressure } from './presses.ts'
+import { clamp, smooth } from './route.ts'
 
-export type DarkAudioFrame = Readonly<{time:number,underwater:number,inHand?:boolean,lights?:readonly (Point & {y:number})[]}>
+export type DarkAudioFrame = Readonly<{time:number,underwater:number,machineTime?:number,cut?:boolean,inHand?:boolean,lights?:readonly (Point & {y:number})[]}>
 export type DarkCue = 'land' | 'strike' | 'burn' | 'flare' | 'arc'
 type Point = Readonly<{x:number,z:number}>
 type Voice = { source:OscillatorNode, level:GainNode }
-type Tail = { sources:AudioScheduledSourceNode[], level:GainNode, pan:StereoPannerNode, point?:Point, until:number, stopping:boolean }
+type Tail = { sources:AudioScheduledSourceNode[], level:GainNode, pan:StereoPannerNode, point?:Point, range:number, until:number, stopping:boolean }
 
-const stations = [[553,2.6],[650,9.5],[760,-7.8],[838,5.2]] as const
 const hitSpacing:Record<DarkCue,number>={strike:.35,land:.16,burn:1,flare:.35,arc:.55}
 const tailsByCue:Record<DarkCue,number>={strike:.25,land:.28,burn:1.55,flare:1.04,arc:.33}
 
@@ -35,13 +35,12 @@ export class DarkZoneAudio {
   private firePan:StereoPannerNode
   private machinery:Voice
   private machineryOvertone:Voice
+  private casingResonance:Voice
   private machineryFilter:BiquadFilterNode
   private machineryPan:StereoPannerNode
   private tails=new Set<Tail>()
-  private machines=stations.map(([s,offset])=>({x:routeAt(s).x+offset,z:-s}))
   private nextCue:Partial<Record<DarkCue,number>>={}
-  private knockAt?:number
-  private knocks=0
+  private lastImpacts = new Map<number,number>()
   private live=false
   private wet=0
   private listener?:readonly number[]
@@ -73,8 +72,9 @@ export class DarkZoneAudio {
     mechanicalFilter.frequency.value=192
     mechanicalFilter.Q.value=.15
     mechanicalFilter.connect(mechanicalPan).connect(cap)
-    this.machinery=this.sustain('triangle',48,mechanicalFilter)
-    this.machineryOvertone=this.sustain('sine',79,mechanicalFilter)
+    this.machinery=this.sustain('triangle',43,mechanicalFilter)
+    this.machineryOvertone=this.sustain('sine',74,mechanicalFilter)
+    this.casingResonance=this.sustain('sine',142,mechanicalFilter)
   }
 
   private sustain(type:OscillatorType, frequency:number, output:AudioNode):Voice {
@@ -104,28 +104,33 @@ export class DarkZoneAudio {
     this.fireGain.gain.setTargetAtTime(hiss*Math.tanh(energy*1.22)*.81,now,.07)
     this.firePan.pan.setTargetAtTime(balance/Math.max(.001,energy),now,.054)
     const wet=this.wet=smooth(.14,.83,frame.underwater)
-    let loudest=0, total=0, position=0, nearest=this.machines[0]
-    for(const machine of this.machines) {
-      const {pan,distance}=steer(machine,listener)
-      const weight=1/(1+(distance/28)**2)
-      if(weight>loudest){loudest=weight;nearest=machine}
-      position+=weight*pan
-      total+=weight
+    let weight=0,pan=0
+    if(wet>0)for(const press of presses){
+      const direction=steer(press,listener)
+      const distance=Math.hypot(direction.distance,press.y-listener[13])
+      const gain=1/(1+(distance/100)**2)
+      if(gain>weight){weight=gain;pan=direction.pan}
+      const {age,cycle,volume}=pressure(frame.machineTime ?? time,-listener[14],press)
+      const last=this.lastImpacts.get(press.s)
+      this.lastImpacts.set(press.s,cycle)
+      if(!frame.cut && wet>.28 && volume>.02 && last!==undefined && cycle>last && age<.35)
+        this.knock(press,wet*Math.sqrt(volume))
     }
-    const rotor=(.5+.5*Math.sin(.63*time+.32))**2
-    const drag=(.5+.5*Math.sin(1.09*time+1.4))**3
-    const body=wet*loudest
+    if(!wet)this.lastImpacts.clear()
+    const rotor=(.5+.5*Math.sin(.39*time+.32))**2
+    const drag=(.5+.5*Math.sin(.78*time+1.4))**3
+    const body=wet*weight
     // Плотный ритм ротора и колебание металла, без протяжных вокальных глиссандо.
     this.machinery.level.gain.setTargetAtTime(body*(.026+.030*rotor),now,.27)
     this.machineryOvertone.level.gain.setTargetAtTime(body*(.006+.021*drag),now,.25)
-    this.machineryFilter.frequency.setTargetAtTime(156+94*rotor,now,.31)
-    this.machineryPan.pan.setTargetAtTime(position/Math.max(.001,total),now,.22)
-    if(wet<.28) this.knockAt=undefined
-    else if(this.knockAt===undefined) this.knockAt=time+2.7
-    else if(time>=this.knockAt){
-      this.knockAt=time+[5.3,8.2,6.6][this.knocks++%3]
-      if(loudest>.22) this.knock(nearest,body)
-    }
+    // A pressure cycle bows the casing's resonant formant up, then it settles
+    // against the steady motor fundamental. No sampled animal or extra voices.
+    const tide=.5+.5*Math.sin(time*.37+.23*Math.sin(time*.101))
+    const resonance=tide*tide
+    this.casingResonance.source.frequency.setTargetAtTime(116+52*resonance+3*Math.sin(time*.71),now,.34)
+    this.casingResonance.level.gain.setTargetAtTime(body*(.0018+.014*resonance),now,.39)
+    this.machineryFilter.frequency.setTargetAtTime(141+77*rotor+14*resonance,now,.31)
+    this.machineryPan.pan.setTargetAtTime(pan*.86,now,.22)
     for(const tail of this.tails) {
       if(tail.until<=now) this.drop(tail)
       else if(tail.point && !tail.stopping) this.place(tail,listener)
@@ -164,17 +169,18 @@ export class DarkZoneAudio {
   private knock(point:Point,force:number) {
     if(this.tails.size>=5) return
     const now=this.ctx.currentTime
-    const tail=this.tail(now+.76,point)
-    this.hit(tail,now,.42,143,128,.15*force,'triangle')
-    this.hit(tail,now,.24,217,193,.061*force,'sine')
-    this.hit(tail,now+.19,.46,106,94,.086*force,'triangle')
-    this.hiss(tail,now,.20,310,.026*force)
+    const tail=this.tail(now+1.4,point,84)
+    this.hit(tail,now,.94,87,33,.37*force,'sine',.009)
+    this.hit(tail,now,.44,169,72,.19*force,'triangle',.005)
+    this.hiss(tail,now,.39,1420,.19*force,203,false,.008)
+    this.hit(tail,now+.20,1.1,74,45,.15*force,'triangle')
+    this.hiss(tail,now+.24,.86,530,.062*force,170,true)
   }
 
-  private tail(until:number,point?:Point):Tail {
+  private tail(until:number,point?:Point,range=15):Tail {
     const [level,pan]=[this.ctx.createGain(),this.ctx.createStereoPanner()]
     level.connect(pan).connect(this.limiter)
-    const tail={sources:[],level,pan,until,point,stopping:false}
+    const tail={sources:[],level,pan,until,point,range,stopping:false}
     this.tails.add(tail)
     if(point && this.listener) this.place(tail,this.listener,true)
     return tail
@@ -182,7 +188,7 @@ export class DarkZoneAudio {
 
   private place(tail:Tail, listener:readonly number[],initial=false) {
     const {pan,distance}=steer(tail.point!,listener)
-    const gain=1/(1+(distance/15)**1.4)
+    const gain=1/(1+(distance/tail.range)**1.4)
     if(initial) {
       tail.pan.pan.value=pan
       tail.level.gain.value=gain
@@ -240,11 +246,11 @@ export class DarkZoneAudio {
     this.live=false
     this.fireGain.gain.setTargetAtTime(0,this.ctx.currentTime,.025)
     this.wet=0
-    this.knockAt=undefined
+    this.lastImpacts.clear()
     this.listener=undefined
     this.nextCue={}
     const now=this.ctx.currentTime
-    for(const voice of [this.machinery,this.machineryOvertone]){
+    for(const voice of [this.machinery,this.machineryOvertone,this.casingResonance]){
       voice.level.gain.setTargetAtTime(0,now,.04)
     }
     for(const tail of this.tails) {
@@ -259,7 +265,7 @@ export class DarkZoneAudio {
   close() {
     this.silence()
     for(const tail of this.tails) this.drop(tail)
-    for(const voice of [this.machinery,this.machineryOvertone]){
+    for(const voice of [this.machinery,this.machineryOvertone,this.casingResonance]){
       voice.source.stop()
       voice.source.disconnect()
     }

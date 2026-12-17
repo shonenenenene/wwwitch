@@ -1,7 +1,7 @@
 import { propel, swimmingAt } from './swim.ts'
 import { parkedCart, rollCart } from './treeCart.ts'
 import { yardTree } from './repairYard.ts'
-import { checkpoints, clamp, courtyardWalls, depthAt, end, heading, lift, liftPose, routeAt } from './route.ts'
+import { checkpoints, clamp, courtyardWalls, depthAt, end, heading, lift, liftPose, routeAt, smooth, streamStart } from './route.ts'
 import { kitTable, landingEnd } from './liftLanding.ts'
 import { jumpLimit } from './home.ts'
 import { deckHeight, homeX, homeZ, islandRadius, starterFloor, starterHeight } from './starter.ts'
@@ -78,7 +78,10 @@ export function step(p: Player, input: Input, dt: number, walkLimit = Infinity) 
 
   const { side, forward, yaw } = input
   const wet = depthAt(-p.z, p.y + 1.7, p.x) > 0
-  const speed = (p.cart.held ? 1.86 : input.run ? 8.6 : 4.8) * (wet ? .72 : 1) / Math.max(1, Math.hypot(side, forward))
+  // Плавно набираем темп на длинных пролётах за первой площадкой.
+  // Встреча с тенью и подход к кромке остаются с обычным управлением.
+  const pace = 1 + .08 * smooth(140,160,-p.z) * (1-smooth(streamStart,streamStart+20,-p.z))
+  const speed = pace * (p.cart.held ? 1.86 : input.run ? 8.6 : 4.8) * (wet ? .72 : 1) / Math.max(1, Math.hypot(side, forward))
   const response = 1 - Math.exp(-(p.grounded ? 18 : 5) * dt)
   const sin = Math.sin(yaw), cos = Math.cos(yaw)
   p.vx += ((side * cos - forward * sin) * speed - p.vx) * response
@@ -163,7 +166,7 @@ export function step(p: Player, input: Input, dt: number, walkLimit = Infinity) 
     }
   }
 
-  // С мокрой рампы можно вернуться в воду, но не всплыть через крышу.
+  // С нижних ступеней можно вернуться в приёмный бассейн.
   if (!p.falling && swimmingAt(s)) {
     propel(p,input,dt)
     return false

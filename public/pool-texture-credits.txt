@@ -1,0 +1,17 @@
+WWWITCH pool texture sources (local optimized color maps)
+
+pool-tile-photo.webp (512 x 512; 4 columns by 6 rows)
+Quintin Soloviev, "Azure Swimming Pool in Pripyat, Ukraine" (7 January 2022)
+https://commons.wikimedia.org/wiki/File:Azure_Swimming_Pool_in_Pripyat,_Ukraine.jpg
+Original photo: CC BY 4.0, https://creativecommons.org/licenses/by/4.0/
+The tile faces are sampled from the actual worn pool coping. Selected faces were
+rectified and remounted in a square-jointed grid, blue graded, then integrated
+with dark mortar and sparse crack accents. This is not a photo of blue square
+tiles in situ. This game texture is available under CC BY 4.0.
+
+pump-metal-photo.webp (512 x 512)
+"Rusty Metal Sheet", Amal Kumar / Poly Haven
+https://polyhaven.com/a/rusty_metal_sheet
+https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rusty_metal_sheet/rusty_metal_sheet_diff_1k.jpg
+Source: CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/
+The seamless diffuse scan was downsized and encoded to WebP without color changes.

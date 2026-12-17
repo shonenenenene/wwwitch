@@ -1,12 +1,13 @@
 import { clamp, drain, lift, routeAt, smooth } from './route.ts'
 import { kitTable, landingEnd } from './liftLanding.ts'
+import type { FlareCollision } from './flareCollision.ts'
 
 export const flareBag=kitTable
 export const flareGate=48
 export const capacity=9
 const refillLimit=2
 export const maxLights=capacity*(1+refillLimit)
-export const strikeAt=.19, igniteAt=.31, swingTime=.18, drawTime=.31
+export const strikeAt=.29, igniteAt=.41, swingTime=.18, drawTime=.31
 // Опорная поза в системе камеры: конец взмаха и начало свободного полёта совпадают.
 export const releasePose={x:-.177,y:.047,z:-.636,turn:-.62,phase:-.8}
 const holdSeconds=1.15
@@ -33,7 +34,7 @@ export function resetDarkGear(g:DarkGear){
   Object.assign(g,createDarkGear())
 }
 
-function cast(p:Traveller,input:Action,power:number):Light{
+function cast(p:Traveller,input:Action,power:number,collision?:FlareCollision):Light{
   const yaw=input.yaw ?? 0, pitch=input.pitch ?? 0
   const side=Math.sin(yaw), forward=Math.cos(yaw)
   const k=smooth(.12,1,power)
@@ -47,6 +48,23 @@ function cast(p:Traveller,input:Action,power:number):Light{
     z:p.z-x*side+depth*forward,vx:-side*run,vy:speed*Math.sin(angle),vz:-forward*run,
     age:0,rest:false,yaw:yaw+turn,roll:pitch+phase,spin:smooth(.61,.84,power)}
   if(-p.z<=landingEnd && -light.z<=landingEnd)deflectInHall(light)
+  if(collision && -p.z>=landingEnd){
+    // Рука выходит перед камерой; у самой стены начало полёта
+    // должно быть перед поверхностью, а не с её обратной стороны.
+    const eye={x:p.x,y:p.y+1.7,z:p.z}
+    const dx=light.x-eye.x,dy=light.y-eye.y,dz=light.z-eye.z
+    const hit=collision(eye,dx,dy,dz)
+    if(hit){
+      const {t,nx,ny,nz,push}=hit
+      light.x=eye.x+dx*t+nx*push
+      light.y=eye.y+dy*t+ny*push
+      light.z=eye.z+dz*t+nz*push
+      const impulse=Math.min(0,light.vx*nx+light.vy*ny+light.vz*nz)*1.34
+      light.vx-=impulse*nx
+      light.vy-=impulse*ny
+      light.vz-=impulse*nz
+    }
+  }
   return light
 }
 
@@ -92,10 +110,54 @@ function pierce(g:DarkGear,l:Light,dx:number,dy:number,dz:number){
   }
 }
 
-function fly(g:DarkGear,l:Light,dt:number){
+function travelInShaft(g:DarkGear,l:Light,h:number,collision:FlareCollision){
+  // Не теряем остаток шага после касания: возможны стена и ступень за один кадр.
+  for(let i=0;i<3 && h>1e-6 && !l.rest;i++){
+    const dx=l.vx*h,dy=h*(l.vy-4.9*h),dz=l.vz*h
+    const hit=collision(l,dx,dy,dz)
+    const t=hit?.t ?? 1
+    if(!g.burn && Math.abs(l.z-shade.z)<4)pierce(g,l,dx*t,dy*t,dz*t)
+    l.x+=dx*t
+    l.y+=dy*t
+    l.z+=dz*t
+    l.vy-=9.8*h*t
+    if(l.spin)l.roll-=h*t*l.spin*(15.9+Math.hypot(l.vx,l.vz)*.24)
+    if(!hit)return
+    const {nx,ny,nz,push}=hit
+    l.x+=nx*push
+    l.y+=ny*push
+    l.z+=nz*push
+    const normalSpeed=l.vx*nx+l.vy*ny+l.vz*nz
+    const tx=l.vx-normalSpeed*nx,ty=l.vy-normalSpeed*ny,tz=l.vz-normalSpeed*nz
+    const support=ny>.62
+    const tangent=support ? .57 : .88
+    const rebound=normalSpeed<0 && (!support || normalSpeed<-2.7)
+      ? -normalSpeed*(support ? .24 : .34) : 0
+    if(normalSpeed<-1.35)g.landed=l
+    if(support){
+      igniteFromDeck(g,l)
+      if(rebound===0 && Math.hypot(tx,ty,tz)<1.07){
+        l.rest=true
+        l.vx=l.vy=l.vz=0
+        l.roll=-Math.PI*.5
+        return
+      }
+    }
+    l.vx=tx*tangent+rebound*nx
+    l.vy=ty*tangent+rebound*ny
+    l.vz=tz*tangent+rebound*nz
+    h*=1-t
+  }
+}
+
+function fly(g:DarkGear,l:Light,dt:number,collision?:FlareCollision){
   l.age+=dt
   const n=Math.max(1,Math.ceil(dt*90)), h=dt/n
   for(let i=0;i<n && !l.rest;i++){
+    if(collision && -l.z>=landingEnd){
+      travelInShaft(g,l,h,collision)
+      continue
+    }
     const dx=l.vx*h,dy=h*(l.vy-4.9*h),dz=l.vz*h
     if(!g.burn && Math.abs(l.z-shade.z)<4)pierce(g,l,dx,dy,dz)
     const previous=l.y
@@ -149,14 +211,14 @@ function hint(g:DarkGear,p:Traveller){
   return ''
 }
 
-function hand(g:DarkGear,dt:number,p:Traveller,input:Action,fell:boolean){
+function hand(g:DarkGear,dt:number,p:Traveller,input:Action,fell:boolean,collision?:FlareCollision){
   if(fell || input.cancel){
     g.charge=g.swing=0
   }
   if(g.swing){
     g.swing=Math.max(0,g.swing-dt)
     if(!g.swing){
-      g.lights.push(cast(p,{yaw:g.releaseYaw,pitch:g.releasePitch},g.power))
+      g.lights.push(cast(p,{yaw:g.releaseYaw,pitch:g.releasePitch},g.power,collision))
       g.remaining--
       g.hasFlare=g.lit=false
       g.drawDelay=drawTime
@@ -185,18 +247,18 @@ function hand(g:DarkGear,dt:number,p:Traveller,input:Action,fell:boolean){
   }else if(input.holding)g.charge=clamp(g.charge+dt/holdSeconds)
 }
 
-function advanceFlares(g:DarkGear,dt:number){
+function advanceFlares(g:DarkGear,dt:number,collision?:FlareCollision){
   if(g.burn)g.burn.age+=dt
   for(let i=g.lights.length-1;i>=0;i--){
     const light=g.lights[i]
     if(light.rest)igniteFromDeck(g,light)
-    else fly(g,light,dt)
+    else fly(g,light,dt,collision)
     if(light.y<lift.bottom-26)g.lights.splice(i,1)
   }
 }
 
 // Возвращает true ровно один раз за захват: пора сбросить игрока вместе со снаряжением.
-export function stepDarkGear(g:DarkGear,dt:number,p:Traveller,input:Action,fell=false){
+export function stepDarkGear(g:DarkGear,dt:number,p:Traveller,input:Action,fell=false,collision?:FlareCollision){
   const s=-p.z
   g.hit=g.struck=g.ignited=false
   g.landed=null
@@ -206,7 +268,7 @@ export function stepDarkGear(g:DarkGear,dt:number,p:Traveller,input:Action,fell=
     g.prompt=''
     return false
   }
-  if(!g.engulf || g.engulf<engulfAt)advanceFlares(g,dt)
+  if(!g.engulf || g.engulf<engulfAt)advanceFlares(g,dt,collision)
   if(g.engulf && g.burn)g.engulf=0
   if(g.engulf){
     const t=g.engulf+dt
@@ -248,7 +310,7 @@ export function stepDarkGear(g:DarkGear,dt:number,p:Traveller,input:Action,fell=
   }
   if(g.equipped){
     g.sincePickup+=dt
-    hand(g,dt,p,input,fell)
+    hand(g,dt,p,input,fell,collision)
   }
   g.prompt=hint(g,p)
   return false

@@ -5,6 +5,7 @@ import { homeX, lift, spineZ } from './starter.ts'
 import { clamp, smooth } from './route.ts'
 import type { VinylRecord } from './vinyl.ts'
 import { Turntable, type RecordFinished } from './turntable.ts'
+import { vinylRoom } from './vinylRoom.ts'
 
 // Колонки, листва, ферма и подстанция звучат из разных точек.
 function emitter(ctx:AudioContext,master:GainNode) {
@@ -104,6 +105,7 @@ export class YardAudio {
   private loadTones:readonly [ReturnType<typeof loadTone>,ReturnType<typeof loadTone>]
   private enclosure:BiquadFilterNode
   private speakerTone:BiquadFilterNode
+  private vinylRoom:ReturnType<typeof vinylRoom>
   readonly turntable:Turntable
   private leaves:BiquadFilterNode
   private nextCreak=5
@@ -120,7 +122,8 @@ export class YardAudio {
     this.speakerTone.Q.value=0
     this.speakerTone.frequency.value=18500
     this.speakerTone.connect(this.speaker.input)
-    this.turntable=new Turntable(ctx,this.speakerTone,onFinish)
+    this.vinylRoom=vinylRoom(ctx,this.speakerTone)
+    this.turntable=new Turntable(ctx,this.vinylRoom.input,onFinish)
     this.leaves=band(ctx,3100,1.3,this.rustle.input)
     const source=ctx.createBufferSource()
     source.buffer=air
@@ -189,6 +192,7 @@ export class YardAudio {
     const takeover=playing ? garden*(1-passage) : 0
     const volume=dry*(1-passage)
     const focus=volume>0 ? garage*garden : 0
+    this.vinylRoom.place(focus)
     this.speaker.place(volume*(1+garageSpeakerBoost*focus),deck.side,deck.rear)
     if(volume>0) this.speakerTone.frequency.setTargetAtTime(deck.cutoff,now,.12)
 

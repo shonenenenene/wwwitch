@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { basinHeight, drain, drainCenter, end, layerAt, routeAt, waterLevel } from '../src/shaft/route.ts'
+import { basinHeight, drain, drainCenter, end, layerAt, routeAt, waterLevel, waterfall, exit } from '../src/shaft/route.ts'
 import { waterTransition, stepInWater, weather } from '../src/shaft/journey.ts'
 import { neutral, spawn, step } from '../src/shaft/motion.ts'
 import { duration, tourView } from '../src/shaft/tour.ts'
@@ -20,7 +20,7 @@ test('Поверхность углубляется к центру слива �
   }
 })
 
-test('Оба режима дают по одному погружению и всплытию без смены слоя в воздухе', () => {
+test('Оба режима проходят слив, срез трубы и водопад и переключают главу у лестницы', () => {
   const follow = (s) => {
     const p = routeAt(s)
     return { s, x: p.x, y: p.y + 1.7 }
@@ -33,10 +33,10 @@ test('Оба режима дают по одному погружению и в�
       const now = weather(s, y, n, false, x)
       const event = waterTransition(last, now)
       if (event && event !== 'cut') hits.push(event)
-      assert.equal(layerAt(s,y,x) === 2, now.depth > 0)
+      assert.equal(layerAt(s,y,x) === 2, s>=waterfall.lip ? s<exit : now.depth>0)
       last = now
     }
-    assert.deepEqual(hits, ['enter', 'leave'])
+    assert.deepEqual(hits, ['enter', 'leave', 'enter', 'leave'])
   }
 })
 

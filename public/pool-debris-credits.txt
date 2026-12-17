@@ -1,0 +1,25 @@
+UNDERWATER PACKAGING — pool-debris.jpg
+A small mixed-media game texture assembled from downsampled photographs, flat vintage lettering and painted wear.
+The photo crops are individually credited below; the atlas adaptation is available under CC BY-SA 4.0
+(https://creativecommons.org/licenses/by-sa/4.0/). This license applies to the texture, not the game source.
+Names and brands identify found objects in a fictional environment; no affiliation or endorsement is implied.
+
+Top left: reconstructed Lay's-style wrapper, not a scan of commercial packaging. The chip illustration
+is cropped from Famartin's photo "2019-04-01 23 16 02 Lay's Classic Potato Chips in the Dulles section
+of Sterling, Loudoun County, Virginia" (CC BY-SA 4.0).
+https://commons.wikimedia.org/wiki/File:2019-04-01_23_16_02_Lay%27s_Classic_Potato_Chips_in_the_Dulles_section_of_Sterling,_Loudoun_County,_Virginia.jpg
+
+Top right: a reconstructed cheese-snack scrap incorporating a small crop of a real cheese-puffs package
+from "Grocery bag of junk foods" (Bill Branson, National Cancer Institute, public domain).
+https://commons.wikimedia.org/wiki/File:Grocery_bag_of_junk_foods.jpg
+https://visualsonline.cancer.gov/details.cfm?imageid=2458
+
+Bottom left: real Orbit packets from "Orbit gum exhibited", Nsbalce (edited by Fma12), CC BY-SA 3.0.
+https://commons.wikimedia.org/wiki/File:Orbit_gum_exhibited.jpg
+https://creativecommons.org/licenses/by-sa/3.0/
+
+Bottom right/foil backs: "Aluminium-foil.jpg", Martin Thoma, CC0 1.0.
+https://commons.wikimedia.org/wiki/File:Aluminium-foil.jpg
+https://creativecommons.org/publicdomain/zero/1.0/
+
+All photos cropped, resized, colour-graded and distressed; wrapper folds and motion are generated in-engine.

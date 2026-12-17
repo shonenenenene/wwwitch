@@ -12,15 +12,15 @@ export function blackNodes(bottom:number):Landing[] {
     // снизу дальнейшая ось помечена полосой даже в центре площадки.
     [114,-13,bottom+1,7,'free'], [128,-13,bottom+1,32,'free'],
     [137,-13,bottom+1,32,'rail'], [150,-17,bottom+1,8,'rail'],
-    [174,-36,bottom+5,6,'wall'], [184,-39,bottom+5,6,'wall'],
-    [211,-39,bottom+5,6,'rail'], [220,-36,bottom+5,6,'rail'],
+    [174,-20,bottom+5,6,'wall'], [184,-21,bottom+5,6,'wall'],
+    [211,-21,bottom+5,6,'rail'], [220,-20,bottom+5,6,'rail'],
     [243,-17,bottom+2,5,'rail'], [253,-13,bottom+2,5,'rail'],
     [266,-13,bottom+2,5,'rail'], [289,4,bottom+6,8,'free'],
     [300,11,bottom+6,40,'free'], [307,11,bottom+6,40,'rail'],
-    [321,17,bottom+6,7,'rail'], [346,17,bottom+6,7,'rail'],
-    [363,29,bottom+8,6,'wall'], [379,29,bottom+8,6,'rail'],
-    [390,24,bottom+8,6,'rail'], [418,-2,-19,7,'rail'],
-    [429,-7,-19,7,'rail'], [444,-7,-17,8,'wall'],
+    [321,12,bottom+6,7,'rail'], [346,12,bottom+6,7,'rail'],
+    [363,17,bottom+8,6,'wall'], [379,17,bottom+8,6,'rail'],
+    [390,14,bottom+8,6,'rail'], [418,0,-19,7,'rail'],
+    [429,-4,-19,7,'rail'], [444,-4,-17,8,'wall'],
     [456,0,-17,12,'wall'], [505,0,-17,12,'drop'],
   ]
 }

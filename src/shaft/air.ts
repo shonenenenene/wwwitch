@@ -1,3 +1,4 @@
+import { industrialHaze } from './layers/industrialHaze.ts'
 import {
   AdditiveBlending, BackSide, BufferGeometry, Float32BufferAttribute, Mesh, Points, ShaderMaterial,
   SphereGeometry, Vector2,
@@ -23,6 +24,7 @@ export function makeSky(lighting: ReturnType<typeof lightingUniforms>) {
       varying vec3 vDir;
       uniform vec4 climate; uniform float seconds; uniform vec2 stormBolt;
       ${shaftMist}
+      ${industrialHaze}
       float hash(vec2 p) { return fract(sin(dot(mod(p, 91.), vec2(23.17, 74.73))) * 4584.32); }
       float noise(vec2 p) {
         vec2 i = floor(p);
@@ -40,9 +42,9 @@ export function makeSky(lighting: ReturnType<typeof lightingUniforms>) {
         return exp(-edge*edge/(width*width));
       }
       vec3 distantBolt(vec3 dir,float clouds) {
-        if (stormBolt.x < .005 || dir.z > -.4 || dir.y < .014 || dir.y > .74) return vec3(0.);
+        if (stormBolt.x < .005 || dir.z > -.4 || dir.y < .27 || dir.y > .85) return vec3(0.);
         float x=atan(dir.x,-dir.z)-stormBolt.y;
-        float h=atan(dir.y,length(dir.xz));
+        float h=atan(dir.y,length(dir.xz))-.25;
         float taper=smoothstep(.04,.10,h)*(1.-smoothstep(.48,.65,h));
         float seed=floor(seconds / 16. + .175);
         float stroke=strand(x,h,0.,.0028,seed);
@@ -79,6 +81,8 @@ export function makeSky(lighting: ReturnType<typeof lightingUniforms>) {
           + night*blackFalloff()*mix((vec3(.025,.032,.04)+vec3(.16,.18,.22)*glow+climate.w*.56)*(.5+clouds),
                       shaftHorizon(dir,horizonGlow),openShaft())
           + climate.w*shaftBlackout()*vec3(.085,.108,.146)*(.65+.45*clouds+.2*above);
+        float bay=smoothstep(563.,596.,-cameraPosition.z)*(1.-smoothstep(789.,815.,-cameraPosition.z));
+        sky=mix(sky,millSky(dir.y),bay);
         sky += distantBolt(dir,clouds);
         // Наверху квантуем так же, как бетон: без контура на границе тумана.
         float levels = mix(47.,46.,climate.x);

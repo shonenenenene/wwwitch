@@ -69,7 +69,7 @@ test('Между волнами редкие одиночные искры; не
     lit=light.w>0
     if(!mesh.visible)dark++
   }
-  assert.ok(dark>350 && flashes>4 && flashes<=7)
+  assert.ok(dark>290 && flashes>=8 && flashes<=9)
   assert.ok(sounds>=2 && sounds<=flashes)
   assert.equal(update(49,10,320,false),undefined)
   assert.equal(mesh.visible,false)

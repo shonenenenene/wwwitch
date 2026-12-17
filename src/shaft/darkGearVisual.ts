@@ -5,7 +5,8 @@ import {
 } from 'three'
 import { Batch, type XYZ } from './batch.ts'
 import { drum, wire } from './layers/machinery.ts'
-import { drawTime, igniteAt, maxLights, releasePose, strikeAt, swingTime, flareBag, flareGate, type DarkGear } from './darkGear.ts'
+import { igniteAt, maxLights, flareBag, flareGate, type DarkGear } from './darkGear.ts'
+import { animateThrow } from './svetochMotion.ts'
 import { createFlareFx, redStick } from './flareFx.ts'
 import { createShadowVisual } from './shadowFx.ts'
 import { lift, smooth } from './route.ts'
@@ -132,6 +133,22 @@ function claw(m:Batch){
   m.beam([.029,-.05,-.023],[.028,-.009,-.016],.018,0x98462e)
 }
 
+// Нулевая точка на тёрке совпадает с кончиком светоча при чирканье.
+function striker(m:Batch){
+  drum(m,0,.052,0,0,.041,.092,0x972d19,clay)
+  drum(m,0,.011,0,0,.046,.017,enamel,steel)
+  drum(m,0,.002,0,0,.036,.004,0x693931,rubber)
+  for(const x of [.03,.044,.058,.072])drum(m,0,x,0,0,.043,.005,0x5f241d)
+  m.box(.085,-.035,-.028,.105,.086,.073,iron)
+  for(const x of [.047,.073,.099]){
+    m.box(x,-.027,.038,.023,.081,.026,clay)
+    m.box(x,.018,.024,.023,.023,.053,0x68362a)
+    m.box(x,-.046,.054,.021,.015,.008,rubber)
+  }
+  m.box(.133,-.025,.018,.048,.095,.074,0x763e2e)
+  drum(m,2,.132,-.05,.057,.024,.01,steel,rubber)
+}
+
 export function createDarkGearVisual(lighting:ReturnType<typeof lightingUniforms>){
   const root=new Group()
   root.name='ShaftRescueKit'
@@ -145,6 +162,8 @@ export function createDarkGearVisual(lighting:ReturnType<typeof lightingUniforms
   root.add(activeKit)
   const left=equipment(rig,'LeftManipulator',claw,true)
   const arm=equipment(rig,'LeftForearm',forearm,true)
+  const cap=equipment(rig,'IgnitionCap',striker,true)
+  const right=equipment(rig,'RightForearm',forearm,true)
   const elbow=new Vector3(), down=new Vector3(0,-1,0)
   const stick=equipment(left,'HandLight',redStick,true)
   const barrel=(stick.children[0] as Mesh<BufferGeometry,MeshBasicMaterial>).material
@@ -191,43 +210,15 @@ export function createDarkGearVisual(lighting:ReturnType<typeof lightingUniforms
     rig.position.copy(camera.position)
     rig.quaternion.copy(camera.quaternion)
     const a=Math.min(1,camera.aspect/.91)
-    // Чирканье о левый бок — короткое движение в нижнем углу. При
-    // подборе с пола светоч уже горит и без паузы выходит в рабочую позу.
     const life=g.sinceLight
-    const sway=reduced ? 0 : Math.sin(t*2.7)*.004
-    const pull=smooth(0,1,g.charge)*(reduced ? .24 : 1)
-    const strike=smooth(strikeAt,igniteAt,life)
-    const rise=reduced ? 1 : g.recovered ? smooth(0,.39,life) : smooth(.35,.68,life)
-    const restX=-.254*Math.min(1.7,camera.aspect)-.011*a*pull
-    const restY=.069+.073*(1-a)-sway+.042*pull
-    const lowX=g.recovered ? -.29*a : restX-a*(.013+.113*strike)
-    const lowY=g.recovered ? -.72 : -.59+.269*smooth(0,strikeAt,life)-.025*strike
-    const lowTwist=g.recovered ? -1.02 : -1.39-.31*strike
-    const handX=lowX+(restX-lowX)*rise
-    const handY=lowY+(restY-lowY)*rise+.012*Math.sin(Math.PI*rise)
-    const twist=lowTwist+(-.735+.48*pull-lowTwist)*rise+sway*1.6
-
-    // Небольшой подъём перед движением вперёд. После отделения огня
-    // пустая кисть ещё проходит часть дуги и только затем уходит за кадр.
-    const loose=g.drawDelay>0
-    const phase=loose ? 1 : g.swing ? 1-g.swing/swingTime : 0
-    const liftArm=reduced ? 0 : Math.sin(Math.PI*Math.min(1,phase/.81))
-    const reach=reduced ? 0 : smooth(.25,1,phase)
-    const elapsed=loose ? drawTime-g.drawDelay : 0
-    const through=smooth(0,.12,elapsed)
-    const retract=smooth(.056,drawTime,elapsed)
-    const release=releasePose
-    const pitch=-.19+.29*pull
-    const turn=.09+.37*pull
-    left.scale.setScalar(a)
-    left.position.set(
-      handX+(release.x-handX)*reach+a*(-.018*liftArm+.042*through-.16*retract),
-      handY+(release.y-handY)*reach+.056*liftArm-.051*through-.68*retract,
-      -.55+(.031*pull-.014*liftArm)*(1-reach)+(release.z+.55)*reach-.058*through+.162*retract)
-    left.rotation.set(
-      pitch+(release.phase-pitch)*reach+.10*liftArm-.23*through+.5*retract,
-      turn+(release.turn-turn)*reach+.16*retract,
-      twist*(1-reach)+.15*liftArm-.43*through,'YXZ')
+    animateThrow(left,cap,g,camera.aspect,t,reduced)
+    right.visible=cap.visible
+    if(cap.visible){
+      right.position.set(.13,-.062,.019).multiplyScalar(a).applyQuaternion(cap.quaternion).add(cap.position)
+      elbow.set(.46*Math.min(1.7,camera.aspect),-.54,-.22).sub(right.position)
+      right.scale.set(a,elbow.length()/.4,a)
+      right.quaternion.setFromUnitVectors(down,elbow.normalize())
+    }
     // Запястье ведёт, основание телескопического манипулятора всегда
     // за обрезом. Поворот кисти не выносит обрубок предплечья в кадр.
     arm.position.set(...wrist).multiplyScalar(a).applyQuaternion(left.quaternion).add(left.position)
@@ -235,7 +226,7 @@ export function createDarkGearVisual(lighting:ReturnType<typeof lightingUniforms
     arm.scale.set(a,elbow.length()/.4,a)
     arm.quaternion.setFromUnitVectors(down,elbow.normalize())
     const flash=g.lit && !g.recovered && !reduced ? 1-smooth(igniteAt,igniteAt+.21,life) : 0
-    barrel.color.setScalar(g.lit ? 1 : .16)
+    barrel.color.setScalar(g.lit ? 1 : .52)
     palm.color.setRGB(g.lit ? 1 : .34,.37+.6*flash,.34+.61*flash)
     if(g.lit){
       left.localToWorld(tip.set(0,.17,0))

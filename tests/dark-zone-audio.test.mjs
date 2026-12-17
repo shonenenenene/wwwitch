@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { PerspectiveCamera } from 'three'
 import { Soundscape } from '../src/shaft/audio.ts'
-import { lift, liftPose, routeAt } from '../src/shaft/route.ts'
+import { lift, liftPose } from '../src/shaft/route.ts'
 import { weather } from '../src/shaft/journey.ts'
 
 const setup=t=>{
@@ -28,7 +28,7 @@ const setup=t=>{
     currentTime:0,sampleRate:12000,state:'running', destination:node('destination'),
     resume(){}, close(){},
     createGain:()=>node('gain'),createOscillator:()=>node('osc'),createBiquadFilter:()=>node('filter'),
-    createDelay:()=>node('delay'),createStereoPanner:()=>node('pan'),createBufferSource:()=>node('buffer'),
+    createDelay:()=>node('delay'),createConvolver:()=>node('convolver'),createStereoPanner:()=>node('pan'),createBufferSource:()=>node('buffer'),
     createWaveShaper:()=>node('shaper'),createChannelSplitter:()=>node('split'),createChannelMerger:()=>node('merge'),
     createBuffer(channels,length,rate){
       const samples=new Float32Array(length)
@@ -39,7 +39,7 @@ const setup=t=>{
   t.after(()=>delete globalThis.AudioContext)
   const sound=new Soundscape()
   const camera=new PerspectiveCamera()
-  camera.position.set(routeAt(650).x,-42,-650)
+  camera.position.set(-54,-73,-701)
   camera.rotation.set(0,0,0,'YXZ')
   const at=(time,options={})=>{
     ctx.currentTime=time
@@ -51,26 +51,27 @@ const setup=t=>{
 test('Под водой слышны механический фон и редкий пространственный удар, над водой их нет',t=>{
   const {sound,nodes,at,camera}=setup(t)
   sound.toggle(true)
+  camera.position.set(1,-8,-746)
   at(0)
   const zone=sound.darkZone
   assert.equal(zone.machinery.level.gain.value,0)
-  assert.equal(zone.knockAt,undefined)
+  assert.equal(zone.tails.size,0)
   at(1,{underwater:1})
   assert.ok(zone.machinery.level.gain.value>.008)
-  assert.ok(zone.machineryFilter.frequency.value<320,'далёкие насосы глушит толща воды')
-  assert.ok(zone.machineryPan.pan.value>.12,'ближайший насос находится справа')
+  assert.ok(zone.machineryFilter.frequency.value<320,'прессы глушит толща воды')
+  assert.ok(zone.machineryPan.pan.value>.12)
   const before=nodes.length
   at(1.2,{underwater:1})
   assert.equal(nodes.length,before)
-  at(4.4,{underwater:1})
+  at(6.84,{underwater:1})
   const pan=nodes.slice(before).find(node=>node.kind==='pan')
   assert.ok(pan?.pan.value>.12)
   const previous=nodes.length
   camera.rotation.y=Math.PI
-  at(4.5,{underwater:1})
+  at(6.92,{underwater:1})
   assert.ok(pan?.pan.value<-.12,'короткий удар остаётся в мире, а не в одном ухе')
   assert.equal(nodes.length,previous,'удар не повторяется в каждом кадре')
-  at(5)
+  at(7.5)
   assert.equal(zone.machinery.level.gain.value,0)
   sound.close()
 })
@@ -214,5 +215,26 @@ test('Гром с коротким ударом и длинным шумовым
   assert.equal(count(),first)
   frame(6,17.67)
   assert.ok(count()>first)
+  sound.close()
+})
+test('press resonances swell mechanically and fall silent on the surface',t=>{
+  const {sound,nodes,at,camera}=setup(t)
+  sound.toggle(true); camera.position.set(-54,-73,-701)
+  at(.2,{underwater:1}); const zone=sound.darkZone, voice=zone.casingResonance
+  assert.ok(voice); const pitch=voice.source.frequency.value, count=nodes.length
+  at(2.4,{underwater:1,cut:true}); assert.ok(Math.abs(voice.source.frequency.value-pitch)>2)
+  assert.ok(voice.level.gain.value>0 && voice.level.gain.value<.024)
+  assert.equal(nodes.length,count)
+  at(2.5,{underwater:0}); assert.equal(voice.level.gain.value,0)
+  sound.close(); assert.ok(voice.source.disconnected)
+})
+test('sound follows the closest press and height affects distance',t=>{
+  const {sound,at,camera}=setup(t)
+  sound.toggle(true);const amp=()=>sound.darkZone.machinery.level.gain.value
+  camera.position.set(1,-8,-746); at(2,{underwater:1})
+  const near=amp();assert.ok(sound.darkZone.machineryPan.pan.value>.4)
+  camera.position.y=-180; at(2,{underwater:1}); assert.ok(amp()<near*.85)
+  camera.position.set(4,-48,-645); at(2,{underwater:1}); assert.ok(amp()>near*.95)
+  assert.ok(sound.darkZone.machineryPan.pan.value>.4)
   sound.close()
 })

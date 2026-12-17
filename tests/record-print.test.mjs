@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Raycaster, Vector3 } from 'three'
-import { vinyl, vinylSide } from '../src/shaft/vinyl.ts'
+import { pickerVinyl, vinyl, vinylSide } from '../src/shaft/vinyl.ts'
 import { paintRecord, paintSleeve, recordDisplay } from '../src/shaft/layers/recordPrint.ts'
 import { recordShelfSlot } from '../src/shaft/recordShelf.ts'
 import { garage } from './garage-fixture.mjs'
@@ -106,7 +106,7 @@ test('Атлас не загружает обложки, а запоздалый
 test('Фотография на конверте целая, потёртости повторяются и растут с утратой подписей',()=>{
   const photo={naturalWidth:512,naturalHeight:288}
   const marks=[]
-  for(const rec of [vinyl[0],vinyl[2],vinyl[8]]){
+  for(const rec of [vinyl[0],vinyl[7],vinyl[8]]){
     const {ctx,ink,text,pictures}=observe()
     paintSleeve(ctx,rec,photo,384)
     assert.equal(pictures.length,1)
@@ -173,4 +173,22 @@ test('№02 подписана «панус кнудсон» на настоящ
   assert.ok(text.includes('панус кнудсон'))
   assert.ok(text.includes('самокат альтушка'))
   assert.ok(!text.includes('анус кнудсон'))
+})
+
+test('Фото на видимых конвертах 03, 04, 06 заполняют обложку без полей и растяжения',()=>{
+  const focalTops=new Map([[3,48],[4,40],[6,72]])
+  assert.deepEqual([...focalTops.keys()].map(n=>pickerVinyl[n-1].id),['02','03','07'])
+  const photo={naturalWidth:384,naturalHeight:512}
+  for(const [i,record] of pickerVinyl.entries()){
+    const {ctx,pictures}=observe()
+    paintSleeve(ctx,record,photo,384)
+    const [sx,sy,sw,sh,dx,dy,dw,dh]=pictures[0].coords
+    if(focalTops.has(i+1)){
+      assert.deepEqual([sx,sy,sw,sh],[0,focalTops.get(i+1),384,384])
+      assert.deepEqual([dx,dy,dw,dh],[-46,-46,92,92])
+    }else{
+      assert.deepEqual([sx,sy,sw,sh],[0,0,384,512])
+      assert.ok(Math.abs(dw/dh-.75)<1e-8 && dw<92)
+    }
+  }
 })

@@ -15,6 +15,7 @@ import { RecordPicker } from './RecordPicker'
 import { createPickerPointerGate } from './shaft/pickerPointer'
 import { createRecordFlipGate } from './shaft/recordFlipGate'
 import { capacity, createDarkGear, resetDarkGear } from './shaft/darkGear'
+import { devLocations, placeAtDevLocation } from './shaft/devLocations'
 import { DarkPanel, type DarkHud, type DarkInput } from './shaft/DarkPanel'
 import { Start } from './intro/Start'
 import s from './App.module.css'
@@ -156,10 +157,8 @@ export default function App() {
     sound.ejectRecord()
     setDeck({ record: next, readError: false })
   }
-  function home() {
+  function clearSessionMenus() {
     if (treeOpen.current) finishTreeInspection()
-    reset(player, input, 0)
-    resetDarkGear(gear)
     setDarkHud(null)
     setLiftStatus(null)
     interruptedLanding.current = false
@@ -167,8 +166,22 @@ export default function App() {
     setFound(true)
     changeRecord(null)
     setItem(null)
+  }
+  function home() {
+    reset(player, input, 0)
+    resetDarkGear(gear)
+    clearSessionMenus()
     setLayer(0)
     setMode('title')
+  }
+  function openDevLocation(destination:(typeof devLocations)[number]) {
+    if (!import.meta.env.DEV || failed || !ready) return
+    placeAtDevLocation(player,input,gear,destination)
+    darkInput.take=darkInput.holding=darkInput.release=darkInput.cancel=false
+    clearSessionMenus()
+    tour.seek=true
+    setLayer(destination.layer)
+    start('play',null,true)
   }
   function open(p: Page) {
     pause()
@@ -259,11 +272,11 @@ export default function App() {
     setAudio(!enabled)
     sound.toggle(!enabled && !failed && mode !== 'pause', record)
   }
-  function start(next: 'play' | 'tour', selected = record) {
+  function start(next: 'play' | 'tour', selected = record, skipLanding = false) {
     if (failed || !ready) return
     tour.source = next
     setPanel(null)
-    const deploy = next === 'play' && !reduced &&
+    const deploy = next === 'play' && !skipLanding && !reduced &&
       (mode === 'title' || (mode === 'pause' && interruptedLanding.current))
     setMode(deploy ? 'landing' : next)
     if (audio === undefined) setAudio(true)
@@ -502,6 +515,15 @@ export default function App() {
             <button className={s.secondary} onClick={home}>В меню</button>
           </div>
         </section>}
+        {import.meta.env.DEV && menu && !failed &&
+          <details className={s.devLocations} onKeyDown={ev=>{if(ev.key==='Enter')ev.stopPropagation()}}>
+            <summary>Локации · DEV</summary>
+            <div className={s.devLocationOptions} role="group" aria-label="Выбор локации">
+              {devLocations.map(destination=>
+                <button type="button" key={destination.checkpoint} disabled={!ready}
+                  onClick={()=>openDevLocation(destination)}>{destination.label}</button>)}
+            </div>
+          </details>}
         <footer className={s.footer}>
           <div className={s.tools}>
             {audioButton}

@@ -1,4 +1,4 @@
-import { checkpoints, clamp, exit, routeAt, waterLevel } from './route.ts'
+import { checkpoints, clamp, exit, routeAt, waterfall, waterLevel } from './route.ts'
 import type { Player, Input } from './motion.ts'
 
 export const intake = 535
@@ -6,8 +6,7 @@ export const pipeMouth = 572
 
 export const swimmingAt = (s:number) => s >= intake && s < exit
 
-// В воде маршрут задаёт ось напорной трубы, не пол. Дно, боковые скосы
-// и верхняя кромка в меше и коллизиях читают один профиль.
+// Profile of the old service duct, retained for the ramp out of the tiled hall.
 export function swimProfile(s:number){
   const {x,y,width,span}=routeAt(s)
   const extent=(width:number,y:number)=>Math.max(0,Math.min(width*.46,(waterLevel-y-1.7)*.85))
@@ -15,32 +14,62 @@ export function swimProfile(s:number){
   return {x,eye:y+1.7,half:width*.5,rise:a+(b-a)*clamp((s-span.s)/(span.to-span.s))}
 }
 
+// Past the lip the current carries the player along the same parabola as the
+// falling sheet. There is no input requirement or way to swim back up the jet.
+function swept(p:Player,dt:number){
+  const next=Math.min(waterfall.pool,-p.z+waterfall.speed*dt)
+  const {y}=routeAt(next)
+  p.x*=Math.exp(-dt*1.6)
+  p.y=y
+  p.z=-next
+  p.vx=p.vy=p.vz=0
+  p.grounded=p.falling=false
+  p.grace=0
+}
+
 export function propel(p:Player, input:Input, dt:number){
+  input.jump=false
+  if(-p.z>=waterfall.lip && -p.z<waterfall.pool){
+    swept(p,dt)
+    return
+  }
   const {forward,side,pitch,yaw}=input
   const thrust=forward*Math.cos(pitch)
   const up=input.vertical || forward*Math.sin(pitch)
-  const speed=(input.run || input.waterBoost ? 14.5 : 7.5)/Math.max(1,Math.hypot(thrust,side,up))
+  const speed=(input.run || input.waterBoost ? 14.5 : 8.6)/Math.max(1,Math.hypot(thrust,side,up))
   const sin=Math.sin(yaw),cos=Math.cos(yaw)
   const response=-Math.expm1(-5.4*dt)
   p.vx+=((side*cos-thrust*sin)*speed-p.vx)*response
   p.vz+=((-side*sin-thrust*cos)*speed-p.vz)*response
   p.vy+=(up*speed-p.vy)*response
-  input.jump=false
-
-  const s=clamp(-p.z-p.vz*dt,intake,exit)
-  const {x,eye,half,rise}=swimProfile(s)
-  const dx=p.x+p.vx*dt-x
-  const offset=clamp(dx,.55-half,half-.55)
-  const corner=Math.max(0,Math.abs(offset)/half-.68)
-  const ceiling=Math.max(0,rise*(1-corner)-.53)
-  const dy=p.y+p.vy*dt+1.7-eye
-  const height=clamp(dy,-ceiling,ceiling)
-  if(offset!==dx)p.vx=0
-  if(height!==dy)p.vy=0
-  if(s===intake)p.vz=Math.min(0,p.vz)
+  const inPool=-p.z>=waterfall.pool
+  const s=clamp(-p.z-p.vz*dt,inPool?waterfall.pool:intake,inPool?exit:waterfall.lip)
+  const axis=routeAt(s)
+  const radius=axis.width*.5-.78
+  const vertical=inPool ? Math.min(1.19,(exit-s)*.16) : Math.min(radius,(waterfall.lip-s)*.44)
+  let dx=p.x+p.vx*dt-axis.x,dy=p.y+p.vy*dt-axis.y
+  // The current carries the swimmer through bends when looking straight ahead.
+  // Releasing forward leaves the player free to hover and inspect machinery.
+  const drift=Math.exp(-Math.max(0,-p.vz)*dt*.21)
+  if(forward>0 && !side)dx*=drift
+  if(forward>0 && !up)dy=(dy+axis.y-routeAt(-p.z).y)*drift
+  const length=Math.hypot(dx,dy)
+  if(length>radius){
+    const outward=Math.max(0,(p.vx*dx+p.vy*dy)/length)
+    p.vx-=outward*dx/length
+    p.vy-=outward*dy/length
+    dx*=radius/length
+    dy*=radius/length
+  }
+  if(Math.abs(dy)>vertical){
+    dy=Math.sign(dy)*vertical
+    p.vy=0
+  }
+  if(s===intake || s===waterfall.pool)p.vz=Math.min(0,p.vz)
+  if(!inPool)dx=clamp(dx,-(waterfall.lip-s)*.7,(waterfall.lip-s)*.7)
   p.z=-s
-  p.x=x+offset
-  p.y=eye+height-1.7
+  p.x=axis.x+dx
+  p.y=axis.y+dy
   p.falling=false
   p.grounded=s===exit
   p.grace=p.grounded ? .09 : 0

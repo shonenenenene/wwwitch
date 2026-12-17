@@ -2,7 +2,7 @@ import { Group, LineSegments, Mesh, MeshBasicMaterial, Points, Texture, type Buf
 import { Batch, type XYZ } from './batch'
 import { dust, lights, makeSky } from './air'
 import { makeMaterials, yardMaterials } from './materials'
-import { drain, lift, sections, routeAt } from './route'
+import { drain, smooth, stairTop, end, lift, waterfall, sections, routeAt } from './route'
 import type { Weather } from './journey'
 import { waterFeatures } from './water'
 import { yardWind } from './layers/yardWind'
@@ -32,9 +32,12 @@ import { trailer, type CabinAtlas } from './cabin'
 import { liftShaft, mountLiftCar } from './layers/lift'
 import { landingHall } from './layers/liftLanding'
 import { landingPoster } from './layers/landingPoster'
-import { skyline, submerged } from './layers/structures'
+import { skyline } from './layers/structures'
+import { createPoolIntake } from './layers/poolIntake'
+import { createDisposal } from './layers/disposal'
 import { createArc } from './cableArc'
 import { createShaftBolt } from './stormBolt'
+import { createFlareCollision } from './flareCollision'
 import { blackDeck, canyon } from './layers/blackShaft'
 
 export type Kit = {
@@ -192,15 +195,18 @@ export function buildShaft(atlas: CabinAtlas, model: Garage, room: BufferGeometr
   const landing = zone(lift.entry, 69, 0, landingHall, mats.shaftConcrete)
   landing.add(landingPoster(mats.lighting))
   // The lower canyon wall would close the fog slit behind the upper footbridge.
-  zone(lift.entry, 620, 0, kit => {
+  const blackGeometry = zone(lift.entry, 620, 0, kit => {
     blackDeck(kit)
     canyon(kit)
   }, mats.shaftConcrete)
-  zone(420, 1050, 1, kit => {
-    submerged(kit)
-  })
-  zone(720, 1550, 2, kit => {
-    path(kit, 884, 1400)
+  const flareCollision=createFlareCollision(
+    blackGeometry.children.flatMap(o=>o instanceof Mesh ? [o.geometry] : [])
+  )
+  const intake=createPoolIntake(true)
+  const disposal=createDisposal()
+  root.add(intake.root,disposal.root)
+  zone(795, end+50, 2, kit => {
+    path(kit, stairTop, end+8)
     skyline(kit)
   })
 
@@ -214,7 +220,8 @@ export function buildShaft(atlas: CabinAtlas, model: Garage, room: BufferGeometr
     root,
     ripple: water.ripple,
     recordLighting: mats.lighting,
-    update(time: number, height: number, reduced: boolean, w: Weather, cut: boolean, record:VinylRecord|null=null, cart?:TreeCart, motion?: RecordMotion) {
+    flareCollision,
+    update(time: number, height: number, reduced: boolean, w: Weather, cut: boolean, record:VinylRecord|null=null, cart?:TreeCart, motion?: RecordMotion, machineTime=time) {
       const { s } = w
       const shaftUnlit = w.descent===1 && s>=lift.exit && s<drain
       updateCar(w)
@@ -235,10 +242,14 @@ export function buildShaft(atlas: CabinAtlas, model: Garage, room: BufferGeometr
       const { lighting } = mats
       lighting.seconds.value = time
       chargeGlass.color.setRGB(.63 + .12*w.gate, .45 + .22*w.gate, .29 + .14*w.gate)
-      lighting.climate.value.set(w.garden, w.water, w.dawn, w.flash)
+      // See daylight through the pipe mouth while the camera is still submerged.
+      const through=smooth(791,waterfall.lip,s)*(1-smooth(waterfall.lip,waterfall.impact,s))*w.water
+      lighting.climate.value.set(w.garden,w.water-through,w.dawn+through,w.flash)
       sky.material.uniforms.stormBolt.value.set(w.bolt, w.storm?.bearing ?? 0)
       stormSpan.update(w)
       water.update(time, height, reduced, w, cut)
+      intake.update(time,1,s,reduced)
+      disposal.update(machineTime,s,height,reduced)
       motes.visible = !reduced && w.rain < .25 && !shaftUnlit
       motes.material.uniforms.time.value = time
       for (const beacon of beacons) {
@@ -251,6 +262,8 @@ export function buildShaft(atlas: CabinAtlas, model: Garage, room: BufferGeometr
     },
     dispose() {
       water.dispose()
+      root.remove(intake.root)
+      intake.dispose()
       const materials = new Set<Material>([mats.stone,mats.plain,mats.leaves,...mats.numbers])
       root.traverse(obj => {
         if (obj instanceof Mesh || obj instanceof Points || obj instanceof LineSegments) {

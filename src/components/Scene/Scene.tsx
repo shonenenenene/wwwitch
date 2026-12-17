@@ -1,3 +1,4 @@
+import { tremor } from '@/shaft/presses'
 import { use, useEffect, useLayoutEffect, useRef, type RefObject } from 'react'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { PerspectiveCamera, type BufferGeometry } from 'three'
@@ -6,14 +7,15 @@ import { createBonsaiInspection, type TreeInspection } from '@/shaft/bonsaiInspe
 import { loadCabinAtlas, loadCabinModel, type CabinAtlas } from '@/shaft/cabin'
 import { loadGarage, type Garage } from '@/shaft/garage'
 import { droneView, flightDuration, landingDuration } from '@/intro/flight'
-import { advanceTour, duration, tourView, usesTourCamera, type Mode } from '@/shaft/tour'
+import { advanceTour, duration, tourPressTime, tourView, usesTourCamera, type Mode } from '@/shaft/tour'
 import { starterHeight } from '@/shaft/starter'
-import { drain, end, layerAt, lift } from '@/shaft/route'
+import { checkpoints, drain, end, layerAt, lift, smooth, waterfall } from '@/shaft/route'
 import { reachableItem } from '@/shaft/treeCart'
 import { stepInWater, waterTransition, weather, type Weather } from '@/shaft/journey'
 import { reset, step, liftPanel, type Input, type Player } from '@/shaft/motion'
 import type { Soundscape } from '@/shaft/audio'
 import { flareGate, shade, stepDarkGear, type DarkGear } from '@/shaft/darkGear'
+import { throwSway } from '@/shaft/svetochMotion'
 import { createDarkGearVisual } from '@/shaft/darkGearVisual'
 import type { DarkHud, DarkInput } from '@/shaft/DarkPanel'
 import type { VinylRecord } from '@/shaft/vinyl'
@@ -73,10 +75,15 @@ function Shaft({ mode, input, player, reduced, sound, gear, darkInput, onDarkHud
   // В режиме проверки Playwright продвигает те же кадры, что и обычный рендер.
   useEffect(() => {
     if (!manualFrames) return
-    const debug = window as Window & { advanceTime?: (ms: number) => void, render_game_to_text?: () => string }
+    const debug = window as Window & { advanceTime?: (ms: number) => void, render_game_to_text?: () => string, seekPlayCheckpoint?:(index:number)=>boolean }
     debug.advanceTime = ms => {
       const count = Math.max(1, Math.ceil(ms / 100))
       for (let i = 0; i < count; i++) advance(clock.elapsedTime + ms / count / 1000)
+    }
+    debug.seekPlayCheckpoint = index => {
+      if(mode!=='play' || !Number.isInteger(index) || index<0 || index>=checkpoints.length)return false
+      reset(player,input,index); input.forward=input.side=0; input.run=false; tour.seek=true
+      return true
     }
     debug.render_game_to_text = () => JSON.stringify({
       mode, record: record?.id ?? null, picker: !!picker, layer: lastLayer.current, axes: 'metres, +Y up, -Z forward', flight: flight.current,
@@ -91,10 +98,11 @@ function Shaft({ mode, input, player, reduced, sound, gear, darkInput, onDarkHud
     })
     if (!ready.current) debug.advanceTime(0)
     return () => {
+      delete debug.seekPlayCheckpoint
       delete debug.advanceTime
       delete debug.render_game_to_text
     }
-  }, [advance, camera, clock, mode, player, tour, gear, record, picker, treeInspection, bonsaiLook])
+  }, [advance, camera, clock, mode, player, input, tour, gear, record, picker, treeInspection, bonsaiLook])
 
   useLayoutEffect(() => {
     setDpr(Math.min(.86, 800 / size.height, 1536 / size.width))
@@ -190,7 +198,7 @@ function Shaft({ mode, input, player, reduced, sound, gear, darkInput, onDarkHud
       }
     }
     if(mode==='play'){
-      if(stepDarkGear(gear,dt,player,{...darkInput,yaw:input.yaw,pitch:input.pitch},fell)){
+      if(stepDarkGear(gear,dt,player,{...darkInput,yaw:input.yaw,pitch:input.pitch},fell,world.flareCollision)){
         reset(player,input,1)
         darkInput.holding=false
         fell=true
@@ -212,7 +220,14 @@ function Shaft({ mode, input, player, reduced, sound, gear, darkInput, onDarkHud
       // Ноги идут по отдельным проступям, взгляд плавно проходит перепад.
       const base=player.grounded && -player.z<lift.entry ? starterHeight(player.x,player.z,true) : player.y
       camera.position.set(player.x, 1.7 + base + bob, player.z)
-      camera.rotation.set(input.pitch, input.yaw, 0, 'YXZ')
+      const fall = reduced ? 0 : smooth(waterfall.lip-3,waterfall.lip+18,-player.z)
+        *(1-smooth(waterfall.impact-4,waterfall.pool,-player.z))
+      camera.rotation.set(input.pitch - fall*Math.max(0, .68+input.pitch*.6), input.yaw, 0, 'YXZ')
+    }
+    if (!reduced && mode === 'play' && gear.active && (gear.charge || gear.swing || gear.drawDelay)) {
+      const sway=throwSway(gear)
+      camera.rotation.x+=sway.pitch
+      camera.rotation.z+=sway.roll
     }
     const fov = mode === 'play'
       ? bonsaiLook.frame(camera,dt,treeInspection==='looking',reduced,player.cart,74)
@@ -230,6 +245,12 @@ function Shaft({ mode, input, player, reduced, sound, gear, darkInput, onDarkHud
     }
     const settled=sleeves?.settledFlip
     if(mode==='play' && picker && settled && settled===picker.turn04)onPickerFlipSettled(settled)
+    const machineTime=mode==='tour' ? tourPressTime(tour.time) : time.current
+    if(!reduced && -camera.position.z>535 && -camera.position.z<waterfall.lip){
+      const shake=tremor(machineTime,-camera.position.z)
+      camera.position.y+=shake.y
+      camera.rotation.z+=shake.roll
+    }
     const { x, y, z } = camera.position
     const s = -z
     // До закрытия входа игрок может отказаться от спуска и уйти на остров.
@@ -262,8 +283,8 @@ function Shaft({ mode, input, player, reduced, sound, gear, darkInput, onDarkHud
     const activeRecord=mode==='play' && !fell && layer===0 ? record : null
     if (record && !activeRecord) onEject()
     sound.update(atmosphere, openingGate, camera, time.current, activeRecord, cart)
-    sound.updateDarkZone(inShaft || atmosphere.water>.02 ? { time:time.current,
-      underwater:atmosphere.water,inHand:inShaft && gear.lit,lights:inShaft ? gear.lights : undefined,
+    sound.updateDarkZone(inShaft || (atmosphere.water>.02 && s<waterfall.lip) ? { time:time.current,
+      underwater:atmosphere.water,machineTime,cut:transition==='cut',inHand:inShaft && gear.lit,lights:inShaft ? gear.lights : undefined,
     } : null,camera)
     if(inShaft){
       if(gear.landed)sound.darkCue('land',gear.landed)
@@ -273,7 +294,7 @@ function Shaft({ mode, input, player, reduced, sound, gear, darkInput, onDarkHud
     }
     previous.current = atmosphere
     tour.seek = false
-    const spark=world.update(reduced ? 0 : time.current, gl.domElement.height, reduced, atmosphere, transition === 'cut', activeRecord, cart, activeRecord ? sound.recordMotion : undefined)
+    const spark=world.update(reduced ? 0 : time.current, gl.domElement.height, reduced, atmosphere, transition === 'cut', activeRecord, cart, activeRecord ? sound.recordMotion : undefined, machineTime)
     if(inShaft && spark)sound.darkCue('arc',spark)
   })
   return null

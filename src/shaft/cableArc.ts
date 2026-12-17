@@ -2,10 +2,10 @@ import { AdditiveBlending, BufferGeometry, Float32BufferAttribute, Points, Shade
 import { faults } from './layers/blackShaft.ts'
 import { smooth } from './route.ts'
 
-// Раз в одиннадцать секунд пробой уходит по линии вперёд. Между волнами
+// Раз в девять секунд пробой уходит по линии вперёд. Между волнами
 // два слабых одиночных разряда. Только один локальный источник и один draw.
-const beats=[0,.60,1.22,1.83,4.76,8.07]
-const period=11.4
+const beats=[0,.60,1.22,1.83,4.18,6.83]
+const period=9.16
 
 export function createArc(light:Vector4){
   const u={age:{value:0},height:{value:0},power:{value:0}}
@@ -93,7 +93,7 @@ export function createArc(light:Vector4){
     const f=faults[first+offset] ?? (wave ? undefined : faults[first])
     if(!f)return
     const distance=Math.abs(s+f.z)
-    const power=wave ? .88+.52*smooth(14,58,distance) : .48
+    const power=wave ? .88+.52*smooth(14,58,distance) : .55
     mesh.position.set(f.x,f.y,f.z)
     mesh.visible=true
     u.age.value=age

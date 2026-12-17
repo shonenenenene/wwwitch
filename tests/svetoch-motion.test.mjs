@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Matrix4, PerspectiveCamera, Vector3 } from 'three'
 import { createDarkGear, stepDarkGear, flareBag, swingTime } from '../src/shaft/darkGear.ts'
+import { throwSway } from '../src/shaft/svetochMotion.ts'
 import { createDarkGearVisual } from '../src/shaft/darkGearVisual.ts'
 import { lift, routeAt } from '../src/shaft/route.ts'
 import { lightingUniforms } from '../src/components/Scene/ps1.ts'
@@ -47,16 +48,23 @@ test('Чирканье остаётся внизу сбоку, после нег
   for(const a of [16/9,390/710]){
     const {g,hand,frame,tip}=setup(t,a)
     frame(.01,{take:true})
+    const cap=hand.parent.getObjectByName('IgnitionCap')
     let strike,ignition
     for(let i=0;i<60;i++){
       frame()
-      if(g.struck)strike=tip()
+      if(g.struck){
+        strike=tip()
+        assert.ok(cap?.visible)
+        const contact=cap.localToWorld(new Vector3())
+        assert.ok(contact.distanceTo(hand.localToWorld(new Vector3(0,.17,0)))<.03)
+      }
       if(g.ignited)ignition=tip()
     }
     for(const p of [strike,ignition]){
       assert.ok(p.x<-.14 && p.x>-.98 && p.y<-.59 && p.y>-.99,JSON.stringify(p))
     }
     assert.ok(ignition.x<strike.x-.09)
+    assert.ok(!cap.visible)
     assert.ok(hand.position.y>.055 && hand.rotation.z<-.68)
     assert.ok(tip().x<-.2 && tip().y<.8)
   }
@@ -69,6 +77,8 @@ test('Взмах отпускает светоч без скачка; кувыр
     for(let i=0;i<60;i++)frame()
     p.z=-74;p.y=routeAt(74).y
     for(let i=0;i<charge*60;i++)frame(1/60,{holding:true})
+    if(charge>1)assert.ok(hand.position.z>.06,'кисть за левым плечом')
+    else assert.ok(hand.position.z<-.2)
     const before=hand.position.y
     frame(.01,{release:true})
     frame(swingTime*.38)
@@ -118,18 +128,18 @@ test('Уже горящий светоч поднимается из-за кра
   assert.ok(tip().y>.12)
 })
 
-test('На взмахе фитиль остаётся в кадре, а основание предплечья уходит за край',t=>{
+test('При замахе фитиль уходит за плечо и возвращается до выпуска, а основание предплечья уходит за край',t=>{
   for(const a of [16/9,390/710]){
     const {v,hand,frame,camera,tip}=setup(t,a)
     frame(.01,{take:true})
     for(let i=0;i<60;i++)frame()
     for(let i=0;i<80;i++)frame(1/60,{holding:true})
     frame(.01,{release:true})
-    for(let i=0;i<11;i++){
-      frame(1/60)
-      const end=tip()
-      assert.ok(Math.abs(end.y)<.94 && Math.abs(end.x)<.95,JSON.stringify(end))
-    }
+    assert.ok(tip().z>1)
+    for(let i=0;i<10;i++)frame(1/60)
+    const end=tip()
+    assert.ok(Math.abs(end.y)<.94 && Math.abs(end.x)<.95,JSON.stringify(end))
+    frame(1/60)
     const arm=v.root.getObjectByName('LeftForearm')
     const wrist=hand.localToWorld(new Vector3(-.04,-.071,.014))
     assert.ok(arm.getWorldPosition(new Vector3()).distanceTo(wrist)<.001)
@@ -185,4 +195,19 @@ test('Стены, потолок и задняя створка удержива
       frame(.1)
     }
   }
+})
+
+test('Камера мягко кивает, совпадает с прицелом в момент выпуска и успокаивается',t=>{
+  const {g,frame}=setup(t)
+  frame(.01,{take:true})
+  for(let i=0;i<144;i++)frame(1/60,{holding:true})
+  frame(.01,{release:true})
+  frame(swingTime/2)
+  assert.ok(throwSway(g).pitch>0)
+  frame(swingTime/2)
+  assert.deepEqual(throwSway(g),{pitch:0,roll:0})
+  frame(.1)
+  assert.ok(throwSway(g).pitch<0)
+  frame(.25)
+  assert.deepEqual(throwSway(g),{pitch:0,roll:0})
 })
