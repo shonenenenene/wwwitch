@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useLayoutEffect, useReducer, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react'
-import { recordRows, recordText, vinyl, vinylSide, type VinylRecord, type VinylSide } from './shaft/vinyl'
+import { pickerVinyl, recordNumber, recordRows, recordSlotIndex, recordText, vinylSide, type VinylRecord, type VinylSide } from './shaft/vinyl'
 import { recordFlipControl, recordSize, recordSlot } from './shaft/vinylPickerLayout'
 import { initialVinylAttention, sleeveArrived, vinylAttention, visibleVinylAttention } from './shaft/vinylAttention'
 import { station04 } from './shaft/station04'
@@ -10,7 +10,8 @@ type Props = {
   leaving: boolean
   arrived: number
   side04: VinylSide
-  onFlip: () => void
+  flipLocked: boolean
+  onFlip: () => boolean
   onHover: (id: string | null) => void
   onSelect: (record: VinylRecord) => void
   onEject: () => void
@@ -19,7 +20,7 @@ type Props = {
   onSound: () => void
 }
 
-export function RecordPicker({record,leaving,arrived,side04,onFlip,onHover,onSelect,onEject,onClose,enabled,onSound}:Props) {
+export function RecordPicker({record,leaving,arrived,side04,flipLocked,onFlip,onHover,onSelect,onEject,onClose,enabled,onSound}:Props) {
   const panel = useRef<HTMLDivElement>(null)
   const buttons = useRef<Array<HTMLButtonElement | null>>([])
   const [attention, attend] = useReducer(vinylAttention,initialVinylAttention)
@@ -45,7 +46,7 @@ export function RecordPicker({record,leaving,arrived,side04,onFlip,onHover,onSel
   useLayoutEffect(() => {
     attend({type:'reset'})
     if (leaving) return
-    const active = record ? vinyl.findIndex(item=>item.id===record.id) : -1
+    const active = recordSlotIndex(record)
     buttons.current[Math.max(0,active)]?.focus({preventScroll:true})
     // Focus when opening, not when a record ends or is ejected.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -55,7 +56,7 @@ export function RecordPicker({record,leaving,arrived,side04,onFlip,onHover,onSel
   const side = recordSize(aspect)*viewport.height
   const indicated = leaving ? -1 : visibleVinylAttention(attention, arrived)
   const [deckFirst,deckSecond] = record ? recordRows(record) : []
-  useLayoutEffect(() => { onHover(vinyl[indicated]?.id ?? null) }, [indicated,onHover])
+  useLayoutEffect(() => { onHover(pickerVinyl[indicated]?.id ?? null) }, [indicated,onHover])
 
   function trackPointer(event:PointerEvent<HTMLDivElement>) {
     const button = event.target instanceof Element && event.target.closest<HTMLButtonElement>('[data-sleeve-index]')
@@ -79,7 +80,7 @@ export function RecordPicker({record,leaving,arrived,side04,onFlip,onHover,onSel
     const delta = ({ArrowLeft:-1,ArrowRight:1,ArrowUp:-3,ArrowDown:3} as Record<string,number>)[event.key]
     if (delta !== undefined) {
       event.preventDefault()
-      const next = (index+delta+vinyl.length)%vinyl.length
+      const next = (index+delta+pickerVinyl.length)%pickerVinyl.length
       attend({type:'keys',index:next})
       buttons.current[next]?.focus()
     }
@@ -98,9 +99,11 @@ export function RecordPicker({record,leaving,arrived,side04,onFlip,onHover,onSel
         <span aria-hidden="true">×</span><kbd>Esc</kbd>
       </button>
     </header>
-    {vinyl.map((item,index) => {
+    {pickerVinyl.map((item,index) => {
       const [x,y] = recordSlot(index,aspect)
       const face=vinylSide(item,side04)
+      const number=recordNumber(item)
+      const slotId='record-slot-'+item.id
       const double=item.side==='A'
       const [first,second] = recordRows(face)
       const active=record===face
@@ -111,13 +114,15 @@ export function RecordPicker({record,leaving,arrived,side04,onFlip,onHover,onSel
       const leftEdge=x*viewport.width-side*.55
       const flip=double ? recordFlipControl(viewport.width,viewport.height,index) : null
       return <Fragment key={item.id}>
-      {flip && <button className={s.flipSide} type="button" disabled={!seated} data-spinning={flipSpinning}
+      {flip && <button className={s.flipSide} type="button" disabled={!seated} aria-disabled={flipLocked} data-spinning={flipSpinning}
         style={{left:flip.left,top:flip.top,width:flip.size,height:flip.size}}
-        aria-label={'Перевернуть пластинку 04 на сторону '+opposite}
-        aria-controls="record-slot-04" onClick={()=>{
+        aria-label={'Перевернуть пластинку №'+number+' на сторону '+opposite}
+        aria-controls={slotId} onKeyDown={event=>{
+          if (event.repeat && (event.key==='Enter' || event.key===' '))event.preventDefault()
+        }} onClick={()=>{
+          if (!onFlip()) return
           if (!matchMedia('(prefers-reduced-motion: reduce)').matches)setFlipSpinning(true)
           setFlipTurns(turns=>turns+1)
-          onFlip()
         }}>
         <span className={s.flipGlyph} aria-hidden="true"
           style={{left:flip.iconX,top:flip.iconY,width:flip.iconSize,height:flip.iconSize}}>
@@ -129,20 +134,20 @@ export function RecordPicker({record,leaving,arrived,side04,onFlip,onHover,onSel
           </svg>
         </span>
       </button>}
-      <button ref={el => {buttons.current[index]=el}} type="button" id={'record-slot-'+item.id}
+      <button ref={el => {buttons.current[index]=el}} type="button" id={slotId}
         className={s.sleeveHit} style={{left:leftEdge,top:y*100+'%',width:Math.min(side*1.58,viewport.width*.315),
           height:side*1.04,animationDelay:(345+index*38)+'ms','--sleeve-side':side+'px'} as CSSProperties}
         data-sleeve-index={index} data-keyboard={attention.source==='keys' && indicated===index}
         data-arrived={seated} data-side={face.side}
         onPointerLeave={event=>{if(event.pointerType!=='touch')attend({type:'leave',index})}}
-        aria-pressed={active} aria-label={(active ? 'В проигрывателе: ' : 'Поставить пластинку: ')+recordText(face)+
+        aria-pressed={active} aria-label={(active ? 'В проигрывателе: №' : 'Поставить пластинку №')+number+', '+recordText(face)+
           (face.side ? ', сторона '+face.side : '')+(!active && playingSide ? '; сейчас играет сторона '+playingSide : '')}
         onClick={()=>onSelect(face)}>
         {onDeck && <span className={s.activeOutline} style={{width:side*1.10}} aria-hidden="true">
           <span className={s.playing}><i/>В проигрывателе{playingSide && <b>Играет {playingSide}</b>}</span>
         </span>}
         <span className={s.copy} style={{width:side*1.10}} aria-hidden="true">
-          <small>{item.id}{face.side && <em className={s.sideStamp}> · {face.side}</em>} <b>/</b> {first}</small>{second && <strong>{second}</strong>}
+          <small>{number}{face.side && <em className={s.sideStamp}> · {face.side}</em>} <b>/</b> {first}</small>{second && <strong>{second}</strong>}
         </span>
       </button>
       </Fragment>
@@ -158,7 +163,7 @@ export function RecordPicker({record,leaving,arrived,side04,onFlip,onHover,onSel
       </div>
       <button type="button" className={s.eject} disabled={!record} onClick={()=>{
         onEject()
-        buttons.current[Math.max(0,(record ? vinyl.findIndex(item=>item.id===record.id) : -1))]?.focus()
+        buttons.current[Math.max(0,recordSlotIndex(record))]?.focus()
       }}><svg aria-hidden="true" viewBox="0 0 16 16" width="17" height="17"><path d="M3 9 8 3l5 6ZM3 12h10"
         fill="none" stroke="currentColor" strokeWidth="1.3"/></svg>Снять пластинку</button>
       <button type="button" className={s.sound} onClick={onSound} aria-pressed={enabled}>

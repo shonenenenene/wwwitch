@@ -5,7 +5,7 @@ import {
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { pivotPoint, repairShedSite } from '../../shaft/repairYard.ts'
 import { deckHeight } from '../../shaft/starter.ts'
-import { vinyl, vinylSide, type VinylRecord, type VinylSide } from '../../shaft/vinyl.ts'
+import { pickerVinyl, recordSlotIndex, vinylSide, type VinylRecord, type VinylSide } from '../../shaft/vinyl.ts'
 import { paintRecord, paintSleeve, recordRegions } from '../../shaft/layers/recordPrint.ts'
 import { recordShelfSlot } from '../../shaft/recordShelf.ts'
 import { recordSize, recordSlot } from '../../shaft/vinylPickerLayout.ts'
@@ -13,7 +13,7 @@ import { applyPS1Material, type lightingUniforms } from './ps1.ts'
 
 export type RecordPicker = { hovered:string|null, side04?:VinylSide, turn04?:number }
 
-const shelf=vinyl.map((_,i)=>{
+const shelf=pickerVinyl.map((_,i)=>{
   const [u,y,v]=recordShelfSlot(i)
   const [x,z]=pivotPoint(repairShedSite,u,v)
   return new Vector3(x,deckHeight+y,z)
@@ -21,6 +21,7 @@ const shelf=vinyl.map((_,i)=>{
 const spine=new Quaternion().setFromAxisAngle(new Vector3(0,1,0),repairShedSite.yaw-Math.PI/2)
 const sleeveSide=.31
 const duration=.90
+const hoverRollTime=.72
 
 // Пока диск лежит в гараже, бумага освещается тем же небом и уходит в тот же туман,
 // что и вся сценка. Ближе к объективу проявляется исходный цвет полиграфии.
@@ -145,7 +146,7 @@ export function createRecordFlight(lighting?:ReturnType<typeof lightingUniforms>
   const twoFaces=mergeGeometries([faceA,faceB],true)
   faceA.dispose()
   faceB.dispose()
-  const albums=vinyl.map((record,i)=>album(record,i,box,circle,twoFaces,lighting))
+  const albums=pickerVinyl.map((record,i)=>album(record,i,box,circle,twoFaces,lighting))
   const reversible=albums.findIndex(item=>item.back!==null)
   for(const item of albums){
     restore(item)
@@ -154,6 +155,7 @@ export function createRecordFlight(lighting?:ReturnType<typeof lightingUniforms>
   const aim=new Matrix4(), facing=new Quaternion(), end=new Vector3()
   let elapsed=0, speed=0, idle=0, startedSleeves=false, startedDiscs=false
   let arrived=0, turn=0, turnTo=0, serial=0
+  let hoverRoll=1, hoverQueued=false, hadHover=false
   let preview:number|null=null
   let selected:string|null=null
   let front=0, stackTurn=0
@@ -205,7 +207,7 @@ export function createRecordFlight(lighting?:ReturnType<typeof lightingUniforms>
       elapsed=MathUtils.clamp(elapsed+target*dt+(speed-target)*ease/24,0,duration)
       speed=elapsed===0 || elapsed===duration ? 0 : MathUtils.lerp(speed,target,ease)
     }
-    const next=playing ? Math.max(0,vinyl.findIndex(record=>record.id===playing.id)) : 0
+    const next=Math.max(0,recordSlotIndex(playing))
     const playSide=playing?.id==='04' && playing.side==='B' ? 1 : 0
     let stackMoved=false
     // Положение нужной стороны меняем только пока этот конверт в воздухе:
@@ -246,6 +248,8 @@ export function createRecordFlight(lighting?:ReturnType<typeof lightingUniforms>
       }
     }
     if(elapsed===0){
+      hoverRoll=1
+      hoverQueued=hadHover=false
       turn=turnTo=restTurn
       preview=null
       serial=0
@@ -257,6 +261,7 @@ export function createRecordFlight(lighting?:ReturnType<typeof lightingUniforms>
     // Считаем полуобороты без сброса в диапазон 0..1: B → A продолжает A → B.
     // Счётчик от интерфейса сохраняет даже два клика, пришедшие в один кадр.
     const clearShelf=launchTime(reversible,front)+.48*.40
+    const turnBefore=turn
     if(picker){
       const face=picker.side04==='B' ? 1 : 0
       const clicks=picker.turn04 ?? serial
@@ -306,8 +311,34 @@ export function createRecordFlight(lighting?:ReturnType<typeof lightingUniforms>
       const lift=.12*MathUtils.smootherstep(takeoff,0,.24)*(1-MathUtils.smootherstep(takeoff,.24,.9))
       // DOM-рамка становится видимой только у конверта, уже почти занявшего своё место в кадре.
       if(picker && takeoff>=.97)arrived|=1<<i
-      const over=picker?.hovered===record.id && disc.visible ? 1 : 0
-      item.focus=reduced ? over : MathUtils.damp(item.focus,over,16,dt)
+      let over=picker?.hovered===record.id && disc.visible ? 1 : 0
+      let drawerDt=dt
+      if(item.back){
+        const interested=Boolean(over && takeoff>=.97)
+        if(reduced){
+          hoverRoll=1
+          hoverQueued=false
+        }else{
+          // Один оборот на наведение. При уходе докручиваем без выезда диска;
+          // если курсор вернулся до конца, используем уже начатый оборот.
+          if(interested && !hadHover && hoverRoll===1)hoverQueued=true
+          if(!interested)hoverQueued=false
+          if(hoverQueued && turnBefore===turn && turn===turnTo && item.focus<.01){
+            hoverRoll=0
+            hoverQueued=false
+            item.focus=0
+          }
+          if(hoverRoll<1){
+            const secondsLeft=picker ? hoverRollTime : Math.max(.001,(previousFlight-clearShelf)/1.42)
+            const pace=Math.max(1/hoverRollTime,(1-hoverRoll)/secondsLeft)
+            drawerDt=Math.max(0,dt-(1-hoverRoll)/pace)
+            hoverRoll=!picker && elapsed<=clearShelf && dt>0 ? 1 : Math.min(1,hoverRoll+dt*pace)
+          }
+        }
+        hadHover=interested
+        over=interested && !hoverQueued && hoverRoll===1 ? 1 : 0
+      }
+      item.focus=reduced ? over : MathUtils.damp(item.focus,over,16,drawerDt)
       const phase=idle*1.12+i*2.35
       const sway=reduced ? 0 : Math.sin(phase)
       const [x,y]=recordSlot(i,aspect)
@@ -318,12 +349,13 @@ export function createRecordFlight(lighting?:ReturnType<typeof lightingUniforms>
       group.quaternion.slerpQuaternions(spine,camera.quaternion,f)
       const flipVisibility=MathUtils.smootherstep(takeoff,.40,.96)
       const rocking=item.back && !reduced ? Math.sin(idle*1.35)*.067*flipVisibility : 0
-      const twist=item.back ? flipped+rocking : 0
+      const twist=item.back ? flipped+rocking+Math.PI*2*MathUtils.smootherstep(hoverRoll,0,1) : 0
       group.rotateY((.045*(1-i%3)+sway*.022)*f+twist)
       group.rotateZ((.015*Math.sin(i*4)+sway*.011)*f)
       group.scale.setScalar(MathUtils.lerp(sleeveSide,side,f))
       showcase.value=MathUtils.smoothstep(f,.15,.96)
-      const pull=.19+item.focus*Math.min(.33,.077+Math.max(0,aspect-.8)*.36)
+      const extension=Math.min(.33,.077+Math.max(0,aspect-.8)*.36)
+      const pull=item.back ? item.focus*(.19+extension) : .19+item.focus*extension
       // Диск убирается в конверт ещё на лету; на полку садится закрытый конверт.
       const drawer=MathUtils.smootherstep(takeoff,.52,1)
       const tuck=item.back ? 1-.64*Math.sin(flipped)**2 : 1
@@ -342,5 +374,5 @@ export function createRecordFlight(lighting?:ReturnType<typeof lightingUniforms>
     twoFaces?.dispose()
     root.clear()
   }
-  return {root,update,dispose,get inFlight(){return elapsed>0},get arrived(){return arrived}}
+  return {root,update,dispose,get inFlight(){return elapsed>0},get arrived(){return arrived},get settledFlip(){return preview!==null && turn>=turnTo && hoverRoll===1 ? serial : 0}}
 }

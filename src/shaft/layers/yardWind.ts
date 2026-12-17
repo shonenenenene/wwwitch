@@ -112,7 +112,7 @@ export function yardWind(metal:Batch,wireMaterial:Material,foliage:Material,canv
        transformed.z+=needles*gust*.044*cos(phase*.72);`)
   }
 
-  // Координаты до переноса тележки. Кромки у люверсов и узел на боковине закреплены.
+  // Координаты до переноса тележки. Кромки крыши, боковой узел и точка намотки заднего полотна закреплены.
   const canvasGrade=canvas.onBeforeCompile
   canvas.customProgramCacheKey=()=> 'ps1-tree-tarp'
   canvas.onBeforeCompile=(shader,renderer)=>{
@@ -126,11 +126,13 @@ export function yardWind(metal:Batch,wireMaterial:Material,foliage:Material,canv
        float ripple=sin(6.7*windTime-9.*p.z+3.1*p.x);
        float roof=smoothstep(-1.24,-.8,p.x)*(1.-smoothstep(-.57,-.11,p.x))
                   *(1.-smoothstep(.15,.55,abs(p.z)));
-       float flap=(1.-smoothstep(-1.15,-1.,p.x))*(1.-smoothstep(2.4,3.24,p.y))*smoothstep(-.56,-.27,p.z)
-                  *(1.-smoothstep(.06,.258,p.z));
-       transformed.y+=gust*(roof*(.06+.053*wave+.022*ripple)+.04*flap*ripple);
-       transformed.x-=gust*flap*(.064+.069*wave+.041*ripple);
-       transformed.z+=gust*flap*.038*wave;`)
+       float sideFlap=(1.-smoothstep(-1.15,-1.,p.x))*(1.-smoothstep(2.4,3.24,p.y))*smoothstep(-.56,-.27,p.z)
+                      *(1.-smoothstep(.06,.258,p.z));
+       float rearFlap=(1.-smoothstep(-.70,-.666,p.z))*(1.-smoothstep(2.67,2.96,p.y))
+                      *(.6+.4*(1.-smoothstep(.8,1.18,abs(p.x))));
+       transformed.y+=gust*(roof*(.06+.053*wave+.022*ripple)+(.04*sideFlap+.014*rearFlap)*ripple);
+       transformed.x-=gust*sideFlap*(.064+.069*wave+.041*ripple);
+       transformed.z+=gust*(sideFlap*.038*wave-rearFlap*(.008+.015*wave+.007*ripple));`)
   }
 
   const point:XYZ=[0,0,0]

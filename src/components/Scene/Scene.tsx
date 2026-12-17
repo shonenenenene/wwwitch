@@ -33,6 +33,7 @@ type Props = {
   treeInspection: TreeInspection
   onTreeReturned: () => void
   onPickerArrival: (mask:number) => void
+  onPickerFlipSettled: (turn:number) => void
   onEject: () => void
   reduced: boolean
   onLayer: (index: number) => void
@@ -44,7 +45,7 @@ type Props = {
   onError: () => void
 }
 
-function Shaft({ mode, input, player, reduced, sound, record, picker, treeInspection, onTreeReturned, onPickerArrival, onEject, onLayer, onNearby, onFinish, tour, slider, hidden, onReady, onError, found, onFound, onLanded, cabinImage, garage, room }: Props & { cabinImage: CabinAtlas, garage: Garage, room: BufferGeometry }) {
+function Shaft({ mode, input, player, reduced, sound, record, picker, treeInspection, onTreeReturned, onPickerArrival, onPickerFlipSettled, onEject, onLayer, onNearby, onFinish, tour, slider, hidden, onReady, onError, found, onFound, onLanded, cabinImage, garage, room }: Props & { cabinImage: CabinAtlas, garage: Garage, room: BufferGeometry }) {
   const { scene, gl, size, setDpr, camera, clock, advance } = useThree()
   const shaft = useRef<ReturnType<typeof buildShaft> | null>(null)
   const records = useRef<ReturnType<typeof createRecordFlight> | null>(null)
@@ -194,6 +195,8 @@ function Shaft({ mode, input, player, reduced, sound, record, picker, treeInspec
       arrived.current = sleeves.arrived
       onPickerArrival(sleeves.arrived)
     }
+    const settled=sleeves?.settledFlip
+    if(mode==='play' && picker && settled && settled===picker.turn04)onPickerFlipSettled(settled)
     const { x, y, z } = camera.position
     const s = -z
     const layer = layerAt(s, y, x)

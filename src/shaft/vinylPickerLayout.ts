@@ -13,7 +13,7 @@ const clamp=(value:number,min:number,max:number)=>Math.max(min,Math.min(value,ma
 
 // Полное поле клика 44 px выше диска. Сам рисунок ближе к кромке,
 // а в низком окне заходит сбоку, чтобы не закрывать подпись верхнего ряда.
-export function recordFlipControl(width:number,height:number,index=3) {
+export function recordFlipControl(width:number,height:number,index:number) {
   const aspect=width/height
   const side=recordSize(aspect)*height
   const [x,y]=recordSlot(index,aspect)

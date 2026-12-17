@@ -80,10 +80,8 @@ export function treeShelter(m:Batch,cloth=m){
   wire(m,[handle,[x+.661,3.152,front],[right,3.167,front],[right,3.187,rear],
     [right+.049,1.824,rear]],.008,rope)
   tiedCurtain(cloth)
-  for(const s of [-1,1]) {
-    const rail=s<0 ? left : right
-    sideCurtainRoll(m,rail,s<0 ? backHeight : backHeight-.097,s)
-  }
+  shadeRoll(m,cloth,1)
+  shadeRoll(m,cloth,-1)
 }
 
 // На торце видна спираль намотки. Мягкие складки сужаются под кожаными ремнями.
@@ -133,45 +131,61 @@ function rolledTarp(m:Batch,edge:XYZ[]){
   m.beam([u+.061,h-.128,z-length],[u+.061,h-.102,z+length],.012,0x51513c)
 }
 
-// Два боковых полотнища стянуты ремнями под планками; верхний рулон остаётся отдельным.
-function sideCurtainRoll(m:Batch,rail:number,top:number,side:number) {
-  const x=rail-side*.071, y=top-.169, r=.098, count=12
-  const sections=[-.603,-.505,-.427,-.377,-.23,-.047,.18,.312,.365,.442,.583]
-  const point=(a:number,v:number,rr:number):XYZ=>[
-    x+rr*Math.cos(a)+.008*Math.sin(v*4+side),
-    y+rr*Math.sin(a)-.024*v+.006*Math.cos(v*5),z+v,
-  ]
+// Две поперечные шторы. Спереди ремни затянуты, сзади виден край опущенного полотна.
+function shadeRoll(m:Batch,cloth:Batch,face:-1|1){
+  const center=z+.653*face, r=.092, count=16
+  const ends=[-1.228,1.228] as const
+  const strips=[ends[0],-1.13,-.942,-.648,-.597,-.305,.136,.452,.627,.681,.955,1.13,ends[1]]
+  const height=(u:number)=>3.08-u*.037+.004*Math.cos(u*5+face)
+  const point=(u:number,a:number,rr:number):XYZ=>[x+u,height(u)+rr*Math.cos(a),center+rr*Math.sin(a)]
   const ring=(j:number,k:number)=>{
-    const a=2*Math.PI*j/count, v=sections[k]
-    const tied=k===2 || k===3 || k===7 || k===8
-    return point(a,v,r+(tied ? -.008 : .006*Math.cos(3*a+v*5)+.004*Math.sin(5*a-v*8)))
+    const u=strips[k], a=2*Math.PI*j/count
+    const cinch=face===1 && [3,4,8,9].includes(k)
+    return point(u,a,r+(cinch ? -.006 : .005*Math.cos(4*a+u*3)+.004*Math.sin(7*a-u*5)))
   }
   for(let j=0;j<count;j++){
-    const light=Math.round(17*Math.sin(2*Math.PI*(j+.5)/count))*0x010101
-    for(let k=0;k<sections.length-1;k++){
-      const belt=k===2 || k===7
-      const color=belt ? 0x684d38 : (j===3||j===4||k===0||k===9) ? 0x706a50 : 0x7d7a5a
-      m.quad(ring(j,k),ring(j+1,k),ring(j+1,k+1),ring(j,k+1),color+light)
+    const lighting=Math.round(17*Math.cos(2*Math.PI*(j+.5)/count))*0x010101
+    for(let k=0;k<strips.length-1;k++){
+      const belt=face===1 && (k===3 || k===8)
+      const tint=belt ? 0x684d38 : (j===3||j===4||k===0||k===11) ? 0x6a654c : 0x7d7a5a
+      m.quad(ring(j,k),ring(j+1,k),ring(j+1,k+1),ring(j,k+1),tint+lighting)
     }
-    const last=sections.length-1
-    m.planarTriangle(point(0,sections[0],0),ring(j+1,0),ring(j,0),0x9b9471,1)
-    m.planarTriangle(point(0,sections[last],0),ring(j,last),ring(j+1,last),0xa39a79,1)
+    const last=strips.length-1
+    m.planarTriangle(point(ends[0],0,0),ring(j+1,0),ring(j,0),0x9b9471,1)
+    m.planarTriangle(point(ends[1],0,0),ring(j,last),ring(j+1,last),0xa39a79,1)
   }
-  for(const end of [-1,1]){
-    const v=(end<0 ? sections[0] : sections[sections.length-1])+end*.003
-    const spiral=(i:number)=>point(i*Math.PI/6,v,.016+.00192*i)
-    for(let i=0;i<38;i++)m.beam(spiral(i),spiral(i+1),.0035,0x595540)
-    const core=point(0,v,0)
-    drum(m,2,core[0],core[1],z+v+end*.015,.022,.035,0x5b594b,iron)
+  for(const s of [-1,1]){
+    const end=s*1.231
+    const spiral=(i:number)=>point(end,i*Math.PI/6,.014+.00186*i)
+    for(let i=0;i<39;i++)m.beam(spiral(i),spiral(i+1),.0035,0x53523d)
+    const wheel=point(end,0,0), pivot=x+s*1.262
+    drum(m,0,pivot,wheel[1],center,.025,.072,rust,iron)
+    m.beam([pivot,wheel[1],center],[pivot,height(end)+.174,z+.669*face],.021,iron)
   }
-  const seam=(v:number)=>point(-1.28,v,r+.001)
-  for(let i=1;i<sections.length;i++)m.beam(seam(sections[i-1]),seam(sections[i]),.007,0x514b38)
-  for(const v of [-.402,.3385]){
-    const anchor:XYZ=[rail,top-.026,z+v]
-    const knot=point(side<0 ? -2.72 : -.42,v,r)
-    m.beam(anchor,point(.8,v,r-.007),.023,0x71573f)
-    m.box(...knot,.024,.038,.049,0x96917a)
-    m.beam(knot,[knot[0]+side*.018,knot[1]-.078,z+v+.017],.012,0x644a33)
+  for(const u of [-.622,.654])if(face===1){
+    const knot=point(u,1.8,r)
+    m.box(...knot,.038,.049,.021,0x9b9781)
+    m.beam(knot,[knot[0]+.019,knot[1]-.053,knot[2]-.006],.011,0x695035)
+  }
+  if(face===1)return
+
+  // Отпущена только шестая часть: ткань свисает от касательной заднего рулона.
+  const cols=18, rows=5, drop=(3.03-.91)/6
+  const tail=(i:number,j:number):XYZ=>{
+    const u=(2*i/cols-1)*1.193, t=j/rows
+    const p=point(u,-2.14,r+.002)
+    const wave=Math.sin(u*19+.6*t)+.43*Math.sin(u*44-t)
+    return [p[0]-t*u*.018,p[1]-t*(drop+.013*Math.cos(4*u)),
+      p[2]+t*(.014+.008*wave+.004*Math.sin(t*5+u))]
+  }
+  for(let i=0;i<cols;i++)for(let j=0;j<rows;j++){
+    const a=tail(i,j),b=tail(i+1,j),c=tail(i+1,j+1),d=tail(i,j+1)
+    const shade=Math.round((a[2]-b[2])*460)*0x010101
+    cloth.quad(a,b,c,d,0x797456+shade)
+    cloth.quad(d,c,b,a,0x68694f+shade)
+    if(i===0 || i===9)cloth.beam(a,d,.006,0x4d4836)
+    if(i===cols-1)cloth.beam(b,c,.006,0x4d4836)
+    if(j===rows-1)cloth.beam(d,c,.009,0x514c38)
   }
 }
 

@@ -6,9 +6,9 @@ function ring(c:CanvasRenderingContext2D,r:number) {
   c.arc(0,0,r,0,tau)
 }
 
-// Самостоятельная печать второй стороны 04. Начало координат в центре диска.
+// Самостоятельная печать стороны B Garden Gates. Начало координат в центре диска.
 // Один рисунок для поверхности проигрывателя и обратной стороны 3D-диска.
-export function paintHelpingHand(c:CanvasRenderingContext2D,diameter:number) {
+export function paintHelpingHand(c:CanvasRenderingContext2D,diameter:number,number:string) {
   const scale=diameter/314
   c.save()
   c.scale(scale,scale)
@@ -73,7 +73,7 @@ export function paintHelpingHand(c:CanvasRenderingContext2D,diameter:number) {
   c.font='9px monospace'
   c.fillText('garden gates',0,36,80)
   c.fillText('33⅓',-29,0)
-  c.fillText('04',29,0)
+  c.fillText(number,29,0)
   ring(c,8)
   c.fillStyle='#746582'
   c.fill()

@@ -6,12 +6,27 @@ import { vinyl, recordRows, recordText } from '../src/shaft/vinyl.ts'
 
 test('Девять оригинальных пластинок: точный регистр и отдельный локальный MP3', () => {
   assert.deepEqual(vinyl.map(({artist,title})=>[artist,title]), [
-    ['анус кнудсон','самокат альтушка'], ['cut the','tape01'], ['dj uber eat',null],
+    ['панус кнудсон','самокат альтушка'], ['cut the','tape01'], ['dj uber eat',null],
     ['garden gates','Astral Clocktower'], ['sh9','dsbm (full)'], [null,'some kerosene'],
     [null,'super bru'], [null,'unbreakable ver. 1.3.0'], [null,null],
   ])
   assert.equal(new Set(vinyl.map(item=>item.src)).size,9)
   for(const item of vinyl) assert.equal(item.src, '/records/'+item.id+'.mp3')
+})
+
+test('Номера в сетке идут 01–09: керосин, панус кнудсон, tape01; оригинальные файлы не меняются', () => {
+  const { pickerVinyl, recordNumber, vinylSide } = catalog
+  assert.deepEqual(pickerVinyl?.map(item=>item.id), [
+    '06','01','02',
+    '03','05','07',
+    '04','08','09',
+  ])
+  assert.deepEqual(pickerVinyl.map(recordNumber), ['01','02','03','04','05','06','07','08','09'])
+  assert.equal(recordNumber(vinylSide(vinyl[3],'B')), '07', 'Пометка одинакова для двух сторон Garden Gates')
+  for(const item of pickerVinyl) {
+    assert.equal(item,vinyl[Number(item.id)-1])
+    assert.equal(item.src, '/records/'+item.id+'.mp3')
+  }
 })
 
 test('Утраченное имя не печатается, двукратная потеря даёт самый сильный износ', () => {

@@ -13,7 +13,7 @@ export type VinylRecord = {
 
 // Порядок и регистр взяты из имён исходников. null — надпись не сохранилась.
 const sides: ReadonlyArray<readonly [string | null, string | null, string]> = [
-  ['анус кнудсон', 'самокат альтушка', '#927151'],
+  ['панус кнудсон', 'самокат альтушка', '#927151'],
   ['cut the', 'tape01', '#717655'],
   ['dj uber eat', null, '#956e67'],
   ['garden gates', 'Astral Clocktower', '#6d8396'],
@@ -32,6 +32,24 @@ export const vinyl: VinylRecord[] = sides.map(([artist,title,colour], index) => 
   const artwork = picture ? { discArt: '/records/04-disc.jpg', side: 'A' as const } : {}
   return { id, artist, title, colour, src: '/records/' + id + '.mp3', wear, picture, sleeveArt, ...artwork }
 })
+
+// ID конвертов по рядам. Полка, полёт и кнопки используют общую раскладку,
+// не меняя каталог и имена файлов.
+export const pickerVinyl: readonly VinylRecord[] = [
+  6, 1, 2,
+  3, 5, 7,
+  4, 8, 9,
+].map(number => vinyl[number - 1])
+
+export function recordSlotIndex(record: VinylRecord | null) {
+  return record ? pickerVinyl.findIndex(item => item.id === record.id) : -1
+}
+
+// Номер на экране и этикетке относится к конверту, а не к файлу или стороне.
+export function recordNumber(record: VinylRecord) {
+  const index = recordSlotIndex(record)
+  return index < 0 ? '' : String(index + 1).padStart(2, '0')
+}
 
 export type VinylSide = 'A' | 'B'
 const gardenGatesA = vinyl[3]

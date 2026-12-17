@@ -7,12 +7,14 @@ import { receiver, repairShedSite, pivotPoint } from '../src/shaft/repairYard.ts
 import { deckHeight } from '../src/shaft/starter.ts'
 import { vinyl, vinylSide } from '../src/shaft/vinyl.ts'
 
+const expected=['06','01','02','03','05','07','04','08','09']
+const display=expected.map(id=>vinyl.find(item=>item.id===id))
 const aspects=[390/844, 1, 4/3, 16/9, 21/9]
 
 test('В девяти ячейках остаётся место для подписей, кнопок и выдвинутого диска',()=>{
   for(const a of aspects){
     const size=recordSize(a), width=size/a
-    const slots=vinyl.map((_,i)=>recordSlot(i,a))
+    const slots=display.map((_,i)=>recordSlot(i,a))
     for(const [i,[x,y]] of slots.entries()){
       assert.ok(x-width*.56>0 && x+width*.8<1)
       assert.ok(y-size*.53>.07 && y+size*.54<.8)
@@ -55,7 +57,7 @@ test('Одни и те же девять непрозрачных конверт
   advance(.1,undefined)
   const initial=camera.quaternion.clone()
   assert.equal(images.length,0,'Заставка не ждёт загрузки обложек')
-  const sleeves=vinyl.map(r=>root.getObjectByName('record-'+r.id))
+  const sleeves=display.map(r=>root.getObjectByName('record-'+r.id))
   assert.ok(sleeves.every(g=>g && g.visible),'Конверты стоят на полке ещё до первого запуска')
   const poses=sleeves.map(g=>g.matrixWorld.clone())
   for(const [i,sleeve] of sleeves.entries()){
@@ -84,16 +86,16 @@ test('Одни и те же девять непрозрачных конверт
   assert.notDeepEqual(first.position.toArray(),origin.toArray())
   const size=first.scale.x, disc=first.getObjectByName('vinyl')
   const idle=disc.position.x
-  advance(.1,{hovered:'01'})
+  advance(.1,{hovered:'06'})
   assert.equal(first.scale.x,size,'При наведении двигается пластинка, конверт не увеличивается')
   assert.ok(disc.position.x>idle)
-  advance(.1,opened,false,vinyl[0])
+  advance(.1,opened,false,display[0])
   assert.equal(disc.visible,false,'Диск на проигрывателе, его конверт пуст')
-  advance(.1,undefined,false,vinyl[0])
+  advance(.1,undefined,false,display[0])
   assert.ok(!first.matrixWorld.equals(poses[0]))
-  advance(.65,undefined,false,vinyl[0])
+  advance(.65,undefined,false,display[0])
   assert.ok(camera.quaternion.angleTo(initial)<1e-6)
-  for(const [i,record] of vinyl.entries()){
+  for(const [i,record] of display.entries()){
     assert.equal(root.getObjectByName('record-'+record.id),sleeves[i])
     assert.ok(sleeves[i].matrixWorld.equals(poses[i]))
   }
@@ -108,7 +110,7 @@ test('Перед камерой все девять моделей совпад�
     camera.aspect=aspect
     camera.updateProjectionMatrix()
     advance(1,opened)
-    for(const [i,record] of vinyl.entries()){
+    for(const [i,record] of display.entries()){
       const mesh=root.getObjectByName('record-'+record.id)
       const projected=mesh.getWorldPosition(new Vector3()).project(camera)
       const [x,y]=recordSlot(i,aspect)
@@ -130,8 +132,8 @@ test('Сокращённое движение: сразу перед камер�
   advance(0,undefined,true)
   assert.ok(Math.abs(item.position.y-deckHeight-1.344)<.001)
 })
-function catalogPositions(root){
-  return vinyl.map(record=>root.getObjectByName('record-'+record.id).position.clone())
+function shelfPositions(root){
+  return display.map(record=>root.getObjectByName('record-'+record.id).position.clone())
 }
 
 function stack(root,slots) {
@@ -144,8 +146,7 @@ function stack(root,slots) {
 
 test('Выбранный конверт возвращается на первое место, остальные сохраняют порядок; повторный выбор и смена записи',t=>{
   const {root,advance,camera}=studio(t)
-  const slots=catalogPositions(root)
-  const expected=['01','02','03','04','05','06','07','08','09']
+  const slots=shelfPositions(root)
   const active=vinyl[3], second=vinyl[7]
   const before=Object.fromEntries(root.children.map(group=>[group.name,group]))
   advance(1,opened)
@@ -153,7 +154,7 @@ test('Выбранный конверт возвращается на перво
   assert.deepEqual(stack(root,slots),['04',...expected.filter(id=>id!=='04')])
 
   advance(1,opened,false,active)
-  for(const [i,record] of vinyl.entries()){
+  for(const [i,record] of display.entries()){
     const item=root.getObjectByName('record-'+record.id)
     assert.equal(item,before[item.name])
     assert.equal(item.getObjectByName('vinyl').visible,record!==active)
@@ -177,8 +178,7 @@ test('Выбранный конверт возвращается на перво
 
 test('При раннем выборе не переставляем ещё не поднявшиеся конверты скачком; Reduced Motion меняет порядок сразу',t=>{
   const {root,advance}=studio(t)
-  const slots=catalogPositions(root)
-  const expected=['01','02','03','04','05','06','07','08','09']
+  const slots=shelfPositions(root)
   const chosen=vinyl[7]
   advance(.22,opened)
   advance(0,undefined,false,chosen)
@@ -228,9 +228,9 @@ test('Возврат идёт примерно две трети секунды,
 
 test('Порядок прилёта считается по 3D-конвертам и сбрасывается при закрытии; Reduced Motion без ожидания',t=>{
   const {root,advance,flight}=studio(t)
-  const slotPoses=catalogPositions(root)
+  const slotPoses=shelfPositions(root)
   const active=vinyl[3]
-  // Сначала игравший №04 возвращается первым на физическую полку.
+  // Сначала игравший Garden Gates возвращается первым на физическую полку.
   advance(1,opened)
   advance(.75,undefined,false,active)
   assert.equal(stack(root,slotPoses)[0],'04')
@@ -238,7 +238,7 @@ test('Порядок прилёта считается по 3D-конверта�
   advance(.24,opened,false,active)
   assert.equal(flight.arrived,0)
   advance(.46,opened,false,active)
-  assert.equal(flight.arrived,1<<3,'Сначала прилетает передний конверт, не №01 каталога')
+  assert.equal(flight.arrived,1<<6,'Сначала прилетает Garden Gates в нижнюю левую ячейку, не первая пластинка сетки')
   advance(.25,opened,false,active)
   assert.equal(flight.arrived,0b111111111)
   advance(0,undefined,false,active)
@@ -252,7 +252,7 @@ test('Порядок прилёта считается по 3D-конверта�
 
 test('Garden Gates — один конверт и один диск; физический оборот показывает другую печать без дубля',t=>{
   const {root,images,advance}=studio(t)
-  const [frontSlot]=catalogPositions(root)
+  const [frontSlot]=shelfPositions(root)
   const album=root.getObjectByName('record-04')
   const cover=album.getObjectByName('sleeve')
   const disc=album.getObjectByName('vinyl')
@@ -286,10 +286,11 @@ test('Garden Gates — один конверт и один диск; физич�
   assert.equal(disc.visible,false,'Осмотр стороны A не снимает B с проигрывателя')
 })
 
-test('На полке 04 показывает сторону, которая играет, даже после осмотра другой; без записи снова A',t=>{
+test('На полке Garden Gates показывает сторону, которая играет, даже после осмотра другой; без записи снова A',t=>{
   const {root,advance}=studio(t)
-  const [frontSlot,,,usualSlot]=catalogPositions(root)
+  const [frontSlot]=shelfPositions(root)
   const sleeve=root.getObjectByName('record-04')
+  const usualSlot=sleeve.position.clone()
   const normal=()=>new Vector3(0,0,1).applyQuaternion(sleeve.quaternion)
   const a=normal(), A=vinylSide(vinyl[3],'A'), B=vinylSide(vinyl[3],'B')
   const previewA={hovered:null,side04:'A'}, previewB={hovered:null,side04:'B'}
@@ -322,6 +323,97 @@ test('На полке 04 показывает сторону, которая и�
   assert.ok(a.dot(normal())<-.999,'Reduced Motion показывает фактически играющую сторону сразу')
 })
 
+test('Garden Gates раскрывается только после полного физического оборота; остановившийся курсор его не повторяет',t=>{
+  const {root,advance,camera}=studio(t)
+  const album=root.getObjectByName('record-04')
+  const disc=album.getObjectByName('vinyl')
+  const other=root.getObjectByName('record-06').getObjectByName('vinyl')
+  const normal=()=>new Vector3(0,0,1).applyQuaternion(album.quaternion).applyQuaternion(camera.quaternion.clone().invert())
+  advance(1,opened)
+  assert.equal(disc.position.x,0)
+  assert.ok(other.position.x>.15,'Обычные конверты не меняются')
+  const a=normal()
+  let yaw=0,from=a
+  for(let i=0;i<7;i++){
+    advance(.1,{hovered:'04',side04:'A'})
+    const to=normal()
+    yaw+=Math.atan2(from.clone().cross(to).y,from.dot(to))
+    from=to
+    assert.equal(disc.position.x,0,'Пока конверт поворачивается, диск внутри')
+  }
+  assert.ok(yaw>Math.PI*1.93 && yaw<Math.PI*2.08,yaw.toFixed(3))
+  advance(.2,{hovered:'04',side04:'A'})
+  assert.ok(a.dot(normal())>.98,'Снова лицевая сторона')
+  assert.ok(disc.position.x>.18,'Диск выезжает только после оборота')
+  for(let i=0;i<18;i++){
+    advance(.07,{hovered:'04',side04:'A'})
+    assert.ok(a.dot(normal())>.98,'Удержание курсора не повторяет оборот')
+    assert.ok(disc.position.x>.18)
+  }
+})
+
+test('Уход до конца оборота не выкатывает диск, повторное наведение работает и на стороне B',t=>{
+  const {root,advance,camera,flight}=studio(t)
+  const album=root.getObjectByName('record-04')
+  const disc=album.getObjectByName('vinyl')
+  const normal=()=>new Vector3(0,0,1).applyQuaternion(album.quaternion).applyQuaternion(camera.quaternion.clone().invert())
+  const b={hovered:null,side04:'B',turn04:0}, overB={...b,hovered:'04'}
+  advance(1,opened)
+  const a=normal()
+  advance(.6,b)
+  const back=normal()
+  assert.ok(a.dot(back)<-.98)
+  advance(.27,overB)
+  assert.ok(back.dot(normal())<.6)
+  assert.equal(disc.position.x,0)
+  advance(.2,b)
+  assert.equal(disc.position.x,0)
+  advance(.24,overB)
+  assert.equal(disc.position.x,0)
+  advance(.2,overB)
+  assert.ok(back.dot(normal())>.98 && disc.position.x>.18,'Продолжается текущий оборот, а не второй поверх него')
+  advance(.3,b)
+  assert.ok(disc.position.x<.01)
+  advance(.29,overB)
+  assert.ok(back.dot(normal())<.4,'Новое наведение после ухода начинает новый оборот')
+  const mid=album.quaternion.clone()
+  advance(0,undefined)
+  assert.ok(mid.angleTo(album.quaternion)<1e-6,'Esc не ломает промежуточный угол')
+  advance(.8,undefined)
+  assert.equal(flight.inFlight,false)
+  assert.equal(disc.position.x,0)
+})
+
+test('Reduced Motion выкатывает Garden Gates сразу; скрытый играющий диск не заводит анимацию',t=>{
+  const {root,advance,camera}=studio(t)
+  const album=root.getObjectByName('record-04')
+  const disc=album.getObjectByName('vinyl')
+  const normal=()=>new Vector3(0,0,1).applyQuaternion(album.quaternion).applyQuaternion(camera.quaternion.clone().invert())
+  advance(0,opened,true)
+  const a=normal()
+  advance(0,{hovered:'04',side04:'A'},true)
+  assert.ok(disc.position.x>.18)
+  assert.ok(a.dot(normal())>.999)
+  advance(.2,{hovered:'04',side04:'A'},false,vinyl[3])
+  assert.equal(disc.visible,false)
+  assert.ok(a.dot(normal())>.98)
+})
+
+test('Ручной A/B не меняет сторону раньше конца вращения, даже если на конверте была hover-анимация',t=>{
+  const {root,advance,camera,flight}=studio(t)
+  const album=root.getObjectByName('record-04')
+  const normal=()=>new Vector3(0,0,1).applyQuaternion(album.quaternion).applyQuaternion(camera.quaternion.clone().invert())
+  advance(1,opened)
+  const a=normal()
+  advance(.15,{hovered:'04',side04:'A',turn04:0})
+  assert.equal(flight.settledFlip,0)
+  advance(.55,{hovered:null,side04:'B',turn04:1})
+  assert.equal(flight.settledFlip,0,'Блокировка остаётся, пока заметен хотя бы один оборот')
+  advance(.2,{hovered:null,side04:'B',turn04:1})
+  assert.equal(flight.settledFlip,1)
+  assert.ok(a.dot(normal())<-.98,'Восстановлен выбранный оборот B')
+})
+
 test('Оба полуоборота Garden Gates идут в одну сторону; быстрые нажатия не теряются',t=>{
   const {root,advance,camera}=studio(t)
   const album=root.getObjectByName('record-04')
@@ -349,7 +441,7 @@ test('Оба полуоборота Garden Gates идут в одну сторо
 
 test('Закрытие во время накопленного переворота не перескакивает и сохраняет сторону на полке',t=>{
   const {root,advance}=studio(t)
-  const [frontSlot]=catalogPositions(root)
+  const [frontSlot]=shelfPositions(root)
   const sleeve=root.getObjectByName('record-04')
   const stackA=new Vector3(0,0,1).applyQuaternion(sleeve.quaternion)
   const playing=vinylSide(vinyl[3],'B')

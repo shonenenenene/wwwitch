@@ -14,6 +14,7 @@ import type { VinylRecord, VinylSide } from './shaft/vinyl'
 import { Sheet, type Page } from './Sheet'
 import { RecordPicker } from './RecordPicker'
 import { createPickerPointerGate } from './shaft/pickerPointer'
+import { createRecordFlipGate } from './shaft/recordFlipGate'
 import { Start } from './intro/Start'
 import s from './App.module.css'
 
@@ -58,6 +59,8 @@ export default function App() {
   const [arrivedSleeves, setArrivedSleeves] = useState(0)
   const [side04, setSide04] = useState<VinylSide>('A')
   const [turn04,setTurn04] = useState(0)
+  const [flipLocked,setFlipLocked] = useState(false)
+  const [flipGate] = useState(()=>createRecordFlipGate(()=>setFlipLocked(false)))
   const pickerOpen = useRef(false)
   const [treeInspection,setTreeInspection] = useState<TreeInspection>('outside')
   const treeOpen = useRef(false)
@@ -106,10 +109,15 @@ export default function App() {
     treeOpen.current = false
     setTreeInspection('outside')
   }, [])
+  const resetFlip = useCallback(() => {
+    flipGate.reset()
+    setFlipLocked(false)
+  }, [flipGate])
   const pause = useCallback(() => {
     if (treeOpen.current) finishTreeInspection()
     setPickerLeaving(false)
     if (pickerOpen.current) {
+      resetFlip()
       pickerOpen.current = false
       setPicking(false)
       setHovered(null)
@@ -120,7 +128,7 @@ export default function App() {
       return 'pause'
     })
     if (document.pointerLockElement) document.exitPointerLock()
-  }, [finishTreeInspection])
+  }, [finishTreeInspection, resetFlip])
   const noGraphics = useCallback(() => {
     pause()
     sound.ejectRecord()
@@ -171,6 +179,7 @@ export default function App() {
       setHovered(null)
       setPickerLeaving(false)
       if(record?.id==='04')setSide04(record.side ?? 'A')
+      resetFlip()
       setTurn04(0)
       setPicking(true)
       if (document.pointerLockElement === stage.current) {
@@ -187,6 +196,7 @@ export default function App() {
     } else if (target === 'desk') open('desk')
   }
   function closePicker(relock = true) {
+    resetFlip()
     pickerOpen.current = false
     setPicking(false)
     setHovered(null)
@@ -196,6 +206,15 @@ export default function App() {
     // нажатии браузер может воспринять как ещё один выход с паузой.
     if (relock) void lockMouse()
     else unlockedAt.current = -Infinity
+  }
+  function flipRecordSide() {
+    if(!pickerOpen.current)return false
+    const turn=flipGate.start()
+    if(turn===null)return false
+    setFlipLocked(true)
+    setSide04(side=>side==='A' ? 'B' : 'A')
+    setTurn04(turn)
+    return true
   }
   function selectRecord(next: VinylRecord) {
     if (next !== record) {
@@ -339,7 +358,7 @@ export default function App() {
       {!failed && <SceneBoundary onError={noGraphics}>
         <Suspense fallback={null}>
           <Scene mode={mode} input={input} player={player} sound={sound} record={record} reduced={reduced}
-            picker={picking ? {hovered,side04,turn04} : undefined} onPickerArrival={setArrivedSleeves}
+            picker={picking ? {hovered,side04,turn04} : undefined} onPickerArrival={setArrivedSleeves} onPickerFlipSettled={flipGate.settled}
             treeInspection={treeInspection} onTreeReturned={finishTreeInspection}
             found={found} onFound={() => setFound(true)}
             onLanded={() => {
@@ -416,7 +435,7 @@ export default function App() {
         </footer>
       </div>}
       {(picking || pickerLeaving) && <RecordPicker record={record} leaving={!picking} arrived={arrivedSleeves} side04={side04}
-        onFlip={()=>{setSide04(side=>side==='A' ? 'B' : 'A');setTurn04(turn=>turn+1)}} enabled={enabled} onSound={toggleAudio}
+        onFlip={flipRecordSide} flipLocked={flipLocked} enabled={enabled} onSound={toggleAudio}
         onHover={setHovered} onSelect={selectRecord} onEject={()=>changeRecord(null)} onClose={()=>closePicker()}/>}
       {panel && <Sheet page={panel.page} touch={touch} paused={mode === 'pause'} inWorld={panel.inWorld}
         navigate={next => setPanel({ page: next, inWorld: panel.inWorld, back: panel.page === 'resume' ? 'resume' : undefined })}

@@ -130,11 +130,12 @@ test('Сторона B имеет самостоятельную печать, �
   paintRecord(ctx,{...helpingHand,picture:true},{naturalWidth:480,naturalHeight:320})
   assert.deepEqual(pictures,[])
   assert.ok(text.includes('Helping Hand') && text.includes('B') && !text.includes('A'))
+  assert.ok(text.includes('07') && !text.includes('04'), 'Номер конверта после перестановки')
   assert.ok(stops.length>=3,'У стороны B свой цветной рисунок по площади диска')
   assert.ok(arcs.filter(([x,y,r,a,b])=>x===0 && y===0 && r>54 && a===0 && b===Math.PI*2).length>=20)
 })
 
-test('При перевороте 04 проигрыватель перерисовывает B без старой фотографии A или загрузки обложки',t=>{
+test('При перевороте Garden Gates проигрыватель перерисовывает B без старой фотографии A или загрузки обложки',t=>{
   const {ctx,text,pictures}=observe()
   const urls=[]
   globalThis.Image=class{
@@ -164,4 +165,12 @@ test('До загрузки изображения обратная сторон
   paintSleeve(ctx,helpingHand,null,384)
   assert.ok(text.includes('B') && !text.includes('A'))
   assert.deepEqual(pictures,[])
+})
+
+test('№02 подписана «панус кнудсон» на настоящей этикетке диска, а трек сохранён',()=>{
+  const {ctx,text}=observe()
+  paintRecord(ctx,vinyl[0])
+  assert.ok(text.includes('панус кнудсон'))
+  assert.ok(text.includes('самокат альтушка'))
+  assert.ok(!text.includes('анус кнудсон'))
 })

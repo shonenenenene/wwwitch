@@ -1,5 +1,5 @@
 import type { Texture } from 'three'
-import type { VinylRecord } from '../vinyl.ts'
+import { recordNumber, type VinylRecord } from '../vinyl.ts'
 import { randomSequence } from '../random.ts'
 import { paintHelpingHand } from './helpingHandPrint.ts'
 
@@ -89,7 +89,7 @@ export function paintRecord(c:Page,record:VinylRecord|null,picture:HTMLImageElem
     return
   }
   if(helpingHandSide(record)){
-    paintHelpingHand(c,314)
+    paintHelpingHand(c,314,recordNumber(record))
     c.restore()
     return
   }

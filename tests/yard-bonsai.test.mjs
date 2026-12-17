@@ -25,7 +25,7 @@ kit.foliage.attach(tree,mat)
 kit.photos.attach(planter,mat)
 kit.posters.attach(planter,mat)
 
-test('Лоток и ограждение помещаются в габариты, брезент закрывает часть верха и бока',()=>{
+test('Лоток и ограждение помещаются в габариты, половину верха закрывает брезент',()=>{
   const {min,max}=new Box3().setFromObject(planter)
   assert.ok(min.y>=-.01 && max.y>3 && max.y<3.7)
   assert.ok(min.x>=x-width/2-.01 && max.x<=x+width/2+.01)
@@ -38,7 +38,7 @@ test('Лоток и ограждение помещаются в габарит�
     if(p?.y>2.9)covered++
   }
   assert.ok(covered>=8 && covered<=12)
-  assert.ok(hit(-2,-.33,2.52,1,0,0).x<x-1.18)
+  assert.ok(hit(-2,-.33,2.52,1,0,0)?.x<x-1.18,'Сбоку снова есть подвязанное полотно')
   assert.equal(hit(0,2,1.4,0,0,-1),undefined)
   assert.ok(hit(.54,0,2,0,-1,0).y>.55)
 })
@@ -58,13 +58,26 @@ test('Светлая потёртость остаётся на коре, но �
   assert.ok(lightest-darkest>.13 && lightest<.52,'Пятно читается, но не такое белое, как бумага')
 })
 
-test('По обеим сторонам укрытия под перекладинами свернуты защитные шторы',()=>{
+test('Передний, задний и верхний центральный рулоны на месте, продольных на боках нет',()=>{
   const up=new Vector3(0,1,0)
-  for(const s of [-1,1]) for(const v of [-.47,.05,.48]){
-    const ray=new Raycaster(new Vector3(x+s*1.234,2.7,z+v),up,0,.47)
-    const stop=ray.intersectObject(planter)[0]?.point?.y
-    assert.ok(stop>2.86 && stop<3.12,'Рулон проходит вдоль боковой перекладины, не над входом')
+  const liftRay=(u,v,target)=>new Raycaster(new Vector3(x+u,2.86,z+v),up,0,.25).intersectObject(target)[0]
+  for(const side of [-1,1]) {
+    for(const u of [-.8,-.25,.25,.78]) assert.ok(liftRay(u,side*.653,planter),'Штора держится вдоль перекладины')
+    assert.equal(liftRay(side*1.24,.12,planter.children[0]),undefined,'Боковых рулонов нет')
   }
+  for(const v of [-.46,0,.46]){
+    const roofEdge=new Raycaster(new Vector3(x+.09,3.57,z+v),new Vector3(0,-1,0),0,.17)
+    assert.ok(roofEdge.intersectObject(planter.children[0]).length,'Центральный рулон снова на кромке крыши')
+  }
+})
+
+test('У задней шторы выпущена шестая часть полотна, передняя целиком свернута',()=>{
+  const toward=(face,y)=>new Raycaster(new Vector3(x,y,z+1.4*face),new Vector3(0,0,-face),0,.83)
+    .intersectObject(planter)[0]?.point
+  assert.ok(toward(-1,2.71),'Часть заднего полотна находится под рулоном')
+  assert.equal(toward(-1,2.52),undefined,'Задняя штора не закрыта полностью')
+  assert.ok(toward(1,3.07),'Передний рулон установлен над надписью')
+  assert.equal(toward(1,2.71),undefined,'Передняя штора не свисает над входом')
 })
 
 test('Дерево наклонено влево у основания, нижняя лапа растёт вправо, крона не касается крыши',()=>{
