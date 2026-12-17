@@ -15,7 +15,7 @@ export function makeSpray(flows: Cascade[], seconds: Scalar, flash: Scalar) {
   const geometry = new BufferGeometry()
   const positions = [], seeds = []
   for (const f of flows) {
-    for (let i = 0; i < 180; ++i) {
+    for (let i = 0; i < (f.sprayCount ?? 180); ++i) {
       const along = (rand() - .5) * f.width
       positions.push(
         f.x + f.dx * f.reach + along * f.dz,

@@ -33,6 +33,7 @@ import { liftShaft, mountLiftCar } from './layers/lift'
 import { landingHall } from './layers/liftLanding'
 import { landingPoster } from './layers/landingPoster'
 import { skyline } from './layers/structures'
+import { dawnDam } from './layers/dawnDam'
 import { createPoolIntake } from './layers/poolIntake'
 import { createDisposal } from './layers/disposal'
 import { createArc } from './cableArc'
@@ -110,13 +111,13 @@ export function buildShaft(atlas: CabinAtlas, model: Garage, room: BufferGeometr
   const yard = yardMaterials(mats.lighting,cabin.material.map!,paper,model.clockPortrait,model.bookPortrait)
   const red: XYZ[] = [], white: XYZ[] = [], amber: XYZ[] = []
   const zones: { group: Group, near: number, far: number }[] = []
-  function zone(near: number, far: number, stencil: number, build: (kit: Kit) => void, masonry = mats.stone) {
+  function zone(near: number, far: number, stencil: number, build: (kit: Kit) => void, masonry = mats.stone, finish = mats.plain) {
     const group = new Group()
     const kit = { stone: new Batch(), metal: new Batch(), foliage: new Batch(),
       photos: new Batch(), posters: new Batch(), paper: new Batch(), stencil: new Batch(), red, white, amber }
     build(kit)
     kit.stone.attach(group, masonry)
-    kit.metal.attach(group, mats.plain)
+    kit.metal.attach(group, finish)
     kit.foliage.attach(group, mats.leaves)
     kit.photos.attach(group,yard.photos)
     kit.posters.attach(group,yard.posters)
@@ -205,10 +206,13 @@ export function buildShaft(atlas: CabinAtlas, model: Garage, room: BufferGeometr
   const intake=createPoolIntake(true)
   const disposal=createDisposal()
   root.add(intake.root,disposal.root)
-  zone(795, end+50, 2, kit => {
+  const monuments=new Batch()
+  const sunrise=zone(795, end+50, 2, kit => {
     path(kit, stairTop, end+8)
-    skyline(kit)
+    skyline(kit,monuments)
   })
+  monuments.attach(sunrise,mats.castConcrete)
+  zone(779,end+50,2,dawnDam,mats.damConcrete,mats.damSteel).name = 'DawnDam'
 
   const sky = makeSky(mats.lighting), motes = dust(mats.lighting)
   const beacons = [lights(red, true, amber), lights(white, false)]
@@ -271,10 +275,12 @@ export function buildShaft(atlas: CabinAtlas, model: Garage, room: BufferGeometr
           materials.add(obj.material)
         }
       })
+      const textures = new Set<Texture>()
       for (const m of materials) {
-        if ('map' in m) (m as typeof mats.stone).map?.dispose()
+        if ('map' in m && (m as typeof mats.stone).map) textures.add((m as typeof mats.stone).map!)
         m.dispose()
       }
+      for (const texture of textures) texture.dispose()
     },
   }
 }

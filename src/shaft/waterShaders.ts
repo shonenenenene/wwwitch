@@ -85,7 +85,7 @@ export const mirrorVertex = `
 export const mirrorFragment = surface + `
   varying vec4 projected;
   uniform sampler2D tDiffuse;
-  uniform float flood, impactZ;
+  uniform float flood, impactZ, impactSpacing;
 
   vec2 slope(vec2 p) {
     // Перекрёстная рябь с длинным и коротким периодами.
@@ -104,7 +104,7 @@ export const mirrorFragment = surface + `
     vec3 eye=view/max(.001,dist);
     vec2 p=world.xz;
     float t=seconds;
-    float edge=1.-smoothstep(48.,108.,dist);
+    float edge=1.-smoothstep(mix(92.,48.,flood),mix(279.,108.,flood),dist);
     if(edge<.002) discard;
     vec2 field=p;
     float current=flood*smoothstep(0.,.55,st.y);
@@ -142,7 +142,8 @@ export const mirrorFragment = surface + `
     col+=vec3(.57,.84,.83)*rings.z*.58;
     float opacity=.87+fresnel*.12;
     if(flood<.5){
-      vec2 wakeUV=(p-vec2(0.,impactZ))*vec2(.55,1.);
+      float impactX=(floor(p.x/impactSpacing+.5))*impactSpacing;
+      vec2 wakeUV=(p-vec2(impactX,impactZ))*vec2(.55,1.);
       float r=length(wakeUV)+waves.x*1.7;
       float plume=1.-smoothstep(2.,11.,r);
       float crests=smoothstep(.37,.95,sin(r*2.35-t*5.+waves.y*4.));
@@ -212,7 +213,10 @@ export const curtainFragment = surface + `
     float u=st.x;
     float v=1.-st.y;
     float t=seconds;
-    float distanceFade=1.-smoothstep(38.,114.,distance(cameraPosition,world));
+    float distantOutfall = step(800., -world.z);
+    float distanceFade = 1.-smoothstep(mix(38., 82., distantOutfall),
+      mix(114., 340., distantOutfall), distance(cameraPosition,world));
+    if (distanceFade < .002) discard;
     float offset=n(vec2(u*13.,t*.38));
     float a=v*19.-t*6.4;
     float w=u*36.+sin(a*.88)*v*.32;

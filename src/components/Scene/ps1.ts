@@ -54,6 +54,26 @@ export function applyPS1Material(material: Material, options: PS1MaterialOptions
 
 // В открытых пролётах дальние стены должны растворяться в том же свете, что и небо.
 export const shaftMist = `
+
+  float dawnDeckSlick(vec3 p, vec3 dir) {
+    // Constrain the effect to upward-facing surfaces on the actual promenade
+    // envelope; mist and shade stay on the distant monuments and their plinths.
+    float station = -p.z;
+    vec3 surface = cross(dFdx(p),dFdy(p));
+    float up = surface.y*inversesqrt(max(dot(surface,surface),1.e-14));
+    float deck = (1.-smoothstep(9.55,10.6,abs(p.x))) *
+      smoothstep(-40.4,-39.76,p.y)*(1.-smoothstep(-28.9,-28.3,p.y));
+    return deck*smoothstep(.60,.86,up)*smoothstep(884.,899.,station)*
+      (1.-smoothstep(995.,996.2,station))*smoothstep(.04,.31,-dir.y);
+  }
+  float dawnPuddles(vec3 p, float hollow) {
+    // Fade unresolved details over the screen-space pixel footprint. The
+    // concrete's broad sheen survives; high-frequency glints no longer alias.
+    float phase = p.z*37.+p.x*6.;
+    float ripples = .3*sin(phase)*(1.-smoothstep(.23,1.18,fwidth(phase)));
+    float blur = .22+min(1.4,fwidth(hollow));
+    return smoothstep(.79-blur,.79+blur,hollow+ripples);
+  }
   float shaftBlackout() {
     float station = -cameraPosition.z;
     return smoothstep(37.,43.,station) * (1.-smoothstep(503.5,505.,station));
@@ -197,13 +217,13 @@ const atmosphere = `
     float flicker = wet*(.16+.21*(1.-deep));
     shaded += vec3(.21,.56,.64)*(pool*pool*pool+.53*lace*pool)*flicker;
     // Вода остаётся в выбоинах на настиле после грозы.
-    float slick = smoothstep(.04,.31,-dir.y)*smoothstep(875.,899.,-p.z);
     float sheen = pow(max(dot(dir,normalize(vec3(.12,-.28,-1.))),0.),14.);
     float hollow = sin(p.x*2.6+sin(p.z*5.)) + cos(p.z*3.8+sin(p.x*4.3));
     float puddles = smoothstep(.49,1.1,hollow + .3*sin(p.z*37.+p.x*6.));
     float cloud = smoothstep(288.,342.,-p.z)*(1.-smoothstep(454.,469.,-p.z));
     float rain = night*cloud*smoothstep(.03,.24,-dir.y);
-    shaded += vec3(.71,.81,.82)*sheen*(day*slick*(.16+.53*puddles)+rain*(.07+.15*puddles+.42*flash));
+    float dawnWet = day*dawnDeckSlick(p,dir)*(.16+.53*dawnPuddles(p,hollow));
+    shaded += vec3(.71,.81,.82)*sheen*(dawnWet+rain*(.07+.15*puddles+.42*flash));
     float opening = openShaft();
     // Сохраняем контрастные маркеры. Вне полосы аварийных ламп виден
     // только силуэт — на светочувствительной плёнке красный проявляет бетон.

@@ -4,6 +4,7 @@ import {
   ShaderMaterial, UnsignedByteType, Vector4, type Material,
 } from 'three'
 import { poolSpills } from './layers/poolIntake'
+import { dawnDamOutletSpacing, dawnDamSpills } from './layers/dawnDam'
 import { Reflector } from 'three/addons/objects/Reflector.js'
 import type { Weather } from './journey'
 import { basinHeight, drain, drainCenter, routeAt, streamStart, waterfall, waterLevel } from './route'
@@ -31,7 +32,7 @@ function bowlGeometry() {
 
 export type Cascade = {
   x: number, y: number, z: number, dx: number, dz: number,
-  width: number, reach: number, bottom: number
+  width: number, reach: number, bottom: number, sprayCount?: number
 }
 
 function cascadeGeometry(flows: Cascade[]) {
@@ -126,21 +127,12 @@ export function waterFeatures(_metal: Material, lighting?: WetLighting) {
   const falls: Cascade[] = [...poolSpills]
   falls.push({ x: 0, y: lip, z: -drain, width: 12, reach: 7, dx: 0, dz: -1, bottom: waterLevel - 1 })
   const spray = addFalls(drainGroup, falls)
-  // Match the trajectory of the player. Faster ribbons at the edges frame the
-  // fall, leaving the view ahead of the camera clear until the plunge.
   const outflow=new Group()
-  const streams: Cascade[]=[]
-  for(const [x,offset,width,reach,spread] of [
-    [0,-5.7,8,-3,0],[0,-3.3,12,-1,0],[0,-1.2,12.5,0,0],
-    [-4.7,.3,3.8,1.7,-.065],[4.7,.5,3.8,2.4,.065],
-    [-4.1,2.1,2.1,-.28,-.12],[4.1,1.9,2.1,.2,.13],
-  ]){
-    streams.push({x,y:waterLevel+waterfall.height+offset,z:-waterfall.lip+.1,
-      width,dx:spread,dz:-1,reach:waterfall.impact-waterfall.lip+reach,bottom:waterLevel-.9})
-  }
-  const impact=addFalls(outflow,streams)
+  outflow.name='dawn-outflow'
+  const impact=addFalls(outflow,dawnDamSpills)
   impact.material.uniforms.scale.value=1.38
   mirrorMat.uniforms.impactZ={value:-waterfall.impact}
+  mirrorMat.uniforms.impactSpacing={value:dawnDamOutletSpacing}
   root.add(drainGroup, outflow, mirror, weather.root, lens.mesh)
   let cursor = 0
   return {
@@ -158,7 +150,7 @@ export function waterFeatures(_metal: Material, lighting?: WetLighting) {
       spray.visible = !shaftBlack.value
       flash.value = w.flash
       drainGroup.visible = s > 348 && s < 625
-      outflow.visible=s>792 && s<960
+      outflow.visible=s>792 && s<=waterfall.lip+230
       impact.visible=!reduced
       flood.value = Number(drainGroup.visible)
       mirror.visible = (drainGroup.visible && s < drain + 9) ||
@@ -167,8 +159,8 @@ export function waterFeatures(_metal: Material, lighting?: WetLighting) {
         mirror.scale.set(12, drain - streamStart, 1)
         mirror.position.set(0, lip, -(streamStart + drain) / 2)
       } else {
-        mirror.scale.set(252, 224, 1)
-        mirror.position.set(0, waterLevel, -932)
+        mirror.scale.set(580, 600, 1)
+        mirror.position.set(0, waterLevel, -970)
       }
       if (cut || reduced) for (const wake of wakes) wake.w = 0
       weather.update(height, reduced, w)

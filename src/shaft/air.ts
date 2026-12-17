@@ -1,3 +1,4 @@
+import { dawnSkyGLSL } from './layers/dawnSky.ts'
 import { industrialHaze } from './layers/industrialHaze.ts'
 import {
   AdditiveBlending, BackSide, BufferGeometry, Float32BufferAttribute, Mesh, Points, ShaderMaterial,
@@ -25,13 +26,7 @@ export function makeSky(lighting: ReturnType<typeof lightingUniforms>) {
       uniform vec4 climate; uniform float seconds; uniform vec2 stormBolt;
       ${shaftMist}
       ${industrialHaze}
-      float hash(vec2 p) { return fract(sin(dot(mod(p, 91.), vec2(23.17, 74.73))) * 4584.32); }
-      float noise(vec2 p) {
-        vec2 i = floor(p);
-        vec2 t = smoothstep(0.,1.,fract(p));
-        return mix(mix(hash(i),hash(i+vec2(1.,0.)),t.x),
-                   mix(hash(i+vec2(0.,1.)),hash(i+vec2(1.)),t.x),t.y);
-      }
+      ${dawnSkyGLSL}
       float strand(float x,float h,float start,float width,float seed) {
         float stage=h*10.;
         float index=floor(stage);
@@ -65,16 +60,12 @@ export function makeSky(lighting: ReturnType<typeof lightingUniforms>) {
           gl_FragColor = vec4(floor(overcastSky*46.+.5)/46.,1.);
           return;
         }
-        vec2 p = dir.xz / (max(dir.y,0.) + .13);
-        p.y *= 2.8; p.x += seconds*.009;
-        float clouds = noise(p*1.6)*.52 + noise(p*4.4)*.26 + noise(p*11.)*.14 + noise(p*27.)*.08;
+        float clouds = skyCloudCover(dir);
         float d = length(dir-sun);
         float glow = exp(-d*d*4.);
         float night = max(0., 1.-climate.x-climate.y-climate.z);
         float above = smoothstep(-.55,.7,dir.y);
-        vec3 daylight = mix(vec3(.85,.89,.87), vec3(.24,.34,.44), smoothstep(.025,.7,dir.y));
-        daylight += (clouds-.5)*smoothstep(.0,.24,dir.y)*1.13;
-        daylight += vec3(.48,.4,.29)*glow + .58*exp(-d*d*36.);
+        vec3 daylight = dawnStormSky(dir,clouds,d,glow);
         vec3 sky = climate.x * gardenHorizon(dir,horizonGlow)
           + climate.y * mix(vec3(.026,.139,.21),vec3(.41,.78,.96),above*above)
           + climate.z * daylight

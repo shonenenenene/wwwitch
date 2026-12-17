@@ -11,6 +11,7 @@ import { garagePrints } from './layers/garagePrints'
 import { randomSequence } from './random'
 import { station04 } from './station04'
 import { shaftConcretePixels } from './shaftConcrete'
+import { applyDawnDamMist } from './layers/dawnDamMist'
 
 function surface(size: number) {
   const canvas = document.createElement('canvas')
@@ -204,10 +205,16 @@ export function makeMaterials() {
   const texels=shaftSurface.createImageData(256,256)
   texels.data.set(shaftConcretePixels())
   shaftSurface.putImageData(texels,0,0)
+  const castConcrete = material(lighting, transferConcreteSurface(), true)
+  const damConcrete = castConcrete.clone()
+  applyPS1Material(damConcrete, { colorLevels: 46, shaft: true, lighting })
+  applyDawnDamMist(damConcrete)
+  const damSteel = material(lighting)
+  applyDawnDamMist(damSteel)
   return {
     lighting, leaves, canvas: material(lighting), terminal: material(lighting, screen), plain: material(lighting), stone: material(lighting, concreteSurface(), true),
     shaftConcrete: material(lighting,shaftSurface,true),
-    castConcrete: material(lighting, transferConcreteSurface(), true),
+    castConcrete, damConcrete, damSteel,
     numbers: [station04, '02', '03'].map(n => stencil(lighting, n)),
   }
 }

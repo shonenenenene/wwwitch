@@ -55,7 +55,7 @@ function conduit(m:Batch,glass:Batch){
         m.beam(p(a,.28),p(b,.28),.073,i<20 ? phosphor : hazard)
       }
     }
-    if(s===596 || s===680 || s===779 || s===815){
+    if(s===596 || s===680 || s===779){
       const {x,y}=routeAt(s)
       m.box(x,y-6.44,-s,18,1.3,1.64,iron)
       for(const side of [-1,1]){

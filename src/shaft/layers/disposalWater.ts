@@ -35,8 +35,17 @@ const vertex = `
     gl_Position=projectionMatrix*viewMatrix*vec4(displaced,1.);
   }`
 
+// The submerged route keeps its cold lights, but the last metal section and
+// anything seen looking back from daylight are not lit by the water shader.
+const terminal = `
+  float terminalDaylight(float station) {
+    return max(smoothstep(795.,814.,station),smoothstep(822.,829.,-cameraPosition.z));
+  }
+`
+
 const steel = `
   ${industrialHaze}
+  ${terminal}
   varying vec3 wp, tint;
   varying vec2 localUV;
   varying float wave;
@@ -54,12 +63,17 @@ const steel = `
     float grain=fract(52.982*fract(dot(floor(p*31.),vec2(.06711,.00583))));
     float rust=sin(p.x*7.+sin(p.y*1.9))*sin(p.x*19.+p.y*.07);
     float shine=.25+.52*light+.16*glow+.07*grain+.043*rust+.08*sun;
+    float submergedTint = 1.-terminalDaylight(-wp.z);
     vec3 c=sqrt(tint)*vec3(.41,.78,1.)*shine;
     float marker=smoothstep(.78,.96,tint.b);
-    c+=marker*vec3(.47,.68,.77)+smoothstep(.72,.94,tint.r)*vec3(.73,.19,.037);
+    c+=marker*submergedTint*vec3(.47,.68,.77)+smoothstep(.72,.94,tint.r)*vec3(.73,.19,.037);
     c+=vec3(.075,.21,.24)*wave;
     c+=vec3(.035,.081,.12)*glow*light;
     c=mix(c,fog,1.-exp(-d*(.023+.008*glow)));
+    float grey=dot(sqrt(tint),vec3(.2126,.7152,.0722));
+    float interior=smoothstep(0.,18.,822.+wp.z);
+    vec3 dry=vec3(grey*(.42+.04*grain+.027*rust))*vec3(1.,.98,.96)*(1.-.72*interior);
+    c=mix(dry,c,submergedTint);
     #else
     // Dry warm grey steel beyond the blue glass. Grime follows each moving
     // object's local surface and the aerial perspective follows world height.
@@ -79,6 +93,7 @@ const steel = `
 
 const glass = `
   varying vec3 wp;
+  ${terminal}
   ${waves}
   void main(){
     vec3 eye=wp-cameraPosition;
@@ -97,7 +112,7 @@ const glass = `
     streak+=smoothstep(.987,1.,seam)*.035*rim;
     float crest=pulse*(.24+.14*ripple);
     float alpha=(.094+rim*rim*.165+streak+crest)*(1.-smoothstep(17.,64.,d));
-    gl_FragColor=vec4(mix(vec3(.055,.48,.76),vec3(.67,.93,1.),streak*9.+pulse*.42),alpha);
+    gl_FragColor=vec4(mix(vec3(.055,.48,.76),vec3(.67,.93,1.),streak*9.+pulse*.42),alpha*(1.-terminalDaylight(s)));
   }`
 
 function froth(){
@@ -135,6 +150,7 @@ export function disposalWater(){
       uniform float screen;
       varying float opacity;
       ${waves}
+      ${terminal}
       void main(){
         float pulse=surge(-position.z);
         vec3 p=position;
@@ -147,7 +163,7 @@ export function disposalWater(){
         gl_Position=projectionMatrix*mv;
         gl_PointSize=clamp(screen*(.012+.022*seed.y+.031*pulse)/max(.2,-mv.z),1.,22.);
         opacity=(.31+.46*pulse)*smoothstep(0.,.15,age)*smoothstep(0.,.2,drop)
-          *smoothstep(.14,.8,-mv.z)*(1.-smoothstep(7.,23.,-mv.z));
+          *smoothstep(.14,.8,-mv.z)*(1.-smoothstep(7.,23.,-mv.z))*(1.-terminalDaylight(-position.z));
       }`,
     fragmentShader:`
       varying float opacity;

@@ -15,7 +15,7 @@ test('На пути игрока и камеры нет сплошных сте�
         break
       }
     },
-    quad() {}, beam() {},
+    quad() {}, beam() {}, planarTriangle() {}, patchPolygon() {},
   }
   for(const build of [canyon, skyline]) {
     build({ stone: batch, metal: batch, white: [], red: [], foliage: {quad(){},beam(){},box(){}} })

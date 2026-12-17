@@ -1,4 +1,5 @@
 import { BufferGeometry, DoubleSide, Float32BufferAttribute, Mesh, ShaderMaterial } from 'three'
+import { overcastGLSL } from '../../components/Scene/overcast.ts'
 import type { lightingUniforms } from '../../components/Scene/ps1.ts'
 import type { XYZ } from '../batch.ts'
 import { transformer } from '../starter.ts'
@@ -40,13 +41,13 @@ export function lineInMist(){
           float offset=profile.x*(radius+spread*2.7);
           point+=normalView*(offset/max(.0001,length(normalView)));
           gl_Position=projectionMatrix*vec4(point,1.);
-          vLine=position;
+          vLine=(modelMatrix*vec4(position,1.)).xyz;
           vHaze=vec4(offset,radius,spread,depth);
         }`,
       fragmentShader:`
-        uniform sampler2D overcast;
         uniform float seconds;
         uniform vec4 climate;
+        ${overcastGLSL}
         varying vec3 vLine;
         varying vec4 vHaze;
         void main(){
@@ -61,10 +62,17 @@ export function lineInMist(){
           float silhouette=mix(.37,.048,depth)*mix(1.,.44,veil);
           float low=smoothstep(-6.,13.,vLine.y+7.*(cloud.g-.5));
           float crown=1.-smoothstep(47.,86.,vLine.y+12.*(cloud.r-.5));
-          float distanceFade=1.-smoothstep(122.,181.,length(ray));
+          // Передние и задние раскосы накладываются друг на друга. Затуманиваем
+          // цвет стали, а не только альфу: даже пересечения не чернее дальнего силуэта.
+          float dist=max(.001,length(ray));
+          vec3 dir=ray/dist;
+          float haze=gardenDensity(vLine,dir,dist);
+          float transmission=exp(-pow(haze,1.54));
+          float glow=pow(max(0.,dot(dir,normalize(vec3(.32,.54,-1.)))),8.);
+          vec3 steel=mix(gardenHorizon(dir,glow),vec3(.083,.112,.104),transmission);
           float width=clamp(radius/.19,.24,1.);
-          float alpha=edge*silhouette*width*low*crown*distanceFade*climate.x;
-          gl_FragColor=vec4(.083,.112,.104,alpha);
+          float alpha=edge*silhouette*width*low*crown*smoothstep(0.,.045,transmission)*climate.x;
+          gl_FragColor=vec4(steel,alpha);
         }`,
     })
     return new Mesh(geometry,material)

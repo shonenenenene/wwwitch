@@ -129,3 +129,20 @@ test('Оси удалённых балок и проводов не съезжа
   mesh.geometry.dispose()
   mesh.material.dispose()
 })
+
+test('distant steel uses the same camera-space haze and moving horizon as the yard', async () => {
+  const {lightingUniforms} = await import('../src/components/Scene/ps1.ts')
+  const {overcastGLSL} = await import('../src/components/Scene/overcast.ts')
+  const lighting = lightingUniforms(), mesh = lineInMist().mesh(lighting)
+  try {
+    assert.equal(mesh.material.uniforms.overcast,lighting.overcast)
+    assert.equal(mesh.material.uniforms.seconds,lighting.seconds)
+    const source = mesh.material.fragmentShader
+    assert.ok(source.includes(overcastGLSL), 'use shared atmospheric shader, not a local opacity cutoff')
+    const main = source.slice(source.indexOf('void main()'))
+    assert.match(main,/gardenDensity\(vLine,dir,dist\)/)
+    assert.match(main,/gardenHorizon\(dir,glow\)/)
+  } finally {
+    mesh.geometry.dispose(); mesh.material.dispose(); lighting.overcast.value.dispose()
+  }
+})
