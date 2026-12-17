@@ -1,4 +1,4 @@
-import { useEffect, useRef, type PointerEvent } from 'react'
+import { useEffect, useRef, useState, type PointerEvent } from 'react'
 import { type Input } from './motion'
 import s from '../App.module.css'
 
@@ -8,15 +8,20 @@ export function useMovement(input: Input, playing: boolean) {
     const keys = new Set<string>()
     const has = (key: string) => Number(keys.has(key))
     const keyboard = (ev: KeyboardEvent) => {
-      if (ev.ctrlKey || ev.altKey || ev.metaKey) return
-      if (ev.type === 'keydown') keys.add(ev.code)
-      else keys.delete(ev.code)
+      if (ev.type === 'keydown') {
+        if (ev.ctrlKey || ev.altKey || ev.metaKey || ev.defaultPrevented) return
+        const target = ev.target
+        if (target instanceof HTMLElement && (target.isContentEditable ||
+          target.closest('button,input,textarea,select,a[href],[role="button"]'))) return
+        keys.add(ev.code)
+      } else if (!keys.delete(ev.code)) return
       input.side = has('KeyD') - has('KeyA')
       input.forward = has('KeyW') - has('KeyS') + has('ArrowUp') - has('ArrowDown')
+      input.vertical = has('Space') - has('KeyC')
       input.run = !!(has('ShiftLeft') || has('ShiftRight'))
-      if (ev.code === 'Space') {
+      if (ev.code === 'Space' && ev.type === 'keydown') {
         ev.preventDefault()
-        if (!ev.repeat && ev.type === 'keydown') input.jump = true
+        if (!ev.repeat) input.jump = true
       }
       if (ev.type === 'keydown' && ev.code.startsWith('Arrow')) {
         input.yaw += .09 * (has('ArrowLeft') - has('ArrowRight'))
@@ -34,6 +39,7 @@ export function useMovement(input: Input, playing: boolean) {
       window.removeEventListener('mousemove', mouse)
       input.forward = input.side = 0
       input.run = input.jump = false
+      input.vertical = 0
     }
   }, [input, playing])
 }
@@ -43,9 +49,50 @@ function turn(input: Input, dx: number, dy: number, factor: number) {
   input.pitch = Math.min(1.48, Math.max(-1.48, input.pitch - dy * factor))
 }
 
-export function Controls({ input, touch, lockMouse }: { input: Input; touch: boolean; lockMouse: () => void }) {
+function SwimButtons({input}: {input: Input}) {
+  // Кнопка-переключатель оставляет свободным второй палец для обзора.
+  const [boost, setBoost] = useState(false)
+  useEffect(() => () => {
+    input.waterBoost = false
+    input.vertical = 0
+  }, [input])
+
+  return <>
+    {[1, -1].map(direction =>
+      <button key={direction} className={s.jump} type="button" aria-label={direction > 0 ? 'Всплыть' : 'Погрузиться'}
+        style={direction > 0 ? {transform: 'translateY(-78px)'} : undefined}
+        onPointerDown={ev => {
+          ev.currentTarget.setPointerCapture(ev.pointerId)
+          input.vertical = direction
+        }}
+        onLostPointerCapture={() => { if (input.vertical === direction) input.vertical = 0 }}>
+        {direction > 0 ? '↑' : '↓'}
+      </button>
+    )}
+    <button className={s.jump} type="button" aria-label="Полная тяга" aria-pressed={boost}
+      style={{
+        right: 'calc(var(--edge) + 78px)', transform: 'translateY(-8px)', width: 52, height: 52,
+        display: 'grid', placeItems: 'center', borderColor: boost ? 'var(--orange)' : undefined,
+        background: boost ? 'var(--orange)' : undefined, color: boost ? 'var(--bg)' : undefined,
+      }}
+      onClick={() => {
+        input.waterBoost = !boost
+        setBoost(!boost)
+      }}>
+      <svg viewBox="0 0 24 24" width="26" height="26" stroke="currentColor" strokeWidth="2" fill="none" aria-hidden="true">
+        <path d="M4 13l8-8 8 8M4 20l8-8 8 8"/>
+      </svg>
+    </button>
+  </>
+}
+
+export function Controls({ input, touch, swimming=false, lockMouse }: { input: Input; touch: boolean; swimming?: boolean; lockMouse: () => void }) {
   const view = useRef({ id: -1, x: 0, y: 0 })
   const pad = useRef({ id: -1, x: 0, y: 0 })
+
+  useEffect(() => {
+    if (swimming && pad.current.id !== -1) input.run = false
+  }, [input, swimming])
 
   function move(ev: PointerEvent<HTMLDivElement>) {
     if (ev.pointerId !== pad.current.id) return
@@ -53,7 +100,7 @@ export function Controls({ input, touch, lockMouse }: { input: Input; touch: boo
     const factor = Math.max(34, Math.hypot(x, y))
     input.forward = -y / factor
     input.side = x / factor
-    input.run = factor > 42
+    input.run = !swimming && factor > 42
     ev.currentTarget.style.setProperty('--dx', (x * 34 / factor) + 'px')
     ev.currentTarget.style.setProperty('--dy', (y * 34 / factor) + 'px')
   }
@@ -83,7 +130,7 @@ export function Controls({ input, touch, lockMouse }: { input: Input; touch: boo
         input.run = false
         ev.currentTarget.removeAttribute('style')
       }} />
-      <button className={s.jump} onPointerDown={() => { input.jump = true }} aria-label="Прыгнуть">↑</button>
+      {swimming ? <SwimButtons input={input}/> : <button className={s.jump} onPointerDown={() => { input.jump = true }} aria-label="Прыгнуть">↑</button>}
     </>}
   </>
 }

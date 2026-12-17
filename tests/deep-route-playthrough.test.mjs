@@ -1,0 +1,67 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { step, neutral, spawn } from '../src/shaft/motion.ts'
+import { lift, routeAt, drain, exit, end } from '../src/shaft/route.ts'
+import { createDarkGear, flareBag, flareGate, shade, stepDarkGear } from '../src/shaft/darkGear.ts'
+
+test('Playable route: ride, lamp barrier, one drifting shadow, pipe, swim and exit', () => {
+  const p={...spawn(),x:0,y:0,z:-lift.center}
+  const keys=neutral(), gear=createDarkGear()
+  let time=0, hits=0, underwater=false
+  const frame=(action={})=>{
+    const limit=gear.equipped || -p.z >= flareGate ? Infinity : flareGate-.55
+    const fell=step(p,keys,1/120,limit)
+    stepDarkGear(gear,1/120,p,{...action,yaw:keys.yaw,pitch:keys.pitch},fell)
+    assert.equal(fell,false)
+    if(gear.hit)hits++
+    if(-p.z>=535 && -p.z<exit && !p.grounded)underwater=true
+    time+=1/120
+  }
+  const go=(s,targetX=undefined)=>{
+    let count=0
+    while(-p.z<s-.07 && count++<19000){
+      if(-p.z>=drain && -p.z<535) { frame();continue }
+      const next=Math.min(s,-p.z+1.8)
+      const dx=(targetX ?? routeAt(next).x)-p.x
+      keys.yaw=Math.atan2(-dx,Math.max(.7,next+p.z))
+      keys.forward=-p.z>s-.7 ? .38 : 1
+      keys.run=true
+      frame()
+    }
+    assert.ok(-p.z>=s-.07,'stuck at '+JSON.stringify({want:s,x:p.x,y:p.y,s:-p.z}))
+    keys.forward=0
+  }
+  while(p.liftProgress<1)frame()
+  assert.ok(Math.abs(time-lift.seconds)<.016)
+  assert.equal(p.y,lift.bottom)
+  // You may inspect the landing but not bypass the lamp.
+  keys.forward=1
+  for(let i=0;i<630;i++)frame()
+  assert.equal(-p.z,flareGate-.55)
+  keys.forward=-1
+  while(-p.z>flareBag.s)frame()
+  keys.forward=0
+  frame({take:true})
+  assert.ok(gear.equipped && gear.hasFlare)
+  go(92)
+  frame({release:true})
+  for(let i=0;i<25;i++)frame()
+  assert.ok(gear.lights.length===1 && gear.remaining===8)
+  go(-shade.z-13)
+  keys.yaw=0
+  for(let i=0;i<150;i++)frame({holding:true})
+  frame({release:true})
+  go(569)
+  assert.equal(hits,1)
+  assert.ok(underwater && !p.grounded)
+  go(631)
+  const y=p.y
+  keys.vertical=1
+  for(let i=0;i<88;i++)frame()
+  assert.ok(p.y>y+.6)
+  keys.vertical=0
+  go(exit+2)
+  assert.ok(p.grounded && p.y> -39.7)
+  go(end+.2)
+  assert.ok(-p.z>=end && p.grounded)
+})

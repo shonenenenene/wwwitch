@@ -1,6 +1,8 @@
+import { propel, swimmingAt } from './swim.ts'
 import { parkedCart, rollCart } from './treeCart.ts'
 import { yardTree } from './repairYard.ts'
 import { checkpoints, clamp, courtyardWalls, depthAt, end, heading, lift, liftPose, routeAt } from './route.ts'
+import { kitTable, landingEnd } from './liftLanding.ts'
 import { jumpLimit } from './home.ts'
 import { deckHeight, homeX, homeZ, islandRadius, starterFloor, starterHeight } from './starter.ts'
 
@@ -9,21 +11,27 @@ export type Input = {
   side: number
   run: boolean
   jump: boolean
+  vertical?: number
+  waterBoost?: boolean
+  liftPanel?: boolean
   yaw: number
   pitch: number
 }
 
 export function neutral(): Input {
-  return { forward: 0, side: 0, run: false, jump: false, yaw: 0, pitch: 0 }
+  return { forward: 0, side: 0, run: false, jump: false, vertical: 0, yaw: 0, pitch: 0 }
 }
+
+const boardingSeconds = 4
 
 export function spawn(checkpoint = 0) {
   const s = checkpoints[checkpoint]
   const { x, y } = routeAt(s)
   return {
-    x: checkpoint === 0 ? homeX : x, y:checkpoint===0 ? deckHeight : y, z: checkpoint === 0 ? homeZ : -s, vx: 0, vy: 0, vz: 0, grounded: true,
+    x: checkpoint === 0 ? homeX : x, y:checkpoint===0 ? deckHeight : y, z: checkpoint === 0 ? homeZ : -s, vx: 0, vy: 0, vz: 0, grounded: !swimmingAt(s),
     cart: parkedCart(), grace: .09, travel: 0, checkpoint, falling: false, boost: 0,
     liftProgress: s < lift.center ? 0 : 1,
+    liftWait: boardingSeconds, liftFloor: null as 0 | 1 | null,
   }
 }
 
@@ -34,11 +42,31 @@ export function reset(p: Player, input: Input, checkpoint = p.checkpoint) {
   input.yaw = heading(-p.z)
   input.pitch = 0
   input.jump = false
+  input.vertical = 0
 }
 
-export function step(p: Player, input: Input, dt: number) {
-  // Запускаем только с пола платформы, в том числе после прыжка с разбега.
-  if (p.liftProgress < 1 && -p.z >= lift.center && p.grounded) {
+// 00 оставляет вход открытым, −01 запускает поездку. При выходе с площадки
+// выбор сбрасывается. После начала движения менять назначение нельзя.
+export function liftPanel(p:Player): number | 'hold' | null {
+  if (p.liftProgress || !p.grounded || -p.z<lift.center || p.liftFloor===1) return null
+  return p.liftFloor===0 ? 'hold' : Math.ceil(p.liftWait)
+}
+
+export function selectLiftFloor(p:Player, floor:0|1) {
+  if (liftPanel(p)!==null) p.liftFloor=floor
+}
+
+export function step(p: Player, input: Input, dt: number, walkLimit = Infinity) {
+  if(swimmingAt(-p.z) && !p.falling){
+    propel(p,input,dt)
+    return false
+  }
+
+  // Без ручного пульта (автоматический проезд) посадка остаётся мгновенной.
+  const boarding = input.liftPanel && liftPanel(p)!==null
+  if (boarding && p.liftFloor===null) p.liftWait=Math.max(0,p.liftWait-dt)
+  const waiting = boarding && p.liftWait>1e-8
+  if (!waiting && p.liftProgress < 1 && -p.z >= lift.center && p.grounded) {
     const progress = p.liftProgress + dt / lift.seconds
     p.liftProgress = progress >= 1 - 1e-9 ? 1 : progress
     p.y = liftPose(p.liftProgress).y
@@ -70,8 +98,8 @@ export function step(p: Player, input: Input, dt: number) {
   const before = routeAt(-p.z, p.liftProgress)
   const prevX = p.x, prevZ = p.z
   const downstairs = p.liftProgress === 1
-  const minS = downstairs ? lift.entry + .35 : -islandRadius
-  const maxS = downstairs ? end + 7 : lift.exit - .65
+  const minS = downstairs ? lift.entry + .56 : -islandRadius
+  const maxS = downstairs ? Math.min(end + 7, walkLimit) : input.liftPanel ? lift.center : lift.exit - .65
   let s = clamp(-p.z - p.vz * dt, minS, maxS)
   let next = routeAt(s, p.liftProgress)
   let x = p.x + p.vx * dt
@@ -105,6 +133,16 @@ export function step(p: Player, input: Input, dt: number) {
     }
   }
 
+  // Под столом лежит инвентарь, за ним щит. Упираемся во всю секцию
+  // до правой стены, а при движении по диагонали скользим вдоль кромки.
+  if (downstairs && Math.abs(s - kitTable.s) < kitTable.depth / 2 + .22 && x > kitTable.left - .22) {
+    if (p.x <= kitTable.left - .22) x = kitTable.left - .22
+    else {
+      s = kitTable.s + Math.sign(-prevZ - kitTable.s) * (kitTable.depth / 2 + .22)
+      next = routeAt(s, p.liftProgress)
+    }
+  }
+
   // Водосброс подхватывает только после порога.
   if (!p.falling && (before.span.border === 'drop' || next.span.border === 'drop')) {
     if (before.span.border !== 'drop' && s < -p.z) {
@@ -120,21 +158,33 @@ export function step(p: Player, input: Input, dt: number) {
       p.z = -s
       p.x += (next.x - p.x) * dt * 2.4
       p.vx = p.vy = p.vz = p.grace = 0
-      p.grounded = s === flow.to
+      p.grounded = false
       return false
     }
   }
 
+  // С мокрой рампы можно вернуться в воду, но не всплыть через крышу.
+  if (!p.falling && swimmingAt(s)) {
+    propel(p,input,dt)
+    return false
+  }
+
   const dx = x - next.x, half = next.width / 2
   const inside = Math.abs(p.x - before.x) <= before.width / 2
-  const solid = next.span.border === 'wall' || next.span.border === 'lift' ||
+  // Закрытый тамбур стоит над прежними перилами: прыжок не отменяет коллизию стен.
+  const inLobby = downstairs && s <= landingEnd + .12
+  const solid = inLobby || next.span.border === 'wall' || next.span.border === 'lift' ||
     (next.span.border === 'rail' && inside && p.y < next.y + 1.03)
   if (solid && !p.falling && (!atStart || s >= lift.entry)) {
-    const margin = next.span.border === 'lift' ? .5 : .25
+    const margin = inLobby || next.span.border === 'lift' ? .5 : .25
     x = next.x + clamp(dx, margin - half, half - margin)
   }
   p.x = x
   p.z = -s
+  if (!downstairs && s<lift.center) {
+    p.liftWait=boardingSeconds
+    if (s<=lift.entry) p.liftFloor=null
+  }
   p.vy -= (wet ? 7 : 21) * dt
   p.y += p.vy * dt
   const floor = atStart && s < lift.entry ? starterHeight(x,p.z) : next.y

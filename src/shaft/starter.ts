@@ -20,7 +20,7 @@ export const bulkheadX = 47.4
 const axis = 31.4
 export const lift = {
   portal: 22, entry: axis-3, center: axis, exit: axis+3,
-  width: 5, bottom: -12, seconds: 3.6,
+  width: 5, bottom: -31, seconds: 8.4,
 }
 
 export const approach = [

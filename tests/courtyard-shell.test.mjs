@@ -115,7 +115,7 @@ test('Есть непрерывный настил до кабины, прохо
   }
 })
 
-test('Галерея закрыта по бокам и сверху; через неё виден номер внутри кабины',()=>{
+test('Галерея закрыта по бокам и сверху; 04 только на наружном портале',()=>{
   for(let s=lift.portal+.1;s<lift.entry;s+=.35){
     for(const side of [-1,1]){
       const wall=hit(0,1.7,-s,side,0,0,2.7)
@@ -127,6 +127,7 @@ test('Галерея закрыта по бокам и сверху; через 
   const numbers=new Group()
   kit.stencil.attach(numbers,new MeshBasicMaterial())
   const [label]=new Raycaster(new Vector3(0,1.7,-17),new Vector3(0,0,-1)).intersectObject(numbers)
-  assert.ok(label && Math.abs(label.point.z+lift.exit)<.05)
-  assert.ok(!hit(0,1.7,-17,0,0,-1,label.distance),'Номер перекрыт на оси прохода')
+  assert.equal(label,undefined,'Прежний номер не должен торчать на оси кабины')
+  const [outside]=new Raycaster(new Vector3(0,5.1,-17),new Vector3(0,0,-1)).intersectObject(numbers)
+  assert.ok(outside && -outside.point.z<lift.portal,'Сохранить уличное обозначение участка')
 })

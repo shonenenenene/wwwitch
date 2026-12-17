@@ -20,7 +20,7 @@ test('Дом находится на правом островке; нижняя
   walk(p,homeX,spineZ)
   walk(p,0,spineZ)
   walk(p,0,-lift.center+.15)
-  for(let i=0;i<480;i++) step(p,{...neutral(),forward:1},1/120)
+  for(let i=0;i<Math.ceil((lift.seconds + .5)*120);i++) step(p,{...neutral(),forward:1},1/120)
   assert.equal(p.liftProgress,1)
   assert.ok(p.y<0)
 })

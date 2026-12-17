@@ -39,7 +39,7 @@ test('Идя назад после погружения, нельзя попас
   const p = spawn(8)
   const keys = { ...neutral(), forward: -1 }
   assert.ok(!move(p, keys, 600))
-  assert.ok(-p.z >= 535 && p.grounded)
+  assert.ok(-p.z >= 535 && !p.grounded && !p.falling)
 })
 
 test('У стены объявлений можно подойти вплотную к стенду', () => {

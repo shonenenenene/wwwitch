@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { neutral, reset, spawn, step } from '../src/shaft/motion.ts'
-import { lift, liftPose, routeAt } from '../src/shaft/route.ts'
+import { layerAt, lift, liftPose, routeAt } from '../src/shaft/route.ts'
 import { liftStart, tourView } from '../src/shaft/tour.ts'
 import { weather } from '../src/shaft/journey.ts'
 
@@ -72,7 +72,7 @@ test('Платформа, камера, освещение и ограждени
   assert.equal(garden, 0)
   assert.equal(p.liftProgress, 1)
   assert.equal(p.checkpoint, 1)
-  assert.equal(tourView(10).liftProgress, 1)
+  assert.equal(tourView(liftStart + lift.seconds + .1).liftProgress, 1)
   assert.equal(tourView(4).liftProgress, 0)
   assert.deepEqual(tourView(7, true), tourView(6))
 })
@@ -88,4 +88,18 @@ test('Обе открытые площадки можно пересечь по�
     move(p, input, 2 * distance / 4.8)
     assert.ok(x - p.x > distance - .5 && p.grounded)
   }
+})
+
+
+test('Deep ride lasts long enough to show the passing structural levels', () => {
+  assert.ok(lift.seconds >= 8)
+  assert.ok(lift.bottom <= -30)
+  assert.ok(Math.abs(liftPose(0).y) < .001)
+  assert.ok(liftPose(.5).y < -13 && liftPose(.5).gate === 0)
+  assert.equal(liftPose(1).gate, 1)
+})
+test('Backing up across the lower lift keeps the shaft layer',()=>{
+  const s=lift.entry+1.4
+  assert.equal(layerAt(s,1.7),0)
+  assert.equal(layerAt(s,lift.bottom+1.7),1)
 })

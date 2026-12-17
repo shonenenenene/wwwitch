@@ -1,30 +1,41 @@
 import type { Kit } from '../architecture'
 import type { XYZ } from '../batch'
-import { approach, bulkheadX, gateX, homeX, islandRadius, deckHeight, rise, risers, stairRun, tread } from '../starter.ts'
+import { approach, bulkheadX, gateX, homeX, islandRadius, deckHeight, rise, risers, stairRun, starterHeight, tread } from '../starter.ts'
 
 import { serviceGateEnds } from './serviceDescent.ts'
 
 type XZ = [number, number]
-const pitch = 1.65
+const pitch = 1.65, inset = .114
 const [neck, spine, throat, east] = approach
 
-// Пересечения с окружностью одни и те же у плит и перил. Срезы внутри
-// примыканий заполняем плитами, ограждение идёт только по внешнему контуру.
-function arc(start: number, end: number): XZ[] {
-  const count = Math.ceil((end-start)*islandRadius/pitch)
-  return Array.from({ length:count+1 }, (_,i) => {
-    const t = start+(end-start)*i/count
-    return [homeX+Math.cos(t)*islandRadius,Math.sin(t)*islandRadius]
-  })
+// У перил и бетона одна схема примыканий, но разные радиусы и ширина проёмов.
+function perimeter(offset: number) {
+  const radius=islandRadius-offset
+  const arc=(start:number,end:number):XZ[]=>{
+    const count=Math.ceil((end-start)*radius/pitch)
+    return Array.from({length:count+1},(_,i)=>{
+      const t=start+(end-start)*i/count
+      return [homeX+Math.cos(t)*radius,Math.sin(t)*radius]
+    })
+  }
+  const left=Math.acos((neck.x0+offset-homeX)/radius)
+  const right=Math.acos((neck.x1-offset-homeX)/radius)
+  const angle=([x,z]:XZ)=>Math.atan2(z,x-homeX)
+  const front=arc(-right,Math.asin((east.z0+offset)/radius))
+  const rearNear=arc(Math.asin((east.z1-offset)/radius),angle(serviceGateEnds[0]))
+  const rearFar=arc(angle(serviceGateEnds[1]),2*Math.PI-left)
+  // Калитку не сдвигаем относительно техспуска. Под её петли продлеваем
+  // бетон на тот же отступ, что и у соседних стоек.
+  const gate=([x,z]:XZ):XZ=>[
+    x+(x-homeX)*(inset-offset)/islandRadius,z+z*(inset-offset)/islandRadius,
+  ]
+  rearNear[rearNear.length-1]=gate(serviceGateEnds[0])
+  rearFar[0]=gate(serviceGateEnds[1])
+  return {front,rearNear,rearFar}
 }
 
 export function islandDeck({ stone, metal }: Pick<Kit, 'stone' | 'metal'>) {
-  const left = Math.acos((neck.x0-homeX)/islandRadius)
-  const right = Math.acos((neck.x1-homeX)/islandRadius)
-  const front = arc(-right,Math.asin(east.z0/islandRadius))
-  const angle=([x,z]:XZ)=>Math.atan2(z,x-homeX)
-  const rearNear=arc(Math.asin(east.z1/islandRadius),angle(serviceGateEnds[0]))
-  const rearFar=arc(angle(serviceGateEnds[1]),2*Math.PI-left)
+  const {front,rearNear,rearFar}=perimeter(0)
   // Площадки выравнивают дугу по прямому краю верхней ступени.
   const north=-islandRadius, side=homeX+islandRadius
   front.unshift([neck.x1,north])
@@ -70,10 +81,8 @@ export function islandDeck({ stone, metal }: Pick<Kit, 'stone' | 'metal'>) {
   slab([[spine.x0,spine.z0],[throat.x0,spine.z0],[throat.x1,spine.z0],[spine.x1,spine.z0],
     [spine.x1,spine.z1],[neck.x0,spine.z1],[spine.x0,spine.z1]],-1)
 
-  // Вершина на каждом повороте общая. Ригели стыкуются внутри стойки,
-  // у кабины оставляем зазор под подвижные перила.
-  const level=([x,z]:XZ)=>deckHeight*Math.min(1,Math.max(0,
-    (islandRadius+stairRun-Math.max(-z,x-homeX))/stairRun))
+  // Стойки опираются на площадки, а не на рёбра ступеней.
+  const level=([x,z]:XZ)=>starterHeight(x,z)
   const rail = (line: XZ[]) => {
     const post = ([x,z]: XZ) => {
       const floor=level([x,z])
@@ -96,9 +105,18 @@ export function islandDeck({ stone, metal }: Pick<Kit, 'stone' | 'metal'>) {
       a=b
     }
   }
-  const sill = -19.58
-  rail([[gateX,spine.z0],[throat.x0,spine.z0],[throat.x0,sill]])
-  rail([[throat.x1,sill],[throat.x1,spine.z0],[spine.x1,spine.z0],[neck.x1,foot],...front,[end,east.z0],[bulkheadX,east.z0]])
-  rail([[bulkheadX,east.z1],[end,east.z1],...rearNear])
-  rail([...rearFar,[neck.x0,foot],[neck.x0,spine.z1],[gateX,spine.z1]])
+  // Между внешним краем и коллизией 22 см. Даже по диагонали квадратный
+  // башмак целиком помещается в этой полосе. В углах одна общая стойка.
+  const rim=perimeter(inset), sill=-19.58
+  const west=neck.x0+inset, eastSide=neck.x1-inset
+  const far=spine.z0+inset, near=spine.z1-inset
+  const left=throat.x0+inset, right=throat.x1-inset
+  const low=east.z0+inset, high=east.z1-inset
+  const landing=tread/2
+  rail([[gateX,far],[left,far],[left,sill]])
+  rail([[right,sill],[right,far],[eastSide,far],[eastSide,foot-landing],[eastSide,north+landing],
+    ...rim.front,[side-landing,low],[end+landing,low],[bulkheadX,low]])
+  // На коротких примыканиях верхнюю стойку уже даёт конец дуги.
+  rail([[bulkheadX,high],[end+landing,high],...rim.rearNear])
+  rail([...rim.rearFar,[west,foot-landing],[west,near],[gateX,near]])
 }

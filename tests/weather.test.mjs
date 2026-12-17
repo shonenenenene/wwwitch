@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { weather, shadowPosition } from '../src/shaft/journey.ts'
+import { weather } from '../src/shaft/journey.ts'
 import { end, routeAt } from '../src/shaft/route.ts'
 
 test('Дождь гаснет при погружении, после всплытия день, на суше туман не скачет', () => {
   const view = s => weather(s, routeAt(s).y + 1.7, 9.2, false)
   assert.equal(view(0).garden, 1)
   assert.equal(view(100).rain, 0)
-  assert.equal(view(440).rain, 1)
+  assert.equal(view(440).rain, 0)
+  assert.ok(view(514).rain > .7)
   assert.ok(view(514).spray > .7)
   assert.equal(view(590).water, 1)
   assert.equal(view(590).rain, 0)
@@ -19,10 +20,40 @@ test('Дождь гаснет при погружении, после всплы
   }
 })
 
-test('Огромная тень пересекает путь у просвета и видна при разных скоростях', () => {
-  for (const t of [0, 3.2, 87]) {
-    assert.ok(shadowPosition(600, t) < -44)
-    assert.ok(Math.abs(shadowPosition(647, t) - routeAt(647).x) < 7)
-    assert.ok(shadowPosition(690, t) > 85)
+test('Молния на миг освещает всю Чёрную шахту, но не вагончик или Глубину', () => {
+  const peak = 13.32
+  const at = (s,time,reduced=false) => weather(s,routeAt(s).y+1.7,time,reduced).flash
+  for(const s of [56, 121, 262, 420, 487]) {
+    assert.ok(at(s,peak)>.72, 'Вспышка видна на участке '+s)
+    assert.equal(at(s,peak+1.1),0)
+    assert.equal(at(s,peak,true),0)
   }
+  for(const s of [0, 27, 512, 650, 742, 844, 940]) assert.equal(at(s,peak),0)
+  assert.equal(weather(487,-100,peak,false).flash,0)
+})
+
+test('Гроза идёт с разными интервалами и оставляет время на темноту',()=>{
+  const times=[]
+  let last=-2
+  for(let i=0;i<1200;i++){
+    const t=i*.05
+    if(weather(121,-27,t,false).flash>.5){
+      if(t-last>1)times.push(t)
+      last=t
+    }
+  }
+  assert.ok(times.length>=11 && times.length<=13)
+  assert.ok(Math.abs(times[2]-2*times[1]+times[0])>.4)
+})
+
+test('Дальнюю молнию иногда видно отдельно от рассеянной вспышки; сильные удары разделены',()=>{
+  const samples=Array.from({length:1600},(_,i)=>weather(121,-27,i*.01,false))
+  assert.ok(samples.some(w=>w.bolt>.5))
+  assert.ok(samples.some(w=>w.flash>.7 && w.bolt===0),'не каждая вспышка рисует разряд')
+  const ids=new Map()
+  for(const [i,w] of samples.entries())if(w.storm && !ids.has(w.storm.id))ids.set(w.storm.id,i*.01)
+  assert.equal(ids.size,3)
+  assert.ok([...ids.values()].every((t,i,all)=>!i || t-all[i-1]>3.5))
+  assert.equal(weather(0,1.7,13.32,false).storm,null)
+  assert.equal(weather(121,-27,13.32,true).bolt,0)
 })

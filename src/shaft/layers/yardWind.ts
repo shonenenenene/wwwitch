@@ -104,7 +104,7 @@ export function yardWind(metal:Batch,wireMaterial:Material,foliage:Material,canv
     shader.vertexShader='uniform float gust,windTime;\n'+shader.vertexShader.replace(
       '#include <begin_vertex>',
       `#include <begin_vertex>
-       float needles = step(color.r+.002,color.g)*smoothstep(1.25,2.47,position.y)*.57;
+       float needles = step(color.r+.002,color.g)*smoothstep(1.25,2.47,position.y)*.455;
        float phase=windTime*2.7-position.x*1.6+position.z*1.32;
        float flutter=sin(phase*2.38+position.y*4.3);
        transformed.x+=needles*gust*(.069+.043*sin(phase)+.013*flutter);
@@ -130,9 +130,9 @@ export function yardWind(metal:Batch,wireMaterial:Material,foliage:Material,canv
                       *(1.-smoothstep(.06,.258,p.z));
        float rearFlap=(1.-smoothstep(-.70,-.666,p.z))*(1.-smoothstep(2.67,2.96,p.y))
                       *(.6+.4*(1.-smoothstep(.8,1.18,abs(p.x))));
-       transformed.y+=gust*(roof*(.06+.053*wave+.022*ripple)+(.04*sideFlap+.014*rearFlap)*ripple);
-       transformed.x-=gust*sideFlap*(.064+.069*wave+.041*ripple);
-       transformed.z+=gust*(sideFlap*.038*wave-rearFlap*(.008+.015*wave+.007*ripple));`)
+       transformed.y+=gust*(roof*(.052+.046*wave+.019*ripple)+(.031*sideFlap+.012*rearFlap)*ripple);
+       transformed.x-=gust*sideFlap*(.05+.054*wave+.032*ripple);
+       transformed.z+=gust*(sideFlap*.03*wave-rearFlap*(.007+.012*wave+.006*ripple));`)
   }
 
   const point:XYZ=[0,0,0]

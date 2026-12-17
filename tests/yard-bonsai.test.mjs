@@ -80,6 +80,28 @@ test('У задней шторы выпущена шестая часть пол
   assert.equal(toward(1,2.71),undefined,'Передняя штора не свисает над входом')
 })
 
+test('Кровельный рулон имеет направляющие, приёмный упор и доступный натяжитель',()=>{
+  const rig=planter.children[0]
+  const probe=(u,y,v,dir,far)=>new Raycaster(new Vector3(x+u,y,z+v),new Vector3(...dir),0,far)
+    .intersectObject(rig)[0]?.point
+  assert.ok(probe(1.55,3.223,0,[-1,0,0],.30),'Приёмник идёт по свободной стороне крыши')
+  assert.ok(probe(1.373,1.96,-1.15,[0,0,1],.46),'Трос приходит на барабан у задней стойки')
+  for(const s of [-1,1]) {
+    assert.ok(probe(s*1.193,1.76,-1.2,[0,0,1],.52),'Направляющая задней шторы ведёт к нижней раме')
+  }
+})
+
+test('У хвои есть рельефные жилки с собственным UV без раздувания меша',()=>{
+  const geo=tree.children[0].geometry, uv=geo.attributes.uv
+  const ridgeY=1-(670+(.46*(1014-670)))/1024
+  let ridges=0
+  for(let i=0;i<uv.count;i++){
+    if(Math.abs(uv.getY(i)-ridgeY)<1e-6 && uv.getX(i)>.15 && uv.getX(i)<.66)ridges++
+  }
+  assert.ok(ridges>1100,'Основные побеги не плоские: в каждом есть приподнятая жилка')
+  assert.ok(uv.count<40600 && geo.index.count/3<17000,'Геометрия держится около исходного бюджета')
+})
+
 test('Дерево наклонено влево у основания, нижняя лапа растёт вправо, крона не касается крыши',()=>{
   const {min,max}=new Box3().setFromObject(tree)
   assert.ok(max.y>2.65 && max.y<2.97 && min.y>.5)

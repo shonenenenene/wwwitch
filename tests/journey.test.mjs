@@ -17,7 +17,7 @@ function walk(run, dt = 1 / 120) {
     keys.yaw = turn < 3 ? Math.atan2(p.x-next[0],p.z-next[1]) : Math.atan2(p.x - routeAt(s + 2).x, 2)
     assert.equal(step(p, keys, dt), false, 'Unexpected reset at ' + s)
     if (p.grounded && p.y < -8 && s < 80) land = true
-    if (p.grounded && p.y < waterLevel - 8) submerged = true
+    if (!p.grounded && s > 550 && p.y < waterLevel - 8) submerged = true
     time += dt
     for (const mark of [lift.center, drain, exit, end]) {
       if (s < mark && -p.z >= mark) {
@@ -52,7 +52,7 @@ test('Stay on the rim, retreat, then enter the drain once without input or force
   advance(p, keys, 1)
   keys.forward = 0
   advance(p, keys, 7)
-  assert.ok(p.grounded && p.y < waterLevel - 10)
+  assert.ok(!p.grounded && !p.falling && p.y < waterLevel - 10)
   assert.equal(keys.pitch, -.36)
   const pos = p.z
   advance(p, keys, 2)

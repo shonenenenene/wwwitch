@@ -8,11 +8,14 @@ import { loadGarage, type Garage } from '@/shaft/garage'
 import { droneView, flightDuration, landingDuration } from '@/intro/flight'
 import { advanceTour, duration, tourView, usesTourCamera, type Mode } from '@/shaft/tour'
 import { starterHeight } from '@/shaft/starter'
-import { end, layerAt, lift } from '@/shaft/route'
-import { nearby } from '@/shaft/home'
+import { drain, end, layerAt, lift } from '@/shaft/route'
+import { reachableItem } from '@/shaft/treeCart'
 import { stepInWater, waterTransition, weather, type Weather } from '@/shaft/journey'
-import { step, type Input, type Player } from '@/shaft/motion'
+import { reset, step, liftPanel, type Input, type Player } from '@/shaft/motion'
 import type { Soundscape } from '@/shaft/audio'
+import { flareGate, shade, stepDarkGear, type DarkGear } from '@/shaft/darkGear'
+import { createDarkGearVisual } from '@/shaft/darkGearVisual'
+import type { DarkHud, DarkInput } from '@/shaft/DarkPanel'
 import type { VinylRecord } from '@/shaft/vinyl'
 import { createRecordFlight, type RecordPicker } from './recordFlight'
 import styles from './Scene.module.css'
@@ -28,6 +31,10 @@ type Props = {
   input: Input
   player: Player
   sound: Soundscape
+  gear: DarkGear
+  darkInput: DarkInput
+  onDarkHud: (hud:DarkHud | null)=>void
+  onLiftPanel: (status:ReturnType<typeof liftPanel>)=>void
   record: VinylRecord | null
   picker?: RecordPicker
   treeInspection: TreeInspection
@@ -37,7 +44,7 @@ type Props = {
   onEject: () => void
   reduced: boolean
   onLayer: (index: number) => void
-  onNearby: (item: ReturnType<typeof nearby>) => void
+  onNearby: (item: ReturnType<typeof reachableItem>) => void
   onReady: () => void
   found: boolean
   onFound: () => void
@@ -45,17 +52,20 @@ type Props = {
   onError: () => void
 }
 
-function Shaft({ mode, input, player, reduced, sound, record, picker, treeInspection, onTreeReturned, onPickerArrival, onPickerFlipSettled, onEject, onLayer, onNearby, onFinish, tour, slider, hidden, onReady, onError, found, onFound, onLanded, cabinImage, garage, room }: Props & { cabinImage: CabinAtlas, garage: Garage, room: BufferGeometry }) {
+function Shaft({ mode, input, player, reduced, sound, gear, darkInput, onDarkHud, onLiftPanel, record, picker, treeInspection, onTreeReturned, onPickerArrival, onPickerFlipSettled, onEject, onLayer, onNearby, onFinish, tour, slider, hidden, onReady, onError, found, onFound, onLanded, cabinImage, garage, room }: Props & { cabinImage: CabinAtlas, garage: Garage, room: BufferGeometry }) {
   const { scene, gl, size, setDpr, camera, clock, advance } = useThree()
   const shaft = useRef<ReturnType<typeof buildShaft> | null>(null)
   const records = useRef<ReturnType<typeof createRecordFlight> | null>(null)
+  const darkVisual = useRef<ReturnType<typeof createDarkGearVisual> | null>(null)
+  const lastDarkHud = useRef('')
   const arrived = useRef(0)
   const bonsaiLookRef = useRef<ReturnType<typeof createBonsaiInspection> | null>(null)
   const bonsaiLook = bonsaiLookRef.current ??= createBonsaiInspection()
   const flight = useRef(0)
   const landing = useRef(0)
   const lastLayer = useRef(-1)
-  const lastItem = useRef<ReturnType<typeof nearby>>(null)
+  const lastLift = useRef<ReturnType<typeof liftPanel>>(null)
+  const lastItem = useRef<ReturnType<typeof reachableItem>>(null)
   const time = useRef(0)
   const previous = useRef<Weather | undefined>(undefined)
   const ready = useRef(false)
@@ -74,16 +84,17 @@ function Shaft({ mode, input, player, reduced, sound, record, picker, treeInspec
       recordSide: record?.side ?? null, previewSide: picker?.side04 ?? null,
       treeInspection, treeFraming: bonsaiLook.amount, fov: (camera as PerspectiveCamera).fov,
       eye: camera.position.toArray(), player: tour.source === 'play' ? player : undefined,
-      nearby: mode === 'play' ? nearby(player.x, player.z, player.cart) : null,
+      nearby: mode === 'play' ? reachableItem(player) : null,
       panel: document.querySelector('dialog[open] h2')?.textContent,
       tour: tour.time, lift: previous.current?.descent, gate: previous.current?.gate,
+      shaft:{flash:previous.current?.flash ?? 0,bolt:previous.current?.bolt ?? 0,arc:shaft.current?.recordLighting.arc.value.toArray(),engulf:gear.engulf,equipped:gear.equipped, flare:gear.lit, refills:gear.refills, remaining:gear.remaining, charge:gear.charge, lamps:gear.lights.length, burned:!!gear.burn, prompt:gear.prompt},
     })
     if (!ready.current) debug.advanceTime(0)
     return () => {
       delete debug.advanceTime
       delete debug.render_game_to_text
     }
-  }, [advance, camera, clock, mode, player, tour, record, picker, treeInspection, bonsaiLook])
+  }, [advance, camera, clock, mode, player, tour, gear, record, picker, treeInspection, bonsaiLook])
 
   useLayoutEffect(() => {
     setDpr(Math.min(.86, 800 / size.height, 1536 / size.width))
@@ -94,14 +105,18 @@ function Shaft({ mode, input, player, reduced, sound, record, picker, treeInspec
     shaft.current = world
     const sleeves = createRecordFlight(world.recordLighting)
     records.current = sleeves
-    scene.add(world.root, sleeves.root)
+    const tools = createDarkGearVisual(world.recordLighting)
+    darkVisual.current = tools
+    scene.add(world.root, sleeves.root, tools.root)
     const canvas = gl.domElement
     canvas.addEventListener('webglcontextlost', onError)
     return () => {
       canvas.removeEventListener('webglcontextlost', onError)
-      scene.remove(world.root, sleeves.root)
+      scene.remove(world.root, sleeves.root, tools.root)
       records.current = null
+      darkVisual.current = null
       sleeves.dispose()
+      tools.dispose()
       world.dispose()
     }
   }, [scene, gl, onError, cabinImage, garage, room])
@@ -134,8 +149,12 @@ function Shaft({ mode, input, player, reduced, sound, record, picker, treeInspec
       const atmosphere = weather(-view.z, view.y, time.current, reduced, view.x, 0)
       world.update(reduced ? 0 : time.current, gl.domElement.height, reduced, atmosphere, !ready.current)
       sound.update(atmosphere, false, camera, time.current, null)
+      darkVisual.current?.update(camera,dt,null,reduced)
+      if(lastDarkHud.current){lastDarkHud.current='';onDarkHud(null)}
+      sound.updateDarkZone(null,camera)
       previous.current = undefined
       lastItem.current = null
+      lastLift.current = null
       if (!found && view.found) onFound()
       if (!ready.current) {
         ready.current = true
@@ -145,25 +164,38 @@ function Shaft({ mode, input, player, reduced, sound, record, picker, treeInspec
       return
     }
     let fell = false
-    if (mode === 'play' && !picker && treeInspection === 'outside' && !records.current?.inFlight) {
+    if (mode === 'play' && !gear.engulf && !picker && treeInspection === 'outside' && !records.current?.inFlight) {
       const wasGrounded = player.grounded
       const travel = player.travel
       const count = Math.ceil(dt * 120)
       for (let i = 0; i < count; i++) {
-        if (step(player, input, dt / count)) fell = true
+        if (step(player, input, dt / count, gear.equipped || -player.z>=flareGate ? Infinity : flareGate-.55)) fell = true
       }
       const landed = !wasGrounded && player.grounded
-      if (!fell && (landed || Math.floor(player.travel / 1.95) > Math.floor(travel / 1.95))) {
+      if (!fell && (landed || (player.grounded && Math.floor(player.travel / 1.95) > Math.floor(travel / 1.95)))) {
         const splash = stepInWater(player.x, player.y, player.z)
         sound.step(landed, splash)
         if (splash && !reduced) shaft.current?.ripple(player.x, player.z, landed)
       }
       if (-player.z >= end && player.grounded) onFinish()
-      const item = nearby(player.x, player.z, player.cart)
+      const panel = liftPanel(player)
+      if (panel!==lastLift.current) {
+        lastLift.current=panel
+        onLiftPanel(panel)
+      }
+      const item = reachableItem(player)
       if (item !== lastItem.current) {
         lastItem.current = item
         onNearby(item)
       }
+    }
+    if(mode==='play'){
+      if(stepDarkGear(gear,dt,player,{...darkInput,yaw:input.yaw,pitch:input.pitch},fell)){
+        reset(player,input,1)
+        darkInput.holding=false
+        fell=true
+      }
+      darkInput.take=darkInput.release=darkInput.cancel=false
     }
     let liftProgress = player.liftProgress
     if (usesTourCamera(mode, tour.source)) {
@@ -199,12 +231,28 @@ function Shaft({ mode, input, player, reduced, sound, record, picker, treeInspec
     if(mode==='play' && picker && settled && settled===picker.turn04)onPickerFlipSettled(settled)
     const { x, y, z } = camera.position
     const s = -z
-    const layer = layerAt(s, y, x)
+    // До закрытия входа игрок может отказаться от спуска и уйти на остров.
+    const layer = liftProgress===0 && s<=lift.center ? 0 : layerAt(s, y, x)
     if (lastLayer.current !== layer) {
       lastLayer.current = layer
       onLayer(layer)
     }
     const atmosphere = weather(s, y, time.current, reduced, x, liftProgress)
+    const inShaft = mode==='play' && layer===1 && player.liftProgress===1 && s<drain
+    const touring = mode==='tour'
+    const showLandingKit = layer===1 && atmosphere.gate>0 &&
+      (touring ? s<80 : mode==='play' && s<lift.exit)
+    darkVisual.current?.update(camera,dt,inShaft ? gear : null,reduced,atmosphere.flash,showLandingKit,touring)
+    if(mode==='tour' && layer===1 && liftProgress===1){
+      world.recordLighting.flare.value.set(x-.55,y-.42,z-.68,.72)
+    }
+    const show = inShaft && !gear.engulf && !!(gear.prompt || gear.equipped)
+    const hud:DarkHud|null = show ? {
+      prompt:gear.prompt,equipped:gear.equipped,hasFlare:gear.lit && !gear.swing,
+      canTake:gear.prompt.startsWith('E ·'),remaining:gear.remaining,
+    } : null
+    const key = hud ? JSON.stringify(hud) : ''
+    if(key!==lastDarkHud.current){lastDarkHud.current=key;onDarkHud(hud)}
     const transition = waterTransition(previous.current, atmosphere, tour.seek)
     if (transition && transition !== 'cut') sound.splash(transition)
     const openingGate = transition !== 'cut' && previous.current?.gate === 0 && atmosphere.gate > 0
@@ -212,9 +260,19 @@ function Shaft({ mode, input, player, reduced, sound, record, picker, treeInspec
     const activeRecord=mode==='play' && !fell && layer===0 ? record : null
     if (record && !activeRecord) onEject()
     sound.update(atmosphere, openingGate, camera, time.current, activeRecord, cart)
+    sound.updateDarkZone(inShaft || atmosphere.water>.02 ? { time:time.current,
+      underwater:atmosphere.water,inHand:inShaft && gear.lit,lights:inShaft ? gear.lights : undefined,
+    } : null,camera)
+    if(inShaft){
+      if(gear.landed)sound.darkCue('land',gear.landed)
+      if(gear.hit)sound.darkCue('burn',shade)
+      if(gear.struck)sound.darkCue('strike')
+      if(gear.ignited)sound.darkCue('flare')
+    }
     previous.current = atmosphere
     tour.seek = false
-    shaft.current?.update(reduced ? 0 : time.current, gl.domElement.height, reduced, atmosphere, transition === 'cut', activeRecord, cart, activeRecord ? sound.recordMotion : undefined)
+    const spark=world.update(reduced ? 0 : time.current, gl.domElement.height, reduced, atmosphere, transition === 'cut', activeRecord, cart, activeRecord ? sound.recordMotion : undefined)
+    if(inShaft && spark)sound.darkCue('arc',spark)
   })
   return null
 }

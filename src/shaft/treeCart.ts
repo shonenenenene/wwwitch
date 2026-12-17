@@ -14,11 +14,20 @@ export function parkedCart(){
 }
 export type TreeCart=ReturnType<typeof parkedCart>
 
-// Для опубликованной версии оставляем только осмотр.
-export const cartMovementEnabled = import.meta.env?.DEV === true
+// В сборке доступно сенсорное управление. Клавиша F остаётся только в dev.
+export function cartMovementEnabled(touch=false){
+  return touch || import.meta.env?.DEV === true
+}
 
-export function toggleCart(p:Player, enabled=cartMovementEnabled){
-  if(p.cart.held || (enabled && p.grounded && onDeck(p.x,p.z) && nearby(p.x,p.z,p.cart)==='tree')){
+// Проверка у подсказки и у самого действия должна совпадать, в том числе у лестницы.
+export function reachableItem(p:Player){
+  const item=nearby(p.x,p.z,p.cart)
+  if(item==='tree' && (!p.grounded || !onDeck(p.x,p.z)))return null
+  return item
+}
+
+export function toggleCart(p:Player, enabled=cartMovementEnabled()){
+  if(p.cart.held || (enabled && reachableItem(p)==='tree')){
     p.cart.held=!p.cart.held
     p.vx=p.vz=0
   }

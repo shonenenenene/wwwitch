@@ -1,0 +1,234 @@
+import { clamp, drain, lift, routeAt, smooth } from './route.ts'
+import { kitTable, landingEnd } from './liftLanding.ts'
+
+export const flareBag=kitTable
+export const flareGate=48
+export const capacity=9
+const refillLimit=2
+export const maxLights=capacity*(1+refillLimit)
+export const strikeAt=.19, igniteAt=.31, swingTime=.18, drawTime=.31
+// Опорная поза в системе камеры: конец взмаха и начало свободного полёта совпадают.
+export const releasePose={x:-.177,y:.047,z:-.636,turn:-.62,phase:-.8}
+const holdSeconds=1.15
+// В полностью чёрном кадре переносим игрока в нижнюю кабину, затем проявляем её.
+export const engulfAt=.92, recoverAt=1.46
+const landing=routeAt(134)
+export const shade={x:landing.x,y:landing.y+2.55,z:-134,radius:3.1}
+type Traveller={x:number,y:number,z:number,liftProgress:number}
+type Action={take?:boolean,holding?:boolean,release?:boolean,cancel?:boolean,yaw?:number,pitch?:number}
+type Light={x:number,y:number,z:number,vx:number,vy:number,vz:number,age:number,rest:boolean,roll:number,yaw:number,spin:number}
+type Burn={x:number,y:number,z:number,age:number}
+
+export function createDarkGear(){
+  return {
+    active:false,nearBag:false,requiresFlare:false,equipped:false,hasFlare:false,
+    remaining:0,refills:refillLimit,charge:0,sincePickup:0,sinceLight:0,drawDelay:0,
+    swing:0,power:0,releaseYaw:0,releasePitch:0,lit:false,struck:false,recovered:false,
+    lights:[] as Light[],burn:null as Burn|null,engulf:0,
+    ignited:false,hit:false,landed:null as Light|null,prompt:'',
+  }
+}
+export type DarkGear=ReturnType<typeof createDarkGear>
+export function resetDarkGear(g:DarkGear){
+  Object.assign(g,createDarkGear())
+}
+
+function cast(p:Traveller,input:Action,power:number):Light{
+  const yaw=input.yaw ?? 0, pitch=input.pitch ?? 0
+  const side=Math.sin(yaw), forward=Math.cos(yaw)
+  const k=smooth(.12,1,power)
+  const angle=.29+pitch*.85, speed=.09+17.9*k
+  const run=speed*Math.cos(angle)
+  // Даже короткое нажатие отпускает светоч из руки, но почти без
+  // горизонтальной скорости: он по-прежнему оказывается рядом с ногами.
+  const {x,y,z,turn,phase}=releasePose
+  const depth=y*Math.sin(pitch)+z*Math.cos(pitch)
+  const light={x:p.x+x*forward+depth*side,y:p.y+1.7+y*Math.cos(pitch)-z*Math.sin(pitch),
+    z:p.z-x*side+depth*forward,vx:-side*run,vy:speed*Math.sin(angle),vz:-forward*run,
+    age:0,rest:false,yaw:yaw+turn,roll:pitch+phase,spin:smooth(.61,.84,power)}
+  if(-p.z<=landingEnd && -light.z<=landingEnd)deflectInHall(light)
+  return light
+}
+
+// За створками нет невидимых стен. Внутри оставляем место для вращения
+// светоча и учитываем, что кисть у самой обшивки может выйти за её край.
+function deflectInHall(l:Light){
+  const half=lift.width/2-.32, rear=-lift.entry-.43, ceiling=lift.bottom+3.26
+  if(Math.abs(l.x)>half){
+    const sign=Math.sign(l.x)
+    l.x=sign*half
+    if(l.vx*sign>0)l.vx*=-.19
+  }
+  if(l.z>rear){
+    l.z=rear
+    if(l.vz>0)l.vz*=-.19
+  }
+  if(l.y>ceiling){
+    l.y=ceiling
+    if(l.vy>0)l.vy*=-.19
+  }
+}
+
+// Проверяем весь отрезок, чтобы быстрый бросок не проскочил облако на слабом ПК.
+function pierce(g:DarkGear,l:Light,dx:number,dy:number,dz:number){
+  const x=l.x-shade.x,y=l.y-shade.y,z=l.z-shade.z
+  const u=clamp(-(x*dx+y*dy+z*dz)/Math.max(1e-8,dx*dx+dy*dy+dz*dz))
+  if(Math.hypot(x+dx*u,y+dy*u,z+dz*u)<shade.radius){
+    g.burn={x:x+dx*u,y:y+dy*u,z:z+dz*u,age:0}
+    g.hit=true
+  }
+}
+
+function fly(g:DarkGear,l:Light,dt:number){
+  l.age+=dt
+  const n=Math.max(1,Math.ceil(dt*90)), h=dt/n
+  for(let i=0;i<n && !l.rest;i++){
+    const dx=l.vx*h,dy=h*(l.vy-4.9*h),dz=l.vz*h
+    if(!g.burn && Math.abs(l.z-shade.z)<4)pierce(g,l,dx,dy,dz)
+    const previous=l.y
+    const inside=-l.z<=landingEnd && -l.z>=lift.entry && Math.abs(l.x)<=lift.width/2
+      && previous>=lift.bottom-.02 && previous<lift.bottom+3.62
+    l.x+=dx
+    l.y+=dy
+    l.z+=dz
+    l.vy-=9.8*h
+    if(inside && -l.z<=landingEnd)deflectInHall(l)
+    // Слабый бросок сохраняет позу кисти до касания, кувырок — только с размаха.
+    if(l.spin)l.roll-=h*l.spin*(15.9+Math.hypot(l.vx,l.vz)*.24)
+    const floor=routeAt(-l.z,1)
+    if(-l.z<lift.entry || -l.z>=drain || Math.abs(l.x-floor.x)>floor.width*.5)continue
+    const overTable=Math.abs(-l.z-kitTable.s)<kitTable.depth*.5 && l.x>kitTable.left && l.x<kitTable.right
+    const surface=overTable && previous>=lift.bottom+kitTable.height ? lift.bottom+kitTable.height : floor.y
+    if(previous>=surface-.02 && l.y<surface+.035){
+      l.y=surface+.035
+      if(!l.spin)l.roll=-Math.PI*.5
+      if(l.vy < -4.3){
+        l.vy*=-.19
+        l.vx*=.29
+        l.vz*=.29
+      }else{
+        l.rest=true
+        l.roll=-Math.PI*.5
+        l.yaw+=l.spin*.34*Math.sin(l.age*12)
+      }
+      g.landed=l
+    }
+  }
+}
+
+function nearby(g:DarkGear,p:Traveller){
+  return g.lights.findIndex(l=>l.rest && Math.hypot(p.x-l.x,p.z-l.z,p.y-l.y)<1.9)
+}
+
+function hint(g:DarkGear,p:Traveller){
+  if(g.requiresFlare){
+    if(g.nearBag)return 'E · Взять 9 светочей'
+    return -p.z>flareBag.s ? 'Сумка со светочами позади' : 'Справа на столе · сумка со светочами'
+  }
+  if(!g.equipped || g.charge || g.swing || g.drawDelay)return ''
+  if(g.remaining<capacity && nearby(g,p)>=0)return 'E · Подобрать светоч'
+  if(g.nearBag && g.remaining<capacity){
+    return g.refills ? 'E · Пополнить до 9 · осталось пополнений — '+g.refills : 'Сумка пуста'
+  }
+  if(!g.remaining)return 'Светочи закончились'
+  if(!g.burn && p.z-shade.z>3 && p.z-shade.z<20)return 'ЛКМ · Бросьте светоч сквозь тень'
+  return ''
+}
+
+function hand(g:DarkGear,dt:number,p:Traveller,input:Action,fell:boolean){
+  if(fell || input.cancel){
+    g.charge=g.swing=0
+  }
+  if(g.swing){
+    g.swing=Math.max(0,g.swing-dt)
+    if(!g.swing){
+      g.lights.push(cast(p,{yaw:g.releaseYaw,pitch:g.releasePitch},g.power))
+      g.remaining--
+      g.hasFlare=g.lit=false
+      g.drawDelay=drawTime
+      g.charge=0
+    }
+    return
+  }
+  g.drawDelay=Math.max(0,g.drawDelay-dt)
+  if(!g.hasFlare && g.remaining && !g.drawDelay){
+    g.hasFlare=true
+    g.recovered=false
+    g.sinceLight=0
+  }
+  if(!g.hasFlare)return
+  const prev=g.sinceLight
+  g.sinceLight+=dt
+  g.struck=!g.recovered && prev<strikeAt && g.sinceLight>=strikeAt
+  g.ignited=!g.recovered && prev<igniteAt && g.sinceLight>=igniteAt
+  g.lit=g.recovered || g.sinceLight>=igniteAt
+  if(!g.lit || fell || input.cancel)return
+  if(input.release){
+    g.swing=swingTime
+    g.power=g.charge
+    g.releaseYaw=input.yaw ?? 0
+    g.releasePitch=input.pitch ?? 0
+  }else if(input.holding)g.charge=clamp(g.charge+dt/holdSeconds)
+}
+
+// Возвращает true ровно один раз за захват: пора сбросить игрока вместе со снаряжением.
+export function stepDarkGear(g:DarkGear,dt:number,p:Traveller,input:Action,fell=false){
+  const s=-p.z
+  g.hit=g.struck=g.ignited=false
+  g.landed=null
+  g.active=p.liftProgress===1 && s>=lift.entry && s<drain
+  if(!g.active){
+    g.engulf=g.charge=g.swing=0
+    g.prompt=''
+    return false
+  }
+  if(g.engulf){
+    const t=g.engulf+dt
+    const restart=g.engulf<engulfAt && t>=engulfAt
+    if(restart){
+      resetDarkGear(g)
+      g.active=true
+    }
+    g.engulf=t>=recoverAt ? 0 : t
+    return restart
+  }
+  g.nearBag=Math.hypot(s-flareBag.s,p.x-flareBag.x)<3.2 && Math.abs(p.y-lift.bottom)<1.9
+  g.requiresFlare=!g.equipped && s>=lift.exit && s<flareGate+2
+  if(g.burn)g.burn.age+=dt
+  for(let i=g.lights.length-1;i>=0;i--){
+    const light=g.lights[i]
+    if(!light.rest)fly(g,light,dt)
+    if(light.y<lift.bottom-26)g.lights.splice(i,1)
+  }
+  // Брошенный огонь проверяется первым: попадание в последний кадр спасает.
+  if(!g.burn && Math.abs(p.z-shade.z)<shade.radius &&
+    Math.hypot(p.x-shade.x,p.y+1.7-shade.y,p.z-shade.z)<shade.radius){
+    g.engulf=Math.max(dt,Number.EPSILON)
+    g.charge=g.swing=0
+    g.prompt=''
+    return false
+  }
+  if(input.take && !fell && !g.swing && !g.charge && !g.drawDelay && g.remaining<capacity){
+    const index=nearby(g,p)
+    if(index>=0){
+      g.lights.splice(index,1)
+      if(!g.remaining){
+        // Поднятый с пола светоч уже горит.
+        g.hasFlare=g.lit=g.recovered=true
+        g.sinceLight=0
+      }
+      g.remaining++
+    }else if(g.nearBag && (!g.equipped || g.refills>0)){
+      if(g.equipped)g.refills--
+      g.remaining=capacity
+      g.equipped=true
+      g.requiresFlare=false
+    }
+  }
+  if(g.equipped){
+    g.sincePickup+=dt
+    hand(g,dt,p,input,fell)
+  }
+  g.prompt=hint(g,p)
+  return false
+}

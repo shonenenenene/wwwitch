@@ -1,7 +1,9 @@
+import { maxLights } from './darkGear.ts'
 import {
   BufferGeometry, DoubleSide, Float32BufferAttribute, Group, Matrix4, Mesh, PlaneGeometry,
-  ShaderMaterial, UnsignedByteType, Vector4,
+  ShaderMaterial, UnsignedByteType, Vector4, type Material,
 } from 'three'
+import { turbinePair } from './layers/turbine'
 import { Reflector } from 'three/addons/objects/Reflector.js'
 import type { Weather } from './journey'
 import { basinHeight, drain, drainCenter, routeAt, streamStart, waterLevel } from './route'
@@ -52,11 +54,19 @@ function cascadeGeometry(flows: Cascade[]) {
   return geo
 }
 
-export function waterFeatures() {
+type WetLighting = { arc:{value:Vector4}, flare:{value:Vector4}, lamps:{value:Vector4[]}, lampCount:{value:number} }
+
+export function waterFeatures(metal: Material, lighting?: WetLighting) {
+  const turbines = turbinePair(metal)
   const root = new Group()
   const seconds = { value: 0 }, flash = { value: 0 }
   const wakes = Array.from({ length: 4 }, () => new Vector4(0, 0, -5, 0))
-  const common = { seconds, flash, wakes: { value: wakes } }
+  const shaftBlack = { value: 0 }
+  const flare = lighting?.flare ?? { value: new Vector4(0,0,0,0) }
+  const lamps = lighting?.lamps ?? { value:Array.from({length:maxLights},()=>new Vector4()) }
+  const lampCount = lighting?.lampCount ?? { value:0 }
+  const arc=lighting?.arc ?? {value:new Vector4(0,0,0,0)}
+  const common = { seconds, flash, arc, wakes: { value: wakes }, shaftBlack, flare, lamps, lampCount }
   const weather = makePrecipitation(seconds)
   const lens = waterLens()
   const drainGroup = new Group()
@@ -80,7 +90,7 @@ export function waterFeatures() {
   mirror.renderOrder = 1
   const renderMirror = mirror.onBeforeRender
   mirror.onBeforeRender = function (renderer, scene, camera, geometry, material, group) {
-    if (camera.position.y <= mirror.position.y + .03) return
+    if (shaftBlack.value || camera.position.y <= mirror.position.y + .03) return
     const width = Math.min(544, Math.ceil(renderer.domElement.width * .48))
     const height = Math.min(448, Math.ceil(renderer.domElement.height * .48))
     target.setSize(width, height)
@@ -106,7 +116,9 @@ export function waterFeatures() {
       vertexShader: surfaceVertex, fragmentShader: curtainFragment,
     }))
     mesh.renderOrder = 2
-    parent.add(mesh, makeSpray(flows, seconds, flash))
+    const spray = makeSpray(flows, seconds, flash)
+    parent.add(mesh, spray)
+    return spray
   }
   const falls: Cascade[] = []
   for (const side of [-1, 1]) {
@@ -119,8 +131,8 @@ export function waterFeatures() {
     falls.push({ x: side * 17, y: 29, z: -552, width: 18, reach: 10, dx: 0, dz: 1, bottom: waterLevel - 1 })
   }
   falls.push({ x: 0, y: lip, z: -drain, width: 12, reach: 7, dx: 0, dz: -1, bottom: waterLevel - 1 })
-  addFalls(drainGroup, falls)
-  root.add(drainGroup, mirror, weather.root, lens.mesh)
+  const spray = addFalls(drainGroup, falls)
+  root.add(drainGroup, mirror, weather.root, lens.mesh, turbines.group)
   let cursor = 0
   return {
     root,
@@ -130,7 +142,11 @@ export function waterFeatures() {
     },
     update(t: number, height: number, reduced: boolean, w: Weather, cut: boolean) {
       const { s } = w
+      turbines.update(t, s, reduced)
       seconds.value = t
+      // До кромки никакого света из самой воды: только светочи и гроза.
+      shaftBlack.value = Number(s < drain && s > 348)
+      spray.visible = !shaftBlack.value
       flash.value = w.flash
       drainGroup.visible = s > 348 && s < 625
       flood.value = Number(drainGroup.visible)
@@ -146,6 +162,7 @@ export function waterFeatures() {
       if (cut || reduced) for (const wake of wakes) wake.w = 0
       weather.update(height, reduced, w)
       lens.update(t, w, cut, reduced)
+      if (shaftBlack.value) lens.mesh.visible = false
     },
     dispose() {
       target.dispose()

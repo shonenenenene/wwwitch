@@ -77,11 +77,48 @@ export function treeShelter(m:Batch,cloth=m){
   m.beam(handle,tarpPin(roof,3,1,1),.029,iron)
   // Свободная часть свёрнута на перекладине, прихвачена стропами.
   rolledTarp(m,selvedge)
-  wire(m,[handle,[x+.661,3.152,front],[right,3.167,front],[right,3.187,rear],
-    [right+.049,1.824,rear]],.008,rope)
+  tarpDrive(m)
   tiedCurtain(cloth)
   shadeRoll(m,cloth,1)
   shadeRoll(m,cloth,-1)
+}
+
+// Каретки движутся по двум верхним пазам. Свободный край заводится в правый приёмник,
+// трос идёт через переднюю и заднюю серьги к ручному натяжителю на стойке.
+function tarpDrive(m:Batch){
+  const u=x+.074, stop=x+1.236, vz=z+.651, rz=z-.651, railY=3.176
+  const channel=0x5c6358, rubbed=0x7d8170, dark=0x292f2b
+  m.box(stop+.036,3.214,z,.052,.086,1.295,channel)
+  for(const s of [-1,1]) {
+    const v=z+s*.642, guideY=railY+s*.016
+    m.box((u+stop)*.5,guideY,v,stop-u,.042,.08,channel)
+    m.box((u+stop)*.5,guideY+.036,v+s*.026,stop-u,.027,.02,rubbed)
+    m.box((u+stop)*.5,guideY+.030,v-s*.021,stop-u,.016,.018,dark)
+    m.box(stop,guideY+.029,v,.062,.083,.103,rust)
+    m.box(u+.035,guideY+.065,v,.185,.052,.105,0x535751)
+    for(const a of [-.018,.085]){
+      drum(m,2,u+a,guideY+.057,v+s*.051,.023,.024,0x8e8d78,channel)
+    }
+  }
+  for(const v of [vz,rz]){
+    const c=v<z ? 3.176 : 3.204
+    m.box(stop, c-.017,v,.088,.041,.086,iron)
+    drum(m,2,stop,c+.031,v,.041,.025,channel,dark)
+    drum(m,2,stop,c+.031,v,.018,.052,rubbed,iron)
+  }
+  const hubX=right-.012, hubY=1.96, hubZ=z-.695
+  m.box(right,hubY,z-.665,.163,.189,.067,dark)
+  drum(m,2,hubX,hubY,hubZ,.098,.032,0x504434,iron)
+  drum(m,2,hubX,hubY,hubZ-.026,.078,.034,0x6a614f,rust)
+  drum(m,2,hubX,hubY,hubZ-.052,.094,.018,channel,dark)
+  for(const side of [-1,1]){
+    drum(m,2,hubX,hubY,hubZ-.020+side*.009,.08,.008,rope)
+  }
+  m.beam([hubX,hubY,hubZ-.066],[hubX+.061,hubY-.073,hubZ-.049],.012,rust)
+  drum(m,0,hubX+.078,hubY-.073,hubZ-.049,.021,.047,0x443c32)
+  wire(m,[[u+.021,3.223,vz],[stop,3.237,vz],[stop+.021,3.216,vz-.035],
+    [stop+.021,3.21,rz+.042],[stop,3.221,rz],[hubX+.069,3.169,hubZ],
+    [hubX+.074,hubY+.073,hubZ]],.007,rope)
 }
 
 // На торце видна спираль намотки. Мягкие складки сужаются под кожаными ремнями.
@@ -118,8 +155,8 @@ function rolledTarp(m:Batch,edge:XYZ[]){
   }
   for(const s of [-1,1]){
     const v=s*(length+.002)
-    const spiral=(i:number)=>rim(i*Math.PI/8,v,.025+.00176*i)
-    for(let i=0;i<64;i++)m.beam(spiral(i),spiral(i+1),.005,0x514f3e)
+    const spiral=(i:number)=>rim(i*Math.PI/5,v,.025+.002816*i)
+    for(let i=0;i<40;i++)m.beam(spiral(i),spiral(i+1),.005,0x514f3e)
     m.beam(rim(0,v,0),[x+.076,3.244+s*.022,z+s*.669],.019,iron)
     drum(m,2,u,h+.028*v,z+v+s*.029,.032,.069,rust,iron)
   }
@@ -169,6 +206,17 @@ function shadeRoll(m:Batch,cloth:Batch,face:-1|1){
   }
   if(face===1)return
 
+  // Направляющие держат поперечину со шторой; защёлки ловят её на нижней раме.
+  for(const s of [-1,1]){
+    const u=s*1.193, v=center-.06
+    m.beam([x+u,height(u)-.06,v],[x+u,.936,v],.005,0x9b997d)
+    m.box(x+u,.937,v,.058,.049,.043,rust)
+    m.beam([x+u,.96,v],[x+u,.962,rear+.049],.014,iron)
+    const y=height(u)-.409
+    m.box(x+u,y,v,.062,.038,.049,grey)
+    m.box(x+u,y-.022,v,.071,.016,.056,0x93917c)
+  }
+
   // Отпущена только шестая часть: ткань свисает от касательной заднего рулона.
   const cols=18, rows=5, drop=(3.03-.91)/6
   const tail=(i:number,j:number):XYZ=>{
@@ -185,7 +233,7 @@ function shadeRoll(m:Batch,cloth:Batch,face:-1|1){
     cloth.quad(d,c,b,a,0x68694f+shade)
     if(i===0 || i===9)cloth.beam(a,d,.006,0x4d4836)
     if(i===cols-1)cloth.beam(b,c,.006,0x4d4836)
-    if(j===rows-1)cloth.beam(d,c,.009,0x514c38)
+    if(j===rows-1)cloth.beam(d,c,.012,0x57534a)
   }
 }
 

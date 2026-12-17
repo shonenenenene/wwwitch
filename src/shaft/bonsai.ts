@@ -160,8 +160,22 @@ export function bonsai(leaves: Batch, x: number, z: number, copper: number) {
       for(let j=0;j<rim.length;j++){
         const next=rim[(j+1)%rim.length]
         const core=[140,903,232,1009]
-        leaves.patchPolygon([[bottom,.5,1],[rim[j],0,0],[next,1,0]],core,needles[j%2])
-        leaves.patchPolygon([[rim[j],0,1],[top,.5,0],[next,1,1]],core,needles[1+j%2])
+        const light=.5+.5*Math.cos(j*tau/rim.length+.8)
+        leaves.patchPolygon([[bottom,.5,1],[rim[j],0,0],[next,1,0]],core,
+          mixTint(needles[0],needles[1],light*.73))
+        leaves.patchPolygon([[rim[j],0,1],[top,.5,0],[next,1,1]],core,
+          mixTint(needles[1],0x526847,light*.55))
+      }
+      // На концах старых побегов видны короткие оливковые почки, а не новые плоские веера.
+      if(outer && i%2===0) {
+        const tip=edge(angle+.37,.94,.66), foot=edge(angle+.34,.76,.39)
+        const r=.011, c=Math.cos(angle)*r, s=Math.sin(angle)*r
+        const base=(j:number):XYZ=>[
+          foot[0]+c*Math.cos(j*tau/3)-s*Math.sin(j*tau/3), foot[1]-.006*Math.sin(j*tau/3),
+          foot[2]+s*Math.cos(j*tau/3)+c*Math.sin(j*tau/3),
+        ]
+        for(let j=0;j<3;j++)leaves.planarTriangle(base(j),base(j+1),tip,
+          [0x819154,0x596c42,0x71834d][j],1)
       }
       // Три расходящихся побега одного веера. На краях хвоя вырезана по альфе.
       const count=Math.round(24*rx*size/.17)
@@ -174,13 +188,24 @@ export function bonsai(leaves: Batch, x: number, z: number, copper: number) {
           const tip=edge(t+k*.26,r,y+.165+rand()*.63)
           const base=edge(t+k*.28-.31,d*.87,y*.83+.02)
           const left=(j+k)%2 ? 18 : 426
-          const color=needles[Math.min(6,shade+(k===0 ? 1 : 0))]
+          const color=mixTint(needles[Math.min(6,shade+(k===0 ? 1 : 0))],0x6a814b,
+            .06+.14*(.5+.5*Math.cos(t*2.7+j*.29)))
           const spray=[left,670,left+336,1014]
           if(k===0){
-            // У центрального побега шире силуэт, промежутки между иглами даёт текстура.
+            // Приподнятая жилка, два плеча и просветы между иглами в атласе.
             const end=(s:number):XYZ=>[tip[0]+s*(base[0]-root[0]),tip[1],tip[2]+s*(base[2]-root[2])]
-            leaves.patchCorners(root,base,end(.48),end(-.48),spray,color)
-          }else leaves.patchPolygon([[root,0,1],[base,1,1],[tip,.5,0]],spray,color)
+            const fold:XYZ=[
+              tip[0]*.78+root[0]*.22,tip[1]*.83+root[1]*.17+.018+h*.083,
+              tip[2]*.78+root[2]*.22,
+            ]
+            leaves.patchPolygon([[root,0,1],[base,1,1],[end(.57),1,0],[fold,.56,.46],[end(-.51),0,0]],
+              spray,color)
+          }else {
+            // Убираем часть перекрывающихся карт, сохраняя столько же тонких краёв с обеих сторон.
+            const slot=j%10
+            if(slot===1 || slot===6 || (k<0 ? slot===2 || slot===9 : slot===4 || slot===7 || slot===8))continue
+            leaves.patchPolygon([[root,0,1],[base,1,1],[tip,.5,0]],spray,color)
+          }
         }
       }
     }

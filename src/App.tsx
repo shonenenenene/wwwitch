@@ -3,9 +3,8 @@ import {
 } from 'react'
 import { Controls, useMovement } from './shaft/Controls'
 import type { TreeInspection } from './shaft/bonsaiInspection'
-import { neutral, reset, spawn } from './shaft/motion'
-import { cartMovementEnabled, toggleCart } from './shaft/treeCart'
-import { nearby } from './shaft/home'
+import { neutral, reset, spawn, liftPanel, selectLiftFloor } from './shaft/motion'
+import { cartMovementEnabled, reachableItem, toggleCart } from './shaft/treeCart'
 import { layers } from './shaft/route'
 import { station04, stationLayer } from './shaft/station04'
 import { duration, type Mode } from './shaft/tour'
@@ -15,6 +14,8 @@ import { Sheet, type Page } from './Sheet'
 import { RecordPicker } from './RecordPicker'
 import { createPickerPointerGate } from './shaft/pickerPointer'
 import { createRecordFlipGate } from './shaft/recordFlipGate'
+import { capacity, createDarkGear, resetDarkGear } from './shaft/darkGear'
+import { DarkPanel, type DarkHud, type DarkInput } from './shaft/DarkPanel'
 import { Start } from './intro/Start'
 import s from './App.module.css'
 
@@ -49,7 +50,7 @@ export default function App() {
   const [mode, setMode] = useState<Mode>('title')
   const [panel, setPanel] = useState<{ page: Page, inWorld: boolean, back?: Page } | null>(null)
   const page = panel?.page ?? null
-  const [item, setItem] = useState<ReturnType<typeof nearby>>(null)
+  const [item, setItem] = useState<ReturnType<typeof reachableItem>>(null)
   const [{ record, readError }, setDeck] = useState<{ record: VinylRecord | null, readError: boolean }>({
     record: null, readError: false,
   })
@@ -74,8 +75,12 @@ export default function App() {
   const enabled = audio ?? true
   const [hidden, setHidden] = useState(document.hidden)
   const [locked, setLocked] = useState(false)
-  const [input] = useState(neutral)
+  const [input] = useState(()=>({...neutral(),liftPanel:true}))
+  const [liftStatus,setLiftStatus] = useState<ReturnType<typeof liftPanel>>(null)
   const [player] = useState(spawn)
+  const [gear] = useState(createDarkGear)
+  const [darkInput] = useState<DarkInput>(()=>({take:false,holding:false,release:false,cancel:false}))
+  const [darkHud,setDarkHud] = useState<DarkHud | null>(null)
   const [sound] = useState(() => new Soundscape((finished, failed) => {
     setDeck(current => current.record === finished ? { record: null, readError: failed } : current)
   }))
@@ -86,6 +91,7 @@ export default function App() {
   const interruptedLanding = useRef(false)
   const reduced = useMedia('(prefers-reduced-motion: reduce)')
   const touch = useMedia('(pointer: coarse)')
+  const cartControls = cartMovementEnabled(touch)
   const playing = mode === 'play'
   const touring = mode === 'tour' || (mode === 'pause' && tour.source === 'tour')
   const menu = mode === 'title' || mode === 'pause'
@@ -114,6 +120,8 @@ export default function App() {
     setFlipLocked(false)
   }, [flipGate])
   const pause = useCallback(() => {
+    darkInput.take = darkInput.release = darkInput.holding = false
+    darkInput.cancel = true
     if (treeOpen.current) finishTreeInspection()
     setPickerLeaving(false)
     if (pickerOpen.current) {
@@ -128,7 +136,7 @@ export default function App() {
       return 'pause'
     })
     if (document.pointerLockElement) document.exitPointerLock()
-  }, [finishTreeInspection, resetFlip])
+  }, [darkInput, finishTreeInspection, resetFlip])
   const noGraphics = useCallback(() => {
     pause()
     sound.ejectRecord()
@@ -151,6 +159,9 @@ export default function App() {
   function home() {
     if (treeOpen.current) finishTreeInspection()
     reset(player, input, 0)
+    resetDarkGear(gear)
+    setDarkHud(null)
+    setLiftStatus(null)
     interruptedLanding.current = false
     tour.time = 0
     setFound(true)
@@ -164,13 +175,29 @@ export default function App() {
     setPanel({ page: p, inWorld: playing })
   }
   useEffect(()=>{
-    if((!playing || !cartMovementEnabled) && player.cart.held)toggleCart(player)
-  },[playing,player])
+    if((!playing || !cartControls) && player.cart.held)toggleCart(player)
+  },[playing,player,cartControls])
+
+  function pressCart() {
+    // Не меняем действие при запаздывании подсказки на один кадр.
+    if (!playing || treeOpen.current || player.cart.held !== (item === 'rolling')) return
+    toggleCart(player,cartControls)
+    stage.current?.focus({preventScroll:true})
+  }
+
+  function chooseFloor(floor:0|1) {
+    if (liftPanel(player)===null) return
+    selectLiftFloor(player,floor)
+    // Клик по «Остаться» не должен перехватывать WASD для выхода из кабины.
+    stage.current?.focus({preventScroll:true})
+  }
 
   function interact() {
     // Сразу после F подсказка предыдущего кадра ещё может показывать «Отпустить».
     if (!playing || treeOpen.current) return
-    const target=nearby(player.x,player.z,player.cart)
+    if(liftPanel(player)!==null){ chooseFloor(1); return }
+    if(layer===1 && player.liftProgress===1){ darkInput.take=true; return }
+    const target=reachableItem(player)
     if (target === 'radio') {
       if (!playing || pickerOpen.current) return
       pickerOpen.current = true
@@ -301,6 +328,34 @@ export default function App() {
   }, [pickerLeaving])
 
   useEffect(() => {
+    if (!playing || layer!==1 || picking || inspectingTree || page!==null) return
+    const cancel=()=>{
+      darkInput.holding=darkInput.release=false
+      darkInput.cancel=true
+    }
+    const down=(ev:MouseEvent)=>{
+      if(ev.button===0 && document.pointerLockElement===stage.current && gear.lit && !gear.swing){
+        darkInput.holding=true
+      }
+    }
+    const up=(ev:MouseEvent)=>{
+      if(ev.button!==0 || !darkInput.holding)return
+      if(document.pointerLockElement!==stage.current){cancel();return}
+      darkInput.holding=false
+      darkInput.release=true
+    }
+    window.addEventListener('mousedown',down)
+    window.addEventListener('mouseup',up)
+    window.addEventListener('blur',cancel)
+    return ()=>{
+      window.removeEventListener('mousedown',down)
+      window.removeEventListener('mouseup',up)
+      window.removeEventListener('blur',cancel)
+      cancel()
+    }
+  },[darkInput,gear,playing,layer,picking,inspectingTree,page])
+
+  useEffect(() => {
     const key = (ev: KeyboardEvent) => {
       if (ev.repeat || ev.ctrlKey || ev.altKey || ev.metaKey || page !== null) return
       if (pickerOpen.current) {
@@ -328,10 +383,15 @@ export default function App() {
       }
       if (playing && ev.code === 'KeyR') {
         reset(player, input)
+        darkInput.holding=darkInput.release=false
+        darkInput.cancel=true
+        if(player.checkpoint===0)resetDarkGear(gear)
         changeRecord(null)
       }
       if (playing && ev.code === 'KeyE') interact()
-      if (cartMovementEnabled && playing && ev.code === 'KeyF') toggleCart(player)
+      if (playing && (ev.code==='Digit0' || ev.code==='Numpad0')) chooseFloor(0)
+      if (playing && (ev.code==='Digit1' || ev.code==='Numpad1')) chooseFloor(1)
+      if (cartMovementEnabled() && playing && ev.code === 'KeyF') toggleCart(player)
     }
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
@@ -358,6 +418,7 @@ export default function App() {
       {!failed && <SceneBoundary onError={noGraphics}>
         <Suspense fallback={null}>
           <Scene mode={mode} input={input} player={player} sound={sound} record={record} reduced={reduced}
+            gear={gear} darkInput={darkInput} onDarkHud={setDarkHud} onLiftPanel={setLiftStatus}
             picker={picking ? {hovered,side04,turn04} : undefined} onPickerArrival={setArrivedSleeves} onPickerFlipSettled={flipGate.settled}
             treeInspection={treeInspection} onTreeReturned={finishTreeInspection}
             found={found} onFound={() => setFound(true)}
@@ -372,21 +433,43 @@ export default function App() {
       </SceneBoundary>}
       <div className={s.shade}/>
       {playing && !picking && !inspectingTree && <>
-        <Controls input={input} touch={touch} lockMouse={lockMouse}/>
+        <Controls input={input} touch={touch} swimming={layer===2} lockMouse={lockMouse}/>
+        {layer===1 && darkHud && <DarkPanel state={darkHud} input={darkInput} touch={touch}/>}
         <div className={s.crosshair}/>
+        {liftStatus!==null && <div className={s.liftPanel} role="group" aria-label="Выбор этажа">
+          <button type="button" aria-pressed={liftStatus==='hold'}
+            onPointerDown={touch ? ev=>{if(ev.button===0){ev.preventDefault();chooseFloor(0)}} : undefined}
+            onClick={ev=>{if(!touch || ev.detail===0)chooseFloor(0)}}>
+            {!touch && <kbd>0</kbd>} 00 · {liftStatus==='hold'?'Вход открыт':'Остаться'}
+          </button>
+          <button type="button"
+            onPointerDown={touch ? ev=>{if(ev.button===0){ev.preventDefault();chooseFloor(1)}} : undefined}
+            onClick={ev=>{if(!touch || ev.detail===0)chooseFloor(1)}}>
+            {!touch && <kbd>E</kbd>} −01 · Шахта{liftStatus!=='hold' && <span>↓ {liftStatus} с</span>}
+          </button>
+        </div>}
         {item && <div className={s.interact}>
           {item!=='rolling' && <button onClick={interact}>
             {!touch && <kbd>E</kbd>}{prompts[item]}
             {item==='radio' && !enabled && <small>Звук выкл</small>}
           </button>}
-          {cartMovementEnabled && (item==='tree' || item==='rolling') && <button onClick={()=>toggleCart(player)}>
+          {cartControls && (item==='tree' || item==='rolling') && <button type="button" className={s.cartAction}
+            // При занятом джойстике второй палец не генерирует click. Для обычного
+            // тапа ждём click: иначе под пальцем успеет появиться кнопка осмотра.
+            onPointerDown={ev=>{
+              if(ev.isPrimary || ev.pointerType!=='touch')return
+              ev.preventDefault()
+              pressCart()
+            }}
+            onClick={pressCart}>
             {!touch && <kbd>F</kbd>}{item==='rolling' ? 'Отпустить' : 'Катить'}
           </button>}
         </div>}
       </>}
       {((playing && !picking && !inspectingTree) || mode === 'tour') && <div className={s.hud}>
         <div>{location}
-          {playing && layer === 0 && <div className={s.goal}>Поисковый робот · Найти инженера</div>}
+          {playing && layer===1 && darkHud?.equipped && <div className={s.goal}>Светочи · {darkHud.remaining} / {capacity}</div>}
+          {playing && layer === 0 && liftStatus===null && <div className={s.goal}>Поисковый робот · Найти инженера</div>}
         </div>
         <div className={s.tools}>
           {touch && playing && audioButton}

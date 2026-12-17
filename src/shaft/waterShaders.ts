@@ -1,3 +1,5 @@
+import { kitLighting } from '../components/Scene/ps1.ts'
+
 // Шейдеры выводят цвет в той же палитре, что и PS1-материал сцены.
 export const surfaceVertex = `
   varying vec3 world;
@@ -27,8 +29,21 @@ export const noise = `
 const surface = noise + `
   varying vec3 world;
   varying vec2 st;
-  uniform float flash;
+  uniform float flash, shaftBlack;
+  uniform vec4 flare;
   uniform vec4 wakes[4];
+  ${kitLighting}
+
+  // Те же светильники и радиусы, что у бетона. Пена не светится сама.
+  vec3 waterLight(vec3 rgb) {
+    if (shaftBlack < .5) return rgb;
+    vec3 dir = world-cameraPosition;
+    float dist = max(length(dir),.001);
+    return darkKitLight(rgb,world,dir/dist,dist) + shaftStormLight(rgb,world,dist,flash);
+  }
+  bool unlitWater(){
+    return shaftBlack>.5 && flare.w+arc.w+flash<=0. && lampCount==0;
+  }
 
   // Кольцевой фронт от капли или следа ноги. xy — наклон, z — гребень.
   vec3 ring(vec2 p, float age, float speed) {
@@ -83,6 +98,7 @@ export const mirrorFragment = surface + `
   }
 
   void main(){
+    if(unlitWater())discard;
     vec3 view=cameraPosition-world;
     float dist=length(view);
     vec3 eye=view/max(.001,dist);
@@ -110,15 +126,18 @@ export const mirrorFragment = surface + `
       float bleed=pow(max(0.,dot(-eye,light)),3.);
       vec3 surfaceColor=mix(vec3(.052,.233,.32),vec3(.63,.9,1.),clamp(.24+bleed*.72+waves.x*.48,0.,1.));
       float a=edge*(1.-smoothstep(4.,19.,-view.y))*smoothstep(.0,.45,-view.y);
-      gl_FragColor=vec4(palette(surfaceColor),a*(.74-waves.x*.4));
+      gl_FragColor=vec4(palette(waterLight(surfaceColor)),a*(.74-waves.x*.4));
       return;
     }
     vec2 uv=projected.xy/max(projected.w,.0001);
     uv+=wave*vec2(.08,.24)*clamp(7./dist,.22,1.);
-    vec3 mirror=texture2D(tDiffuse,clamp(uv,.002,.998)).rgb;
-    // Буфер отражения хранит линейный цвет, светлые участки ограничиваем.
-    mirror=sqrt(max(mirror,vec3(0.)));
-    vec3 col=mix(tint,mirror*vec3(.88,.97,1.),.42+.54*fresnel);
+    vec3 col=tint;
+    // В шахте нет глобального отражения и его отдельного рендер-прохода.
+    if(shaftBlack<.5){
+      vec3 mirror=texture2D(tDiffuse,clamp(uv,.002,.998)).rgb;
+      mirror=sqrt(max(mirror,vec3(0.)));
+      col=mix(tint,mirror*vec3(.88,.97,1.),.42+.54*fresnel);
+    }
     col+=vec3(1.,.92,.7)*(spec*.88+pow(max(0.,dot(light,reflected)),24.)*.11)*(1.-flood);
     col+=vec3(.57,.84,.83)*rings.z*.58;
     float opacity=.87+fresnel*.12;
@@ -130,13 +149,14 @@ export const mirrorFragment = surface + `
       col=col*.55+vec3(.009,.029,.045)+fresh*(foam*(.41+waves.x*.63)+rings.z*.14);
       opacity=(.36+foam*.36+st.y*.25)*smoothstep(0.,.19,st.y);
     }
-    gl_FragColor=vec4(palette(col),opacity*edge*smoothstep(.03,.46,view.y));
+    gl_FragColor=vec4(palette(waterLight(col)),opacity*edge*smoothstep(.03,.46,view.y));
   }`
 
 // Сетка чаши задаёт глубину. Шум переносится внутрь по спирали без шва на азимуте ±π.
 export const vortexFragment = surface + `
   uniform float drainZ;
   void main() {
+    if(unlitWater())discard;
     vec2 delta=world.xz-vec2(0.,drainZ);
     float r=max(length(delta),.001);
     float dist=length(world-cameraPosition);
@@ -168,12 +188,13 @@ export const vortexFragment = surface + `
     col+=vec3(.58,.68,.77)*flash*(.38+.5*breaking);
     float underside=1.-smoothstep(-2.,.25,cameraPosition.y-world.y);
     col=mix(col,vec3(.07,.38,.53)*(.6+breaking),underside);
-    gl_FragColor=vec4(palette(col),fog*(1.-.4*underside));
+    gl_FragColor=vec4(palette(waterLight(col)),fog*(1.-.4*underside));
   }`
 
 // Разные скорости у отдельных струй. Тонкие разрывы видны на просвет.
 export const curtainFragment = surface + `
   void main(){
+    if(unlitWater())discard;
     float u=st.x;
     float v=1.-st.y;
     float t=seconds;
@@ -193,5 +214,5 @@ export const curtainFragment = surface + `
     vec3 col=mix(top,vec3(.88,.96,1.),clamp(jets*.77+mist*.71+spray*.15,0.,1.));
     col*=.5+.24*offset+.53*flash;
     float alpha=distanceFade*(.82*density+.14*mist*banks)*smoothstep(0.,.04,st.y);
-    gl_FragColor=vec4(palette(col),alpha);
+    gl_FragColor=vec4(palette(waterLight(col)),alpha);
   }`

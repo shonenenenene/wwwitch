@@ -1,10 +1,9 @@
-import { Group, LineSegments, Mesh, Points, Texture, type BufferGeometry, type Material } from 'three'
+import { Group, LineSegments, Mesh, MeshBasicMaterial, Points, Texture, type BufferGeometry, type Material } from 'three'
 import { Batch, type XYZ } from './batch'
 import { dust, lights, makeSky } from './air'
 import { makeMaterials, yardMaterials } from './materials'
-import { lift, sections, routeAt } from './route'
-import { shadowPosition, type Weather } from './journey'
-import { makeShadow } from './layers/shadow'
+import { drain, lift, sections, routeAt } from './route'
+import type { Weather } from './journey'
 import { waterFeatures } from './water'
 import { yardWind } from './layers/yardWind'
 import { groundedLitter, yardLitter } from './layers/yardLitter'
@@ -30,8 +29,13 @@ import { serviceCourt } from './layers/serviceCourt'
 import { garageClock } from './layers/garageClock'
 import { cabinClock } from './cabin/clock'
 import { trailer, type CabinAtlas } from './cabin'
-import { liftCar, liftShaft } from './layers/lift'
-import { canyon, skyline, submerged } from './layers/structures'
+import { liftShaft, mountLiftCar } from './layers/lift'
+import { landingHall } from './layers/liftLanding'
+import { landingPoster } from './layers/landingPoster'
+import { skyline, submerged } from './layers/structures'
+import { createArc } from './cableArc'
+import { createShaftBolt } from './stormBolt'
+import { blackDeck, canyon } from './layers/blackShaft'
 
 export type Kit = {
   stone: Batch
@@ -183,20 +187,16 @@ export function buildShaft(atlas: CabinAtlas, model: Garage, room: BufferGeometr
   const wallClock=garageClock(yard.posters.map,model.clockPortrait)
   home.add(clock.mesh)
   const station = zone(-30, 250, 0, liftShaft)
-  const car = new Group(), gate = new Group()
-  const deckMetal = new Batch(), gateMetal = new Batch()
-  liftCar(deckMetal, gateMetal)
-  deckMetal.attach(car, mats.plain)
-  gateMetal.attach(gate, mats.plain)
-  car.add(gate)
-  station.add(car)
+  const chargeGlass = new MeshBasicMaterial({vertexColors:true, color:0xb8a290, toneMapped:false})
+  const updateCar = mountLiftCar(station,mats.plain,chargeGlass)
+  const landing = zone(lift.entry, 69, 0, landingHall, mats.shaftConcrete)
+  landing.add(landingPoster(mats.lighting))
   // The lower canyon wall would close the fog slit behind the upper footbridge.
-  zone(lift.center, 620, 0, kit => {
-    path(kit, lift.exit, 535)
+  zone(lift.entry, 620, 0, kit => {
+    blackDeck(kit)
     canyon(kit)
-  })
+  }, mats.shaftConcrete)
   zone(420, 1050, 1, kit => {
-    path(kit, 535, 884)
     submerged(kit)
   })
   zone(720, 1550, 2, kit => {
@@ -206,17 +206,18 @@ export function buildShaft(atlas: CabinAtlas, model: Garage, room: BufferGeometr
 
   const sky = makeSky(mats.lighting), motes = dust(mats.lighting)
   const beacons = [lights(red, true, amber), lights(white, false)]
-  const water = waterFeatures()
-  const shadow = makeShadow()
-  root.add(sky, ...beacons, motes, water.root, shadow)
+  const water = waterFeatures(mats.plain, mats.lighting)
+  const arc=createArc(mats.lighting.arc.value)
+  const stormSpan=createShaftBolt()
+  root.add(sky, ...beacons, motes, water.root,arc.mesh,stormSpan.mesh)
   return {
     root,
     ripple: water.ripple,
     recordLighting: mats.lighting,
     update(time: number, height: number, reduced: boolean, w: Weather, cut: boolean, record:VinylRecord|null=null, cart?:TreeCart, motion?: RecordMotion) {
       const { s } = w
-      car.position.y = w.descent * lift.bottom
-      gate.position.y = -1.15 * w.gate
+      const shaftUnlit = w.descent===1 && s>=lift.exit && s<drain
+      updateCar(w)
       for (const z of zones) z.group.visible = z.near <= s && s <= z.far
       island.visible=home.visible || court.visible
       if(home.visible || garage.visible){
@@ -233,21 +234,20 @@ export function buildShaft(atlas: CabinAtlas, model: Garage, room: BufferGeometr
       }
       const { lighting } = mats
       lighting.seconds.value = time
-      lighting.shadowX.value = shadowPosition(s,time)
-      shadow.visible = s > 560 && s < 740
-      shadow.position.set(lighting.shadowX.value,-46+Math.sin(time*.54),-660)
-      shadow.rotation.z = .07 + Math.sin(time*.32)*.05
-      shadow.rotation.y = .16
-      shadow.material.uniforms.seconds.value = time
+      chargeGlass.color.setRGB(.63 + .12*w.gate, .45 + .22*w.gate, .29 + .14*w.gate)
       lighting.climate.value.set(w.garden, w.water, w.dawn, w.flash)
+      sky.material.uniforms.stormBolt.value.set(w.bolt, w.storm?.bearing ?? 0)
+      stormSpan.update(w)
       water.update(time, height, reduced, w, cut)
-      motes.visible = !reduced && w.rain < .25
+      motes.visible = !reduced && w.rain < .25 && !shaftUnlit
       motes.material.uniforms.time.value = time
       for (const beacon of beacons) {
+        beacon.visible = !shaftUnlit
         beacon.material.uniforms.height.value = height
         beacon.material.uniforms.clock.value = reduced ? 0 : time
         beacon.material.uniforms.garden.value = w.garden
       }
+      return arc.update(s,time,height,shaftUnlit && !reduced)
     },
     dispose() {
       water.dispose()

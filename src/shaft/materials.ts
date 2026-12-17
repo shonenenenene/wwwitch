@@ -10,6 +10,7 @@ import { bookCover } from './layers/bookCover'
 import { garagePrints } from './layers/garagePrints'
 import { randomSequence } from './random'
 import { station04 } from './station04'
+import { shaftConcretePixels } from './shaftConcrete'
 
 function surface(size: number) {
   const canvas = document.createElement('canvas')
@@ -199,8 +200,13 @@ export function makeMaterials() {
   leaves.map!.minFilter=NearestMipmapLinearFilter
   leaves.side = DoubleSide
   const screen = shiftDesktop()
+  const shaftSurface=surface(256)
+  const texels=shaftSurface.createImageData(256,256)
+  texels.data.set(shaftConcretePixels())
+  shaftSurface.putImageData(texels,0,0)
   return {
     lighting, leaves, canvas: material(lighting), terminal: material(lighting, screen), plain: material(lighting), stone: material(lighting, concreteSurface(), true),
+    shaftConcrete: material(lighting,shaftSurface,true),
     castConcrete: material(lighting, transferConcreteSurface(), true),
     numbers: [station04, '02', '03'].map(n => stencil(lighting, n)),
   }

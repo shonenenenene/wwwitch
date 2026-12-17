@@ -6,7 +6,7 @@ import { spawn,step,neutral,reset } from '../src/shaft/motion.ts'
 import { nearby } from '../src/shaft/home.ts'
 import { homeX,islandRadius, deckHeight } from '../src/shaft/starter.ts'
 import { pivotPoint,seatPivot,yardTree } from '../src/shaft/repairYard.ts'
-import { cartFits, toggleCart } from '../src/shaft/treeCart.ts'
+import { cartFits, cartMovementEnabled, reachableItem, toggleCart } from '../src/shaft/treeCart.ts'
 
 const controls=neutral()
 function byTree(dx=0,dz=1.14,cartX=yardTree.x){
@@ -29,6 +29,24 @@ test('При выключенном перемещении бонсай можн
   assert.ok(z>yardTree.z+yardTree.depth/2+.21)
   assert.deepEqual(p.cart,parked)
   assert.equal(nearby(p.x,p.z,p.cart),'tree')
+})
+
+test('Сенсорная сборка: рядом доступны и осмотр, и перемещение, затем отпускание',()=>{
+  const p=byTree()
+  assert.equal(cartMovementEnabled(false),false,'Вне dev клавиша F по-прежнему скрыта')
+  const touch=cartMovementEnabled(true)
+  assert.equal(touch,true)
+  assert.notEqual(reachableItem(spawn()),'tree')
+  assert.equal(reachableItem({...p,grounded:false}),null)
+  assert.equal(reachableItem(p),'tree')
+  assert.equal(toggleCart(p,touch),true)
+  assert.equal(reachableItem(p),'rolling')
+  const z=p.cart.z
+  walk(p,0,-1,.6)
+  assert.ok(p.cart.z<z-.1)
+  assert.equal(toggleCart(p,touch),false)
+  assert.equal(reachableItem(p),'tree')
+  assert.equal(toggleCart(p,false),false)
 })
 
 test('Тянуть можно только рядом, осмотр и граница перемещаются вместе с лотком',()=>{

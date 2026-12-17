@@ -1,6 +1,6 @@
 import {
   AdditiveBlending, BackSide, BufferGeometry, Float32BufferAttribute, Mesh, Points, ShaderMaterial,
-  SphereGeometry,
+  SphereGeometry, Vector2,
 } from 'three'
 import { randomSequence } from './random.ts'
 import type { XYZ } from './batch'
@@ -11,7 +11,7 @@ import { shaftMist, type lightingUniforms } from '../components/Scene/ps1.ts'
 
 export function makeSky(lighting: ReturnType<typeof lightingUniforms>) {
   const sky = new Mesh(new SphereGeometry(480, 32, 18), new ShaderMaterial({
-    side: BackSide, depthWrite: false, uniforms: lighting,
+    side: BackSide, depthWrite: false, uniforms: { ...lighting, stormBolt: { value: new Vector2() } },
     vertexShader: `
       varying vec3 vDir;
       void main() {
@@ -21,7 +21,7 @@ export function makeSky(lighting: ReturnType<typeof lightingUniforms>) {
     `,
     fragmentShader: `
       varying vec3 vDir;
-      uniform vec4 climate; uniform float seconds;
+      uniform vec4 climate; uniform float seconds; uniform vec2 stormBolt;
       ${shaftMist}
       float hash(vec2 p) { return fract(sin(dot(mod(p, 91.), vec2(23.17, 74.73))) * 4584.32); }
       float noise(vec2 p) {
@@ -29,6 +29,30 @@ export function makeSky(lighting: ReturnType<typeof lightingUniforms>) {
         vec2 t = smoothstep(0.,1.,fract(p));
         return mix(mix(hash(i),hash(i+vec2(1.,0.)),t.x),
                    mix(hash(i+vec2(0.,1.)),hash(i+vec2(1.)),t.x),t.y);
+      }
+      float strand(float x,float h,float start,float width,float seed) {
+        float stage=h*10.;
+        float index=floor(stage);
+        float a=(hash(vec2(index,seed))-.5)*.032;
+        float b=(hash(vec2(index+1.,seed))-.5)*.032;
+        float shift=mix(a,b,fract(stage))+.021*sin(h*6.+seed);
+        float edge=abs(x - (start+shift));
+        return exp(-edge*edge/(width*width));
+      }
+      vec3 distantBolt(vec3 dir,float clouds) {
+        if (stormBolt.x < .005 || dir.z > -.4 || dir.y < .014 || dir.y > .74) return vec3(0.);
+        float x=atan(dir.x,-dir.z)-stormBolt.y;
+        float h=atan(dir.y,length(dir.xz));
+        float taper=smoothstep(.04,.10,h)*(1.-smoothstep(.48,.65,h));
+        float seed=floor(seconds / 16. + .175);
+        float stroke=strand(x,h,0.,.0028,seed);
+        float forkTaper=smoothstep(.16,.27,h)*(1.-smoothstep(.318,.36,h));
+        float forkA=strand(x,h,(.34-h)*.57,.002,seed+7.)*forkTaper;
+        float forkB=strand(x,h,(h-.44)*.42,.0018,seed+2.)
+          *smoothstep(.23,.30,h)*(1.-smoothstep(.39,.443,h));
+        float halo=strand(x,h,0.,.015,seed)*.24;
+        return vec3(.54,.67,.95)*stormBolt.x*taper*(.51+.33*clouds)*
+          (stroke*1.35+forkA*.59+forkB*.52+halo);
       }
       void main() {
         vec3 dir = normalize(vDir);
@@ -52,8 +76,10 @@ export function makeSky(lighting: ReturnType<typeof lightingUniforms>) {
         vec3 sky = climate.x * gardenHorizon(dir,horizonGlow)
           + climate.y * mix(vec3(.026,.139,.21),vec3(.41,.78,.96),above*above)
           + climate.z * daylight
-          + night*mix((vec3(.025,.032,.04)+vec3(.16,.18,.22)*glow+climate.w*.56)*(.5+clouds),
-                      shaftHorizon(dir,horizonGlow),openShaft());
+          + night*blackFalloff()*mix((vec3(.025,.032,.04)+vec3(.16,.18,.22)*glow+climate.w*.56)*(.5+clouds),
+                      shaftHorizon(dir,horizonGlow),openShaft())
+          + climate.w*shaftBlackout()*vec3(.085,.108,.146)*(.65+.45*clouds+.2*above);
+        sky += distantBolt(dir,clouds);
         // Наверху квантуем так же, как бетон: без контура на границе тумана.
         float levels = mix(47.,46.,climate.x);
         gl_FragColor = vec4(floor(sky * levels + .5*climate.x) / levels,1.);

@@ -1,3 +1,4 @@
+import { blackNodes } from './blackRoute.ts'
 import { homeWalls } from './home.ts'
 import { yardWalls } from './repairYard.ts'
 import { bulkheadX, gateX, homeX, homeZ, lift, spineZ } from './starter.ts'
@@ -24,7 +25,7 @@ export function depthAt(s: number, y: number, x: number) {
 }
 
 export function layerAt(s: number, y = routeAt(s).y + 1.7, x = 0) {
-  if (s < lift.center) return 0
+  if (s < lift.entry || (s < lift.center && y > lift.bottom + 5)) return 0
   if (depthAt(s, y, x) > 0) return 2
   return s < drainCenter + 10 ? 1 : 3
 }
@@ -38,10 +39,11 @@ export function smooth(a: number, b: number, v: number) {
   return t * t * (3 - 2 * t)
 }
 
-// Время хода нормировано от 0 до 1. Ограждение уходит в пол после остановки.
+// Сначала закрывается вход со стороны острова. Обе пары створок остаются закрыты на всём ходу.
 export function liftPose(progress: number) {
-  const descent = smooth(.04, .86, progress)
-  return { y: lift.bottom * descent, gate: smooth(.86, 1, progress), descent }
+  const entryOpen = 1 - smooth(0, .12, progress)
+  const descent = smooth(.12, .86, progress)
+  return { y: lift.bottom * descent, entryOpen, gate: smooth(.86, 1, progress), descent }
 }
 
 type Border = 'wall' | 'rail' | 'free' | 'lift' | 'drop'
@@ -49,20 +51,26 @@ type Node = [s: number, x: number, y: number, width: number, border: Border]
 const nodes: Node[] = [
   [-9, 0, 0, 15, 'wall'], [7, 0, 0, 15, 'wall'], [13, 0, 0, 5, 'wall'],
   [lift.entry, 0, 0, lift.width, 'lift'], [lift.exit, 0, lift.bottom, lift.width, 'wall'],
-  [lift.exit + 4, 0, lift.bottom, lift.width, 'rail'], [62, 0, -12, 7, 'rail'],
-  [112, 0, -12, 7, 'free'], [128, 0, -12, 32, 'free'], [137, 0, -12, 32, 'rail'],
-  [185, -26, -6, 8, 'wall'], [217, -26, -6, 9, 'rail'],
-  [279, 9, -14, 8, 'free'], [296, 9, -14, 40, 'free'], [308, 9, -14, 40, 'rail'],
-  [344, 9, -14, 9, 'rail'], [409, -17, -17, 8, 'wall'],
-  [streamStart, 0, -17, 14, 'wall'], [drain, 0, -17, 12, 'drop'],
-  [535, 0, -70, 16, 'wall'], [570, 0, -70, 13, 'rail'],
-  [628, 22, -70, 11, 'free'], [657, 22, -70, 24, 'rail'],
-  [733, -12, -65, 12, 'wall'], [804, 0, -65, 12, 'rail'],
-  [exit, 0, -39.7, 11, 'wall'], [902, 0, -35, 15, 'free'],
-  [938, 0, -35, 20, 'rail'], [1010, -31, -27, 8, 'wall'],
-  [1058, -31, -27, 10, 'rail'], [1150, 10, -5, 9, 'free'],
-  [1180, 10, -5, 24, 'rail'], [1244, 0, 2, 8, 'wall'],
-  [1286, 0, 2, 9, 'free'], [end + 8, 0, 2, 26, 'free'],
+  ...blackNodes(lift.bottom),
+  // В Глубине высота — опорная линия свободного погружения и автотура.
+  [535, 0, -70, 5.6, 'wall'], [552, 0, -70, 5.6, 'wall'],
+  [566, 3, -69, 5.6, 'wall'], [572, 3, -69, 6.2, 'wall'],
+  [592, 9, -64, 37, 'wall'], [621, 20, -62, 52, 'wall'],
+  [659, 20, -62, 52, 'wall'], [689, 6, -72, 20, 'wall'],
+  [703, 0, -73, 14, 'wall'], [727, -15, -72, 43, 'wall'],
+  [746, -19, -67, 56, 'wall'], [777, -19, -67, 56, 'wall'],
+  [799, -9, -61, 39, 'wall'], [822, 5, -56, 20, 'wall'],
+  [841, 5, -53, 12, 'wall'], [864, 0, -47, 10, 'wall'],
+  [exit, 0, -39.7, 10, 'wall'],
+  // Из горловины на балкон, в контрфорсы и через разрыв к свету.
+  [905, 0, -34, 13, 'rail'], [936, 11, -34, 20, 'rail'],
+  [955, 11, -33, 7, 'rail'], [992, -9, -28, 7, 'wall'],
+  [1020, -28, -24, 8, 'wall'], [1044, -28, -24, 14, 'rail'],
+  [1074, -12, -20, 7, 'rail'], [1114, 17, -10, 7, 'rail'],
+  [1130, 20, -7, 8, 'rail'], [1159, 20, -7, 22, 'rail'],
+  [1182, 13, -5, 7, 'rail'], [1215, -4, 1, 7, 'rail'],
+  [1249, -4, 1, 8, 'wall'], [1282, 5, 3, 10, 'rail'],
+  [1303, 5, 3, 14, 'rail'], [end + 8, 5, 3, 26, 'rail'],
 ]
 
 export const sections = nodes.slice(0, -1).map(([s, x, y, width, border], i) => {

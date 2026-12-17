@@ -1,0 +1,206 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { PerspectiveCamera } from 'three'
+import { createDarkGear, stepDarkGear, flareBag, flareGate, shade } from '../src/shaft/darkGear.ts'
+import { createDarkGearVisual } from '../src/shaft/darkGearVisual.ts'
+import { lift, routeAt, drain } from '../src/shaft/route.ts'
+import { spawn, neutral, reset, step } from '../src/shaft/motion.ts'
+import { lightingUniforms } from '../src/components/Scene/ps1.ts'
+
+function at(s,x=routeAt(s).x){return {x,y:routeAt(s).y,z:-s,liftProgress:1}}
+function equip(){
+  const g=createDarkGear()
+  stepDarkGear(g,.01,at(flareBag.s),{take:true})
+  tick(g,.67,at(flareBag.s))
+  return g
+}
+function tick(g,seconds,p,input={},fps=60){
+  for(let i=0;i<Math.round(seconds*fps);i++)stepDarkGear(g,1/fps,p,input)
+}
+function launch(g,p,time=0,yaw=0,fps=60){
+  tick(g,time,p,{holding:true,yaw},fps)
+  stepDarkGear(g,1/fps,p,{release:true,yaw})
+  tick(g,.2,p,{},fps)
+  return g.lights.at(-1)
+}
+
+test('Внизу лифта берём девять светочей, первый в руке',()=>{
+  const g=createDarkGear(),p=at(flareBag.s)
+  assert.ok(flareBag.s>lift.exit && flareGate>flareBag.s)
+  stepDarkGear(g,.01,{...p,liftProgress:.6},{take:true})
+  assert.ok(!g.equipped)
+  stepDarkGear(g,.01,at(flareGate-.5),{take:true})
+  assert.ok(g.requiresFlare && !g.equipped)
+  tick(g,.5,p,{take:true})
+  assert.equal(g.remaining,9)
+  assert.ok(g.hasFlare)
+  launch(g,p)
+  tick(g,1,p,{})
+  assert.equal(g.remaining,8)
+  assert.ok(g.hasFlare)
+})
+
+test('Тихий бросок остаётся у ног, сила непрерывна, дальность не зависит от кадров',()=>{
+  const distances=[]
+  for(const time of [0,.5,1.2]){
+    for(const fps of [10,60,120]){
+      const g=equip(),p=at(181)
+      const light=launch(g,p,time,0,fps)
+      tick(g,4,p,{},fps)
+      assert.ok(light.rest && Math.abs(light.y-p.y-.035)<.01)
+      const d=p.z-light.z
+      if(fps===10)distances.push(d)
+      else assert.ok(Math.abs(d-distances.at(-1))<.4)
+    }
+  }
+  assert.ok(distances[0]<1 && distances[1]>3 && distances[1]<14 && distances[2]>17)
+})
+
+test('Пауза отменяет замах. Девять огней остаются на земле, повторный подбор не создаёт десятый',()=>{
+  const g=equip(),p=at(74)
+  tick(g,1,p,{holding:true})
+  stepDarkGear(g,.01,p,{cancel:true,release:true})
+  assert.ok(!g.charge && !g.lights.length)
+  for(let i=0;i<10;i++){launch(g,p);tick(g,.75,p)}
+  tick(g,90,p)
+  assert.equal(g.remaining,0)
+  assert.ok(!g.hasFlare && g.lights.length===9 && g.lights.every(l=>l.rest))
+  stepDarkGear(g,.01,p,{take:true})
+  assert.ok(g.hasFlare && g.remaining===1 && g.lights.length===8)
+  stepDarkGear(g,.01,at(drain),{})
+  assert.equal(g.active,false)
+})
+
+test('Облако остаётся на месте, не нападает и сгорает только от пересечения траектории',()=>{
+  const g=equip(),p=at(-shade.z-13)
+  tick(g,27,p)
+  const miss=launch(g,p,1.2,Math.PI/2)
+  tick(g,3,p)
+  assert.equal(g.burn,null)
+  assert.ok(miss.y<p.y-3)
+  const hit=launch(g,p,1.2,0,10)
+  tick(g,.9,p,{},10)
+  assert.ok(g.burn && hit.z<shade.z && !hit.rest)
+  tick(g,3,p)
+  assert.ok(hit.rest && g.burn.age>1.5)
+  tick(g,3,at(-shade.z))
+  assert.equal(g.engulf,0)
+  assert.ok(g.equipped && g.burn)
+})
+
+test('Светоч, пересёкший тень в кадре захвата, успевает спасти игрока',()=>{
+  const g=equip(),p=at(-shade.z-13)
+  launch(g,p,1.2,0,10)
+  tick(g,.5,p,{},10)
+  assert.ok(!g.burn && !g.engulf)
+  stepDarkGear(g,.1,at(-shade.z-2.65),{})
+  assert.ok(g.hit && g.burn && !g.engulf)
+})
+
+test('Живая тень поглощает на контакте, не задевая обход; одна попытка возвращает вниз к сумке',()=>{
+  for(const fps of [10,60,120]){
+    const g=equip(),p=spawn(2),keys={...neutral(),forward:1,run:true}
+    const dt=1/fps
+    launch(g,p)
+    tick(g,1,p)
+    tick(g,1,at(-shade.z,shade.x+shade.radius+1))
+    assert.equal(g.engulf,0)
+    let resets=0,elapsed=0
+    for(let i=0;i<fps*3;i++){
+      if(!g.engulf && !resets)step(p,keys,dt)
+      if(stepDarkGear(g,dt,p,{holding:true,release:!!g.engulf,take:true})){
+        assert.ok(elapsed>.5 && elapsed<1.4)
+        assert.ok(g.engulf && g.active)
+        reset(p,keys,1)
+        resets++
+      }
+      if(g.engulf){
+        elapsed+=dt
+        assert.equal(g.prompt,'')
+        assert.ok(!g.charge && !g.swing)
+      }
+    }
+    assert.equal(resets,1)
+    assert.equal(p.liftProgress,1)
+    assert.equal(p.z,-lift.center)
+    assert.equal(g.engulf,0)
+    assert.ok(!g.equipped && !g.lights.length && !g.burn && g.refills===2)
+    stepDarkGear(g,dt,at(flareBag.s,.2),{take:true})
+    assert.equal(g.remaining,9)
+  }
+})
+
+test('Оставленные огни делят геометрию, за пределами шахты свет гаснет',()=>{
+  const lighting=lightingUniforms(), v=createDarkGearVisual(lighting)
+  const camera=new PerspectiveCamera(74,16/9,.045,550)
+  const g=equip(),p=at(74)
+  camera.position.set(p.x,p.y+1.7,p.z)
+  tick(g,1,p)
+  v.update(camera,.016,g,false)
+  assert.ok(lighting.flare.value.w>0 && lighting.flare.value.x<p.x && lighting.flare.value.y>camera.position.y)
+  for(let i=0;i<9;i++){launch(g,p);tick(g,.8,p)}
+  v.update(camera,.016,g,false)
+  assert.equal(lighting.lampCount.value,9)
+  assert.equal(v.root.getObjectByName('GroundFlares').count,9)
+  let calls=0
+  v.root.traverseVisible(o=>{if(o.geometry)calls++})
+  assert.ok(calls<=7)
+  v.update(camera,0,null,false)
+  assert.equal(lighting.flare.value.w,0)
+  assert.equal(lighting.lampCount.value,0)
+  v.dispose()
+  lighting.overcast.value.dispose()
+})
+
+test('У сумки два пополнения до девяти. Полный запас и подбор на настиле не тратят попытку',()=>{
+  const g=equip(),bag=at(flareBag.s),p=at(78)
+  stepDarkGear(g,.016,bag,{take:true})
+  assert.equal(g.refills,2)
+  for(const left of [1,0]){
+    for(let i=0;i<9;i++){
+      launch(g,p)
+      tick(g,.9,p)
+    }
+    assert.equal(g.remaining,0)
+    stepDarkGear(g,.016,bag,{take:true})
+    tick(g,.8,bag)
+    assert.equal(g.remaining,9)
+    assert.equal(g.refills,left)
+  }
+  stepDarkGear(g,.016,p,{take:true})
+  assert.equal(g.remaining,9)
+  for(let i=0;i<9;i++){launch(g,p);tick(g,.9,p)}
+  stepDarkGear(g,.016,bag,{take:true})
+  assert.equal(g.remaining,0)
+  assert.equal(g.lights.length,27)
+  const v=createDarkGearVisual(lightingUniforms())
+  const camera=new PerspectiveCamera()
+  camera.position.set(p.x,p.y+1.7,p.z)
+  v.update(camera,.016,g,false)
+  assert.equal(v.root.getObjectByName('GroundFlares').count,27)
+  v.dispose()
+  stepDarkGear(g,.016,p,{take:true})
+  assert.equal(g.remaining,1)
+  assert.equal(g.lights.length,26)
+})
+
+test('Огонь появляется на чирканье, перед броском есть замах без подсказки',()=>{
+  const g=createDarkGear(),p=at(flareBag.s)
+  stepDarkGear(g,.01,p,{take:true})
+  assert.ok(!g.ignited && !g.lit)
+  let strike=0,light=0
+  for(let i=0;i<60;i++){
+    stepDarkGear(g,1/60,p,{})
+    if(g.struck)strike=i
+    if(g.ignited)light=i
+  }
+  assert.ok(strike>0 && light>strike && g.lit)
+  tick(g,1.22,p,{holding:true})
+  assert.equal(g.charge,1)
+  assert.equal(g.prompt,'')
+  stepDarkGear(g,.016,p,{release:true})
+  assert.ok(g.hasFlare && !g.lights.length)
+  tick(g,.2,p)
+  assert.equal(g.lights.length,1)
+  assert.ok(!g.lit)
+})
