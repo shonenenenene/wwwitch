@@ -2,7 +2,7 @@ import { CanvasTexture, Mesh, MeshBasicMaterial, PlaneGeometry, SRGBColorSpace }
 import { cabin } from '../home.ts'
 import { homeX, homeZ } from '../starter.ts'
 import { randomSequence } from '../random.ts'
-import { covers, pivotPoint, propWalls, repairShedSite as shed, shedFront, seatPivot, yardProps } from '../repairYard.ts'
+import { covers, pivotPoint, propWalls, repairShedSite as shed, shedFront, seatArmOffset, seatPivot, yardProps } from '../repairYard.ts'
 
 // Статичные пятна света и контактные тени на настиле. Одна плоскость только на верхнем ярусе.
 export function yardLight() {
@@ -71,7 +71,7 @@ export function yardLight() {
   glow(homeX,front-1.6,1.68,2.1,.24)
   glow(homeX,5,2.06,1.92,.23)
   glow(17.65,4.44,2.35,1.41,.12)
-  const [u,v]=pivotPoint(seatPivot,seatPivot.x-1.11,seatPivot.z+.56)
+  const [u,v]=pivotPoint(seatPivot,seatPivot.x-seatArmOffset,seatPivot.z+.56)
   glow(u,v,1.31,1.09,.29)
   glow(yardProps.board[0]+.47,yardProps.board[1],1.45,2.32,.19)
   for(const sign of [-1,1]) {

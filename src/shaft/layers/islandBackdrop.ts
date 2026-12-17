@@ -1,5 +1,6 @@
 import type { Kit } from '../architecture'
 import type { XYZ } from '../batch'
+import { transmissionTower, type LineGeometry } from './transmissionTower.ts'
 
 const shadow = 0x141d1b, steel = 0x42514b, coping = 0x899487
 const pitch = 3.8, apron = 2.8
@@ -141,7 +142,7 @@ function crossing({ stone,metal }: Kit, from: Socket, to: Socket, row: number) {
   }
 }
 
-export function islandBackdrop(kit: Kit) {
+export function islandBackdrop(kit: Kit, line?:LineGeometry) {
   // Отступ за краем островка раскрывает дальние порталы; у середины нет
   // моста на высоте взгляда. Два сохранившихся пролёта читаются далеко внизу
   // и сверху, а крытый технический корпус на правом фланге нарушает симметрию.
@@ -161,9 +162,7 @@ export function islandBackdrop(kit: Kit) {
     metal.beam([x,9.5,-30.45], [x,6.6,-35.72], .24,0x43554c)
   }
 
-  const rear = wing(kit,43.5,24,'north',5,'plant',1)
-  const returnWing = wing(kit,16,24,'north',3,'gallery',-1)
-  crossing(kit,rear,returnWing,2)
+  transmissionTower(metal,kit.amber,line)
   wing(kit,4.6,6,'east',5,'stair')
 
   // Два встречных выхода над канаткой. Кабина и тросы проходят под ними.
@@ -173,7 +172,7 @@ export function islandBackdrop(kit: Kit) {
 
   // На дальних стенах остаются только крупные вертикальные рёбра.
   for (const [x,z,w,d] of [[35,-48,13,16],[66,-34,22,17],[69,18,18,25],
-    [33,52,29,21],[-9,40,19,22],[-47,9,23,29],[-56,-35,23,18]]) {
+    [-9,40,19,22],[-47,9,23,29],[-56,-35,23,18]]) {
     kit.stone.box(x,0,z,w,272,d,0x55635b,12)
     for (let i=-1; i<=1; i++) kit.stone.box(x+w*i/3,0,z,2.3,292,d+4,0x495a51,9)
   }

@@ -2,11 +2,11 @@ import type { Kit } from '../architecture'
 import type { XYZ } from '../batch'
 import { lift } from '../route.ts'
 
-const radius = 11.2, inner = radius-.58, cx = -2, cz = -31.4
+const radius = 11.2, inner = radius-.58, cz = -lift.center
 const arc = (t: number, y: number, r = radius): XYZ =>
-  [cx+Math.sin(t)*r,y,cz+Math.cos(t)*r]
+  [Math.sin(t)*r,y,cz+Math.cos(t)*r]
 const steel = 0x45524f, edge = 0x87958a, iron = 0x303b39
-const entry = (x: number) => Math.asin((x-cx)/radius)
+const entry = (x: number) => Math.asin(x/radius)
 const exit = (x: number) => Math.PI-entry(x)
 
 // Обе грани стенки и откосы проёмов. Линии разреза попадут точно в косяки,
@@ -87,28 +87,102 @@ export function liftDrum({stone,metal,stencil,red}: Kit) {
     for (const y of [0,2.4,4.8,7.2]) metal.beam(arc(t,y),arc(t,y,radius+.27),.16,steel)
   }
 
-  // Утолщённые простенки перекрывают стык цилиндра с прямым порталом.
-  for (const side of [-1,1]) {
-    const x=side*3.13
-    stone.box(x,2.65,-21.32,1.25,5.3,3.08,0x748177,4)
-    metal.box(x,2.44,-19.74,.94,4.88,.17,iron)
-    metal.box(x,2.44,-19.64,.77,4.7,.11,steel)
-    metal.box(x,2.47,-19.57,.14,3.34,.08,0xf7cb8d)
-    for (const y of [.55,1.55,3.4,4.35]) {
-      metal.box(x,y,-19.5,1.03,.12,.17,edge)
+  liftPortal({stone,metal,stencil,red})
+}
+
+// Сквозная галерея от входной арки к платформе. Свет остаётся у порога,
+// дальше видны только габаритные огни и тусклый маяк над кабиной.
+function liftPortal({stone,metal,stencil,red}: Pick<Kit,'stone'|'metal'|'stencil'|'red'>) {
+  const mouth = -lift.portal
+  const face = mouth + 2.4
+  const jamb = lift.width/2
+  const black = 0x1b2425, rust = 0x864f43, ochre = 0xb18a54
+  const span = lift.entry-lift.portal
+  const center = mouth-span/2
+
+  // За обшивкой свода не должно просвечивать небо из ствола.
+  stone.box(0,4.52,center,6.6,.68,span,0x434d47,4)
+  for(const side of [-1,1]){
+    stone.box(side*(jamb+.46),1.81,center,.84,5.02,span,0x39463f,3.8)
+    metal.box(side*(jamb+.04),.2,center,.09,.4,span,black)
+    metal.box(side*(jamb+.02),1.18,center,.07,.07,span,0x98744c)
+    // Два трубопровода проходят под балками по всей длине, без свободных концов.
+    for(const offset of [1.32,1.58]){
+      metal.beam([side*offset,3.75,mouth-.11],[side*offset,3.75,-lift.entry+.11],.099,iron)
     }
-    for (let i=0;i<6;i++) {
-      metal.box(side*3.91,.54+i*.32,-21.54,.48,.12,1.8,steel)
+    metal.box(side*1.94,.008,center,.28,.016,span,0x424e47)
+    for(let i=0;i<24;i++){
+      const z=mouth-(i+.5)*span/24
+      metal.quad([side*1.94-.108,.019,z+.037],[side*1.94+.108,.019,z+.037],
+        [side*1.94+.108,.019,z-.037],[side*1.94-.108,.019,z-.037],black)
     }
   }
-  stone.box(0,5.16,-21.24,8.52,1.56,3.45,0x788377,4)
-  metal.box(0,5.1,-19.45,7.59,1.14,.24,iron)
-  metal.box(0,5.1,-19.3,2.12,1.08,.12,0x864f43)
-  stencil.quad([-.66,4.64,-19.22],[.66,4.64,-19.22],[.66,5.55,-19.22],[-.66,5.55,-19.22],0xe9e9d8)
-  for (const side of [-1,1]) {
-    for (let i=0;i<4;i++) metal.box(side*2.39,4.8+i*.2,-19.3,2.22,.07,.08,steel)
+  for(let i=0;i<=3;i++){
+    const z=mouth-.11-(span-.22)*i/3
+    metal.box(0,4.01,z,lift.width+.35,.36,.19,black)
+    for(const side of [-1,1]){
+      const x=side*jamb
+      metal.box(x,2,z,.17,4,.21,iron)
+      metal.beam([x,3.05,z],[side*1.58,4.06,z],.13,steel)
+      metal.box(side*(jamb-.08),.34,z,.07,.16,.26,black)
+      metal.box(side*(jamb-.122),.34,z,.025,.05,.19,i===1 ? 0x6a4e38 : 0xe9a957)
+      if(i===0 || i===3){
+        metal.box(side*1.45,3.95,z,.56,.77,.21,iron)
+        metal.box(side*1.45,3.71,z,.61,.09,.24,steel)
+      } else {
+        metal.box(side*1.45,3.64,z,.54,.06,.12,steel)
+      }
+    }
   }
-  metal.box(0,4.35,-19.8,7.74,.17,1.39,steel)
-  metal.box(0,4.22,-19.84,2.38,.13,.34,0xffcf9a)
-  red.push([0,4.22,-19.56])
+  // Низкая полоса на неподвижной стороне стыка не заходит под подвижный настил.
+  const sill=-lift.entry+.16
+  metal.box(0,.01,sill,lift.width-.14,.02,.29,black)
+  for(let i=-6;i<=6;i++){
+    const x=i*.35
+    metal.quad([x-.14,.023,sill+.12],[x,.023,sill+.12],
+      [x+.14,.023,sill-.12],[x,.023,sill-.12],i%4===0 ? 0x967850 : ochre)
+  }
+  metal.box(0,3.76,-lift.entry+.14,.82,.22,.33,black)
+  metal.box(0,3.74,-lift.entry+.34,.42,.094,.084,0xd54724)
+  red.push([0,3.74,-lift.entry+.41])
+
+  // Опорные щёки, утопленные фонари за прутьями, болты на широких хомутах.
+  for(const side of [-1,1]){
+    const x=side*(jamb+.63)
+    stone.box(x,2.65,mouth+.68,1.25,5.3,3.08,0x748177,4)
+    metal.box(x,2.25,face-.14,1.06,4.5,.18,black)
+    metal.box(x,2.21,face-.05,.93,4.36,.1,steel)
+    metal.box(x,2.4,face+.012,.47,2.58,.082,black)
+    metal.box(x,2.45,face+.06,.106,2.08,.04,0xffcb86)
+    for (const dx of [-.125,.125]) metal.box(x+dx,2.44,face+.103,.032,2.25,.04,edge)
+    for(let i=0;i<6;i++) metal.box(x,1.42+i*.41,face+.113,.45,.029,.06,iron)
+    for(const y of [.23,1.23,3.61,4.12]){
+      metal.box(x,y,face+.054,1.06,.145,.18,iron)
+      for(const dx of [-.39,.39]) metal.box(x+dx,y,face+.155,.068,.07,.047,edge)
+    }
+    for(let i=0;i<3;i++){
+      const y=.32+i*.24
+      metal.quad([x-.41,y,face+.013],[x+.41,y+.14,face+.013],
+        [x+.41,y+.27,face+.013],[x-.41,y+.13,face+.013],i===0?0x896948:ochre)
+    }
+    for(let i=0;i<6;i++) metal.box(side*3.91,.54+i*.32,mouth+.46,.48,.12,1.8,steel)
+  }
+
+  stone.box(0,5.16,mouth+.76,8.52,1.56,3.45,0x788377,4)
+  metal.box(0,5.1,face+.15,7.59,1.14,.24,iron)
+  metal.box(0,5.1,face+.3,2.12,1.08,.12,rust)
+  stencil.quad([-.66,4.64,face+.38],[.66,4.64,face+.38],
+    [.66,5.55,face+.38],[-.66,5.55,face+.38],0xe9e9d8)
+  for(const side of [-1,1]){
+    const x=side*2.39
+    metal.box(x,5.1,face+.29,2.31,.86,.084,black)
+    for(let i=0;i<5;i++) metal.box(x,4.79+i*.153,face+.36,2.22,.058,.14,steel)
+    for(const y of [4.73,5.48]) metal.box(side*.91,y,face+.369,.077,.077,.041,edge)
+    // Косяки переходят в потолочные раскосы, сохраняя просвет для прыжка.
+    metal.beam([side*(jamb+.14),3.24,face-.29],[side*1.57,4.34,face-.29],.164,iron)
+  }
+  metal.box(0,4.35,face-.2,7.74,.17,1.39,steel)
+  metal.box(0,4.16,face-.24,2.63,.24,.46,black)
+  metal.box(0,4.1,face-.04,2.38,.13,.16,0xffcf9a)
+  for(let i=-3;i<=3;i++) metal.box(i*.36,4.12,face+.065,.044,.27,.11,iron)
 }

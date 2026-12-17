@@ -1,8 +1,12 @@
 import { receiver, yardTree } from './repairYard.ts'
 import { breeze, sourceMix } from './yardLife.ts'
-import { homeX, spineZ } from './starter.ts'
+import { transformerLoad, transformerLoop, transformerMix } from './transformerAudio.ts'
+import { homeX, lift, spineZ } from './starter.ts'
+import { clamp, smooth } from './route.ts'
+import type { VinylRecord } from './vinyl.ts'
+import { Turntable, type RecordFinished } from './turntable.ts'
 
-// Маленький динамик, листва и металлическая ферма звучат из разных точек.
+// Колонки, листва, ферма и подстанция звучат из разных точек.
 function emitter(ctx:AudioContext,master:GainNode) {
   const level=ctx.createGain(),pan=ctx.createStereoPanner()
   level.gain.value=0
@@ -16,6 +20,36 @@ function emitter(ctx:AudioContext,master:GainNode) {
   }
 }
 
+// Держим исходные L/R пластинки раздельно: не складываем стерео в одно ухо.
+function speakerEmitter(ctx:AudioContext,master:GainNode) {
+  const input=ctx.createGain(), shadow=ctx.createBiquadFilter()
+  const split=ctx.createChannelSplitter(2), merge=ctx.createChannelMerger(2)
+  const left=ctx.createGain(), right=ctx.createGain()
+  input.gain.value=0
+  input.channelCount=2
+  input.channelCountMode='explicit' // Моно дублируется до разделителя каналов.
+  shadow.type='highshelf'
+  shadow.frequency.value=2400
+  input.connect(shadow).connect(split)
+  split.connect(left,0)
+  split.connect(right,1)
+  left.connect(merge,0,0)
+  right.connect(merge,0,1)
+  merge.connect(master)
+  const earShadow=.56 // На боковом ракурсе дальнее ухо тише примерно на 7 дБ.
+  const panSmoothing=.08
+  return {
+    input,
+    place(gain:number,side:number,rear:number) {
+      const now=ctx.currentTime
+      input.gain.setTargetAtTime(gain,now,.07)
+      left.gain.setTargetAtTime(1-earShadow*Math.max(0,side),now,panSmoothing)
+      right.gain.setTargetAtTime(1-earShadow*Math.max(0,-side),now,panSmoothing)
+      shadow.gain.setTargetAtTime(-4.2*rear,now,.065)
+    },
+  }
+}
+
 function band(ctx:AudioContext,frequency:number,q:number,dest:AudioNode) {
   const filter=ctx.createBiquadFilter()
   filter.type='bandpass'
@@ -25,42 +59,108 @@ function band(ctx:AudioContext,frequency:number,q:number,dest:AudioNode) {
   return filter
 }
 
-// Оригинальный короткий вальс. Бас, две тихие доли аккорда и верхний голос.
-const bars=[
-  [45,60,64,71,72,76,71], [41,57,60,69,67,64,0],
-  [38,53,60,65,69,72,76], [40,56,62,71,0,68,71],
-  [45,55,60,72,76,79,76], [36,55,64,74,72,67,0],
-  [38,57,60,65,69,64,62], [40,56,62,64,0,68,71],
-]
+function loadTone(ctx:AudioContext,output:AudioNode,hz:number) {
+  const osc=ctx.createOscillator(), amp=ctx.createGain()
+  osc.type='sine'
+  osc.frequency.value=hz
+  amp.gain.value=0
+  osc.connect(amp).connect(output)
+  osc.start()
+  return {osc,amp}
+}
+
+const speakerLevel=1.65
+const garageSpeakerBoost=10**(1.5/20)-1 // +1.5 дБ у проигрывателя, без изменений снаружи.
+
+// Снаружи портала играет пластинка. В тамбуре её сменяет музыка нижнего яруса.
+export function liftCrossfade(x:number,z:number) {
+  return Math.abs(x)<=lift.width/2 ? smooth(lift.portal,lift.entry,-z) : 0
+}
+
+function speakerMix(x:number,z:number,view:readonly number[]) {
+  const dx=receiver.world[0]-x,dz=receiver.world[1]-z,r=Math.hypot(dx,dz)
+  // Первая ось камеры вправо, третья назад. Берём мировые оси реально нарисованной камеры.
+  const blend=Math.max(r,.75)
+  const rightLength=Math.hypot(view[0],view[1],view[2])
+  const backLength=Math.hypot(view[8],view[10])
+  const side=clamp((dx*view[0]+dz*view[2])/(blend*Math.max(rightLength,.01)),-1,1)
+  const rear=clamp((dx*view[8]+dz*view[10])/(blend*Math.max(backLength,.01)))
+  // Колонки расходятся по всей площадке; дальше проходов остаётся лишь воздух.
+  const rolloff=(1+(r/4.35)**2)**(-.53)*(1-smooth(44,55,r))
+  return {
+    gain:speakerLevel*rolloff,
+    side,rear,
+    cutoff:18500-13500*(1-rolloff)**1.85,
+  }
+}
 
 export class YardAudio {
   private ctx:AudioContext
   private rustle:ReturnType<typeof emitter>
   private frame:ReturnType<typeof emitter>
-  private speaker:ReturnType<typeof emitter>
-  private tuner:BiquadFilterNode
+  private speaker:ReturnType<typeof speakerEmitter>
+  private substation:ReturnType<typeof emitter>
+  private hum:AudioBufferSourceNode
+  private loadTones:readonly [ReturnType<typeof loadTone>,ReturnType<typeof loadTone>]
+  private enclosure:BiquadFilterNode
+  private speakerTone:BiquadFilterNode
+  readonly turntable:Turntable
   private leaves:BiquadFilterNode
   private nextCreak=5
-  private nextBeat=0
-  private beat=0
-  private powered=false
   private away=false
+  private deckOpen=true
 
-  constructor(ctx:AudioContext,master:GainNode,air:AudioBuffer) {
+  constructor(ctx:AudioContext,master:GainNode,outdoor:GainNode,air:AudioBuffer,onFinish?:RecordFinished) {
     this.ctx=ctx
-    this.rustle=emitter(ctx,master)
+    this.rustle=emitter(ctx,outdoor)
     this.frame=emitter(ctx,master)
-    this.speaker=emitter(ctx,master)
-    this.tuner=band(ctx,1150,.73,this.speaker.input)
+    this.speaker=speakerEmitter(ctx,master)
+    this.speakerTone=ctx.createBiquadFilter()
+    this.speakerTone.type='lowpass'
+    this.speakerTone.Q.value=0
+    this.speakerTone.frequency.value=18500
+    this.speakerTone.connect(this.speaker.input)
+    this.turntable=new Turntable(ctx,this.speakerTone,onFinish)
     this.leaves=band(ctx,3100,1.3,this.rustle.input)
     const source=ctx.createBufferSource()
     source.buffer=air
     source.loop=true
     source.connect(this.leaves)
     const hiss=ctx.createGain()
-    hiss.gain.value=.027
-    source.connect(hiss).connect(this.tuner)
+    hiss.gain.value=.015
+    source.connect(hiss).connect(band(ctx,1700,.73,this.speaker.input))
     source.start(0,1.9)
+
+    this.substation=emitter(ctx,outdoor)
+    this.enclosure=ctx.createBiquadFilter()
+    this.enclosure.type='lowpass'
+    this.enclosure.frequency.value=165
+    this.enclosure.Q.value=0
+    this.hum=ctx.createBufferSource()
+    this.hum.buffer=transformerLoop(ctx)
+    this.hum.loop=true
+    this.hum.connect(this.enclosure).connect(this.substation.input)
+    this.loadTones=[loadTone(ctx,this.enclosure,50),loadTone(ctx,this.enclosure,328)]
+    // Неровный шелест охлаждения берём из уже существующего шума двора.
+    const fans=ctx.createGain()
+    fans.gain.value=.12
+    source.connect(fans).connect(band(ctx,680,1.1,this.enclosure))
+    this.hum.start()
+  }
+
+  setRecord(record:VinylRecord | null) {
+    this.turntable.update(record,this.deckOpen)
+  }
+
+  close() {
+    this.turntable.update(null)
+    this.hum.stop()
+    this.hum.disconnect()
+    for(const {osc,amp} of this.loadTones) {
+      osc.stop()
+      osc.disconnect()
+      amp.disconnect()
+    }
   }
 
   private note(dest:AudioNode,at:number,hz:number,level:number,length:number,to=hz) {
@@ -77,32 +177,25 @@ export class YardAudio {
     osc.stop(at+length)
   }
 
-  private station(now:number) {
-    const t=Math.max(now,this.nextBeat)
-    if(t>now+.15)return
-    const bar=bars[Math.floor(this.beat/6)%bars.length],step=this.beat%6
-    const play=(key:number,gain:number,len:number,delay=0)=>{
-      if(key)this.note(this.tuner,t+delay,440*2**((key-69)/12),gain,len)
-    }
-    if(!step)play(bar[0],.47,1.25)
-    if(step===2 || step===4) {
-      play(bar[1],.18,.68)
-      play(bar[2],.14,.65,.025)
-    }
-    if(step%2===0)play(bar[3+step/2],.23,.86)
-    if(step===5)play(bar[6],.14,.52)
-    this.nextBeat=t+.319
-    this.beat++
-  }
-
-  update(time:number,garden:number,x:number,z:number,yaw:number,radio:boolean,cart:{x:number,z:number}=yardTree) {
-    if(this.away && garden===0) return 0
+  update(time:number,garden:number,x:number,z:number,yaw:number,view:readonly number[],record:VinylRecord | null,cart:{x:number,z:number}=yardTree,windExposure=1,garage=0,passage=0) {
+    if(this.away && garden===0) return {music:0,focus:0,takeover:0}
     this.away=garden===0
+    this.deckOpen=garden>0 && passage<1
     const now=this.ctx.currentTime
+    this.setRecord(garden>0 ? record : null)
+    const deck=speakerMix(x,z,view)
+    const playing=this.turntable.audible
+    const dry=playing ? deck.gain*garden : 0
+    const takeover=playing ? garden*(1-passage) : 0
+    const volume=dry*(1-passage)
+    const focus=volume>0 ? garage*garden : 0
+    this.speaker.place(volume*(1+garageSpeakerBoost*focus),deck.side,deck.rear)
+    if(volume>0) this.speakerTone.frequency.setTargetAtTime(deck.cutoff,now,.12)
+
     const wind=breeze(time)
     const tree=sourceMix(x,z,yaw,cart.x,cart.z)
     const flutter=.81+.11*Math.sin(13*time)+.08*Math.sin(20.3*time)
-    this.rustle.place(garden*tree.gain*(.034+.21*wind*wind)*flutter,tree.pan)
+    this.rustle.place(garden*windExposure*(1-.96*focus)*tree.gain*(.034+.21*wind*wind)*flutter,tree.pan)
     this.leaves.frequency.setTargetAtTime(1900+1650*wind,now,.093)
 
     const support=sourceMix(x,z,yaw,homeX-4.18,spineZ+3.9)
@@ -116,16 +209,15 @@ export class YardAudio {
       this.nextCreak=time+11+Math.random()*13
     }
 
-    const station=sourceMix(x,z,yaw,...receiver.world)
-    const volume=radio ? station.gain*garden : 0
-    this.speaker.place(volume*2,station.pan)
-    if(this.powered!==radio) {
-      this.powered=radio
-      this.note(this.speaker.input,now,1480,.14,.064,220)
-      this.beat=0
-      this.nextBeat=now+.17
-    }
-    if(volume>.002)this.station(now)
-    return volume
+    const station=transformerMix(x,z,yaw)
+    const load=transformerLoad(time)
+    const [coil,ring]=this.loadTones
+    coil.amp.gain.setTargetAtTime(load.coil,now,.42)
+    ring.amp.gain.setTargetAtTime(load.ring,now,.34)
+    ring.osc.frequency.setTargetAtTime(load.ringHz,now,.42)
+    this.substation.place(garden*station.gain*load.gain,station.pan)
+    this.enclosure.frequency.setTargetAtTime(165+(station.cutoff-165)*load.open,now,.16)
+
+    return {music:Math.sqrt(dry/speakerLevel)*(1-passage),focus,takeover}
   }
 }

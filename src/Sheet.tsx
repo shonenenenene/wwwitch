@@ -1,10 +1,11 @@
 import { useEffect, useRef } from 'react'
 import { displayName, jobs, links, records } from './profile'
-import { Bonsai, Desk, Report } from './FieldNotes'
+import { Desk, Report } from './FieldNotes'
 import { cartMovementEnabled } from './shaft/treeCart'
+import { station04 } from './shaft/station04'
 import s from './Sheet.module.css'
 
-export type Page = 'contacts' | 'resume' | 'controls' | 'desk' | 'tree' | 'shed' | 'report'
+export type Page = 'contacts' | 'resume' | 'controls' | 'desk' | 'report'
 type SheetProps = {
   page: Page
   touch: boolean
@@ -65,7 +66,7 @@ export function Sheet({ page, touch, paused, close, play, navigate, inWorld, pre
     ref.current?.scrollTo(0, 0)
     ref.current?.focus()
   }, [page])
-  const titles = { resume: 'Резюме', contacts: 'Связь', controls: 'Шахта', desk: 'Рабочее место', tree: 'Бонсай', shed: 'Мастерская', report: 'Запись до аварии' }
+  const titles = { resume: 'Резюме', contacts: 'Связь', controls: 'Шахта', desk: 'Рабочее место', report: 'Запись до аварии' }
   return (
     <dialog ref={ref} className={s.sheet} aria-labelledby="page-heading" onCancel={ev => { ev.preventDefault(); close() }}
       onClick={ev => {
@@ -74,14 +75,6 @@ export function Sheet({ page, touch, paused, close, play, navigate, inWorld, pre
       <header><small>wwwitch / {titles[page]}</small><button aria-label="Закрыть" onClick={close}>×</button></header>
       <section>
         {page === 'desk' ? <Desk navigate={navigate} close={close}/>
-        : page === 'tree' ? <Bonsai close={close}/>
-        : page === 'shed' ? <>
-          <h2 id="page-heading">Мастерская</h2>
-          <small>Наряд на ремонт · 04</small>
-          <p className={s.lead}>На верстаке разобранный электромотор. На валу свежая смазка, рядом лежит старый подшипник.</p>
-          <p>«Подшипник заменил. С утра проверю под нагрузкой. Кто брал съёмник, повесьте обратно, пожалуйста».</p>
-          <button className={s.action} onClick={close}>Вернуться во двор →</button>
-        </>
         : page === 'report' ? <Report close={close}/>
         : page === 'resume' ? <Resume report={() => navigate('report')}/> : page === 'contacts' ? <>
           <h2 id="page-heading">Контакты</h2>
@@ -89,14 +82,14 @@ export function Sheet({ page, touch, paused, close, play, navigate, inWorld, pre
           <Contacts/>
         </> : <>
           <h2 id="page-heading">Управление</h2>
-          <p>Вы управляете поисковым роботом. Слева в вагончике остался журнал инженера. С крыльца справа видны бонсай и лавка, слева открыта мастерская. Идите прямо до поперечного моста и поверните налево. Под оранжевой лампой пройдите в центр лифта «01». Он спустится сам. Дальше идите по белым огням к водосбросу. За краем вас подхватит течение.</p>
+          <p>Вы управляете поисковым роботом. Слева в вагончике остался журнал инженера. Со двора слева от входа видны лавка и бонсай, справа открыта мастерская. Идите прямо до поперечного моста и поверните налево. Под оранжевой лампой пройдите через портал «{station04}» к платформе лифта. Он спустится сам. Дальше идите по белым огням к водосбросу. За краем вас подхватит течение.</p>
           <dl>{(touch ? [
-            ['Левый круг', 'Идти, дальше от центра — бежать'], ['Свайп', 'Осмотреться'], ['Кнопка у предмета', 'Осмотреть'],
+            ['Левый круг', 'Идти, дальше от центра — бежать'], ['Свайп', 'Осмотреться'], ['Кнопка у предмета', 'Осмотреть или выбрать пластинку'],
             ...(cartMovementEnabled ? [['Катить', 'Идите с помощью левого круга. Тележка следует за вами. Нажмите «Отпустить», чтобы остановиться.']] : []),
             ['↑', 'Прыгнуть'], ['Ⅱ', 'Пауза и меню'],
           ] : [
             ['W A S D', 'Двигаться'], ['Мышь', 'Обзор. Клик по сцене возвращает управление мышью. Если захват недоступен, удерживайте кнопку и тяните.'], ['Shift', 'Бежать'], ['Пробел', 'Прыгнуть'],
-            ['E', 'Осмотреть предмет рядом'],
+            ['E', 'Осмотреть предмет или выбрать пластинку в мастерской'],
             ...(cartMovementEnabled ? [['F', 'Взяться за тележку с бонсаем или отпустить её. Идите с помощью WASD. Тележка повернёт вслед за вами.']] : []),
             ['R', 'Вернуться на площадку'], ['M', 'Переключить звук'], ['Esc', 'Пауза и меню'],
           ]).map(([key, text]) => <div key={key}><dt>{key}</dt><dd>{text}</dd></div>)}</dl>

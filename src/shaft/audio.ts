@@ -1,10 +1,50 @@
 import type { TreeCart } from './treeCart.ts'
 import type { Weather } from './journey'
 import type { Camera } from 'three'
-import { YardAudio } from './yardAudio'
-import { exit } from './route'
+import { liftCrossfade, YardAudio } from './yardAudio.ts'
+import type { VinylRecord } from './vinyl.ts'
+import { stillRecord, type RecordFinished, type RecordMotion } from './turntable.ts'
+import { exit, smooth } from './route.ts'
+import { deckHeight, homeX, homeZ, lift } from './starter.ts'
+import { cabin } from './home.ts'
+import { pivotPoint, repairShedSite as shed, shedFront } from './repairYard.ts'
 
-// Весь звук синтезируется локально после действия посетителя.
+// Через проём ветер проникает вглубь, у глухих стен затихает сразу за обшивкой.
+function roomDepth(side:number, depth:number, half:number, length:number, door:number) {
+  const edge = Math.min(half - side, length - depth)
+  const opening = 1 - smooth(door - .09, door + .17, side)
+  const entrance = smooth(-.65 * opening, .22 + .95 * opening, depth)
+  return smooth(0, .22, edge) * entrance
+}
+
+function roomMix(x:number, z:number, y=deckHeight+1.7) {
+  // При пролёте над крышей дрон остаётся на открытом воздухе.
+  const ceiling = deckHeight + cabin.height
+  if (y >= ceiling + .3) return { room:0, garage:0 }
+  const underRoof = 1 - smooth(ceiling - .18, ceiling + .3, y)
+  const dx = Math.abs(x-homeX)
+  if (dx <= cabin.half) {
+    return { room:.91 * underRoof * roomDepth(dx, z-homeZ-cabin.front, cabin.half, cabin.back-cabin.front, cabin.door), garage:0 }
+  }
+  const [u,v] = pivotPoint(shed,x,z,true)
+  const depth = v-shedFront
+  const garage = underRoof * roomDepth(Math.abs(u-shed.x), depth, shed.width/2, shed.depth, shed.opening/2)
+  // У ворот ветер стихает плавно, но режим прослушивания начинается за порогом.
+  const inside = smooth(0, .7, depth) * smooth(deckHeight-.2, deckHeight+.05, y)
+  return { room:.8 * garage, garage:garage * inside }
+}
+
+function withEcho(ctx:AudioContext,output:GainNode) {
+  const input=ctx.createGain(), echo=ctx.createDelay(2), repeat=ctx.createGain()
+  echo.delayTime.value=.72
+  repeat.gain.value=.46
+  input.connect(output)
+  input.connect(echo).connect(repeat).connect(echo)
+  repeat.connect(output)
+  return input
+}
+
+// Аудиоконтекст создаётся только после действия посетителя.
 export class Soundscape {
   private ctx?: AudioContext
   private master?: GainNode
@@ -13,13 +53,31 @@ export class Soundscape {
   private filter?: BiquadFilterNode
   private weatherGain?: GainNode
   private drone?: GainNode
+  private outdoor?: GainNode
+  private wind?: { filter: BiquadFilterNode, sweepDepth: GainNode, level: GainNode }
   private motor?: { tone: OscillatorNode, amp: GainNode }
   private melody?: GainNode
+  private score?: GainNode
+  private darkScore?: GainNode
+  private themes?: [GainNode,GainNode]
+  private effects?: GainNode
+  private effectsLevel?: GainNode
+  private dark = false
   private yard?: YardAudio
   private lastFlash = false
   private nextDrip = 0
   private nextNote = 0
   private phrase = 0
+
+  private onRecordFinish?: RecordFinished
+
+  constructor(onRecordFinish?: RecordFinished) {
+    this.onRecordFinish = onRecordFinish
+  }
+
+  get recordMotion():RecordMotion {
+    return this.yard?.turntable.motion ?? stillRecord
+  }
 
   private init() {
     const ctx = this.ctx = new AudioContext()
@@ -27,41 +85,50 @@ export class Soundscape {
     master.gain.value = 0
     const low = this.filter = ctx.createBiquadFilter()
     low.type = 'lowpass'
-    low.frequency.value = 14000
+    low.frequency.value = 18500
     master.connect(low).connect(ctx.destination)
+    // Шум ветра, листва, трансформатор и низкий фон делят один мягкий фейдер.
+    const outdoor = this.outdoor = ctx.createGain()
+    outdoor.gain.value = 1
+    outdoor.connect(master)
     const melody = this.melody = ctx.createGain()
     const drone = this.drone = ctx.createGain()
     melody.gain.value = .6
     drone.gain.value = .24
     melody.connect(master)
-    drone.connect(master)
+    const light=ctx.createGain(), dark=ctx.createGain()
+    dark.gain.value=0
+    light.connect(melody)
+    dark.connect(melody)
+    this.themes=[light,dark]
+    this.score=withEcho(ctx,light)
+    this.darkScore=withEcho(ctx,dark)
+    const effectsLevel=this.effectsLevel=ctx.createGain()
+    effectsLevel.gain.value=.6
+    effectsLevel.connect(master)
+    this.effects=withEcho(ctx,effectsLevel)
+    drone.connect(outdoor)
     const motor = this.motor = { tone: ctx.createOscillator(), amp: ctx.createGain() }
     motor.tone.type = 'triangle'
     motor.amp.gain.value = 0
     motor.tone.connect(motor.amp).connect(master)
     motor.tone.start()
-    const echo = ctx.createDelay(2)
-    echo.delayTime.value = .72
-    const repeat = ctx.createGain()
-    repeat.gain.value = .46
-    melody.connect(echo).connect(repeat).connect(echo)
-    repeat.connect(master)
-
     const air = this.air = ctx.createBuffer(1, ctx.sampleRate * 6, ctx.sampleRate)
     const channel = air.getChannelData(0)
     for (let i = 0; i < channel.length; i++) channel[i] = Math.random() * 2 - 1
-    this.yard = new YardAudio(ctx,master,air)
+    this.yard = new YardAudio(ctx,master,outdoor,air,this.onRecordFinish)
     const wind = ctx.createBufferSource()
     wind.buffer = air
     wind.loop = true
     const filter = ctx.createBiquadFilter()
     filter.type = 'lowpass'
     filter.frequency.value = 480
-    const sweep = ctx.createOscillator(), sweepDepth = ctx.createGain()
+    const sweep = ctx.createOscillator(), sweepDepth = ctx.createGain(), level = ctx.createGain()
+    this.wind = { filter, sweepDepth, level }
     sweep.frequency.value = .086
     sweepDepth.gain.value = 245
     sweep.connect(sweepDepth).connect(filter.frequency)
-    wind.connect(filter).connect(master)
+    wind.connect(filter).connect(level).connect(outdoor)
     sweep.start()
     const rain = this.weatherGain = ctx.createGain()
     rain.gain.value = 0
@@ -86,12 +153,17 @@ export class Soundscape {
   }
 
   // Временная партитура. Громкости, фильтр и задержка останутся при замене на записи.
-  update(w: Weather, openingGate: boolean, camera: Camera, time: number, radio: boolean, cart?:TreeCart) {
+  update(w: Weather, openingGate: boolean, camera: Camera, time: number, record: VinylRecord | null, cart?:TreeCart) {
     const ctx = this.ctx
     if (!ctx || !this.playing) return
     const now = ctx.currentTime
-    const {x,z}=camera.position
-    const station=this.yard!.update(time,w.garden,x,z,camera.rotation.y,radio,cart)
+    camera.updateWorldMatrix(true,false)
+    const transform=camera.matrixWorld.elements
+    const x=transform[12],y=transform[13],z=transform[14]
+    const rooms = roomMix(x,z,y)
+    const room = w.garden * rooms.room
+    const passage=liftCrossfade(x,z)
+    const {music,focus,takeover}=this.yard!.update(time,w.garden,x,z,camera.rotation.y,transform,record,cart,1-room,rooms.garage,passage)
     // Гул следует за ходом платформы, в том числе при перемотке.
     const speed = 4 * w.descent * (1 - w.descent)
     this.motor!.tone.frequency.setTargetAtTime(58 + speed * 29, now, .085)
@@ -100,11 +172,31 @@ export class Soundscape {
       this.spray(.34, .71, 820, 190)
       this.tone(155, now, .42, .34, 52)
     }
-    this.filter!.frequency.setTargetAtTime(14500 - 14150 * w.water, now, .075)
+    this.filter!.frequency.setTargetAtTime(18500 - 18150 * w.water, now, .075)
+    // В гараже гул остаётся фоном под пластинкой; за воротами работает прежнее приглушение.
+    this.outdoor!.gain.setTargetAtTime((1 - .25 * music) * (1 - .68 * focus), now, .28)
+    // Под крышей верхнего портала меньше свиста ветра, независимо от музыки.
+    const shelter = w.garden * smooth(lift.portal - 6, lift.portal + 2, w.s) * (1 - smooth(2.5, 6, Math.abs(x)))
+    const wind = this.wind!
+    // Отдельно приглушаем поток и размах порывов, не меняя гул и музыку.
+    wind.filter.frequency.setTargetAtTime(480 - 240 * shelter - 330 * room, now, .25)
+    wind.sweepDepth.gain.setTargetAtTime(245 - 160 * shelter - 205 * room, now, .25)
+    wind.level.gain.setTargetAtTime((1 - .26 * shelter - room) * (1 - .97 * focus), now, room > 0 ? .18 : .25)
     this.drone!.gain.setTargetAtTime(.17 + w.night + w.water * .57, now, .33)
     const stream = (1 - w.water) * Math.max(0, 1 - Math.abs(w.s - exit) / 18) * .11
     this.weatherGain!.gain.setTargetAtTime(stream + w.rain * .33 + w.spray * .89, now, .07)
-    this.melody!.gain.setTargetAtTime(.8 - w.night * .49 - station*.53, now, .5)
+    const localLevel = .8 - w.night * .49
+    const backing = localLevel * (1 - takeover)
+    this.melody!.gain.setTargetAtTime(backing, now, .10)
+    this.effectsLevel!.gain.setTargetAtTime(localLevel, now, .5)
+    const dark = w.water<=.5 && (w.night>.5 || w.garden>0 && passage>0)
+    if(dark!==this.dark) {
+      this.dark=dark
+      const [light,lower]=this.themes!
+      light.gain.setTargetAtTime(dark?0:1,now,.075)
+      lower.gain.setTargetAtTime(dark?1:0,now,.075)
+      this.nextNote=now
+    }
     if (w.flash > .3 && !this.lastFlash) {
       this.tone(67, now + .45, 3.6, .75, 29)
       this.tone(43, now + .7, 4.3, .48, 24)
@@ -116,16 +208,18 @@ export class Soundscape {
       this.tone(pitch, now, .24, .047, pitch * 1.77)
       this.nextDrip = now + .23 + Math.random() * 2.2
     }
-    if (now < this.nextNote) return
-    const notes = w.water > .5 ? [110, 82.4, 116.54, 164.81] : w.night > .5
+    if (backing<=0 || now < this.nextNote) return
+    const score=dark ? this.darkScore! : this.score!
+    const notes = w.water > .5 ? [110, 82.4, 116.54, 164.81] : dark
       ? [146.83, 155.56, 73.42, 110] : [293.66, 440, 554.37, 329.63, 220, 293.66]
     const note = notes[this.phrase++ % notes.length]
-    this.tone(note, now, 4, .11, note * (w.water > .5 ? .96 : 1))
-    this.tone(note * (w.dawn > .5 ? 1.5 : 2.003), now, 3.2, .051)
+    const harmony=note * (w.dawn > .5 ? 1.5 : 2.003)
+    this.tone(note, now, 4, .11, note * (w.water > .5 ? .96 : 1),score)
+    this.tone(harmony, now, 3.2, .051,harmony,score)
     this.nextNote = now + 1.7 + w.night * 1.9 + this.phrase % 3 * .55
   }
 
-  private tone(hz: number, start: number, length: number, volume: number, to = hz) {
+  private tone(hz: number, start: number, length: number, volume: number, to = hz, toBus = this.effects!) {
     const ctx = this.ctx!
     const tone = ctx.createOscillator(), amp = ctx.createGain()
     tone.frequency.setValueAtTime(hz, start)
@@ -133,18 +227,25 @@ export class Soundscape {
     amp.gain.setValueAtTime(0, start)
     amp.gain.linearRampToValueAtTime(volume, start + .13)
     amp.gain.exponentialRampToValueAtTime(.0001, start + length)
-    tone.connect(amp).connect(this.melody!)
+    tone.connect(amp).connect(toBus)
     tone.start(start)
     tone.stop(start + length)
   }
 
-  toggle(enabled: boolean) {
-    if (enabled && !this.ctx) this.init()
+  toggle(enabled: boolean, record?: VinylRecord | null) {
+    const cold = !this.ctx
+    if (enabled && cold) this.init()
     const { ctx, master } = this
     if (!ctx || !master) return
+    const changed = this.playing !== enabled
     this.playing = enabled
-    if (enabled) void ctx.resume()
-    master.gain.setTargetAtTime(enabled ? .27 : 0, ctx.currentTime, .085)
+    if (enabled) {
+      if (changed || (ctx.state === 'suspended' && record !== undefined)) void ctx.resume()
+      // На телефоне запуск медиа должен попасть в сам клик, а не в следующий кадр.
+      if (record !== undefined) this.yard?.setRecord(record)
+    } else if (changed) this.yard?.turntable.pause()
+    // Клик и следующий эффект интерфейса не должны повторно запускать фейд.
+    if (changed) master.gain.setTargetAtTime(enabled ? .27 : 0, ctx.currentTime, enabled && !cold ? .026 : .085)
   }
 
   // Короткий шум брызг проходит через тот же фильтр глубины, что и музыка.
@@ -193,14 +294,22 @@ export class Soundscape {
     src.start(now, Math.random() * 4, .5)
   }
 
+  ejectRecord() {
+    this.yard?.turntable.update(null)
+  }
+
   close() {
+    this.yard?.close()
     if (this.ctx) void this.ctx.close()
     this.ctx = undefined
     this.master = undefined
+    this.outdoor = undefined
+    this.wind = undefined
     this.motor = undefined
     this.yard = undefined
     this.air = undefined
     this.playing = false
+    this.dark = false
     this.nextDrip = this.nextNote = this.phrase = 0
   }
 }

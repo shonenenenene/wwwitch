@@ -1,5 +1,6 @@
 import { DataTexture, LinearFilter, RepeatWrapping, RGFormat } from 'three'
 import { randomSequence } from '../../shaft/random.ts'
+import { transformer } from '../../shaft/starter.ts'
 
 // Два бесшовных поля в одной RG-карте. Не считаем октавы шума на каждом
 // пикселе всех стен: одна карта на сцену, 32 КБ, без обновлений на CPU.
@@ -66,7 +67,12 @@ export const overcastGLSL = `
     float bank = 1.-smoothstep(-2.7,1.8,probe.y-crest);
     float below = 1.-smoothstep(-7.,.5,p.y-crest*.32);
     float lane = smoothstep(3.,16.,dist);
-    return max(0.,dist-3.)*.037 + lane*(.15+.42*bank+.25*below+.1*n.g);
+    // За поворотом линии дальность зависит от обеих горизонтальных осей.
+    // У двора и под островом туман остаётся плотным.
+    vec2 span = p.xz - vec2(${transformer.x},${transformer.z});
+    float passage = smoothstep(5.,30.,span.y)*smoothstep(1.,12.,p.x)*smoothstep(-9.,4.,p.y);
+    float range = dist-.82*length(span)*passage;
+    return max(0.,range-3.)*.037 + lane*(.15+.42*bank+.25*below+.1*n.g);
   }
 
   float gardenLight(vec3 p) {

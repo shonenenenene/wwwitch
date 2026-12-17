@@ -18,6 +18,14 @@ test('У вагончика нет водопровода к бонсаю и з�
   assert.doesNotMatch(note,/Медная трубка тянется|медном бачке/)
 })
 
+test('При осмотре дерева читается новая маркировка фильтра, а не адрес насосной',()=>{
+  const text=readFileSync(new URL('../src/shaft/layers/garagePrints.ts',import.meta.url),'utf8').split('// Этикетка флакона')[0]
+  assert.match(text,/ФЛОРА-11/)
+  assert.match(text,/ПИТАТЕЛЬНЫЙ/)
+  assert.match(text,/СИНТЕТИЧЕСКИЙ СУБСТРАТ/)
+  assert.doesNotMatch(text,/Нижняя насосная/)
+})
+
 test('На столе вместо высоких растений остались низкие предметы', () => {
   const heights=[]
   const p = cabinGeometry.attributes.position

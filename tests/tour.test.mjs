@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { starterFloor } from '../src/shaft/starter.ts'
 import test from 'node:test'
 import { advanceTour, tourView, duration, usesTourCamera } from '../src/shaft/tour.ts'
-import { end, waterLevel, routeAt } from '../src/shaft/route.ts'
+import { end, lift, waterLevel, routeAt } from '../src/shaft/route.ts'
 
 test('Pause, sheet, hidden tab, end and restart', () => {
   for (const mode of ['title','pause','play','finish']) assert.equal(advanceTour(21, .5, mode, false), 21)
@@ -28,7 +28,7 @@ test('The camera crosses the water twice and stays inside the walkable corridor'
     assert.ok(view.s >= prev.s && view.s - prev.s < 1)
     assert.ok(Math.abs(view.y - prev.y) < .9)
     const floor = routeAt(view.s)
-    assert.ok(view.s < 22 ? starterFloor(view.x,-view.s) : Math.abs(view.x - floor.x) < floor.width / 2)
+    assert.ok(view.s < lift.entry ? starterFloor(view.x,-view.s) : Math.abs(view.x - floor.x) < floor.width / 2)
     prev = view
   }
   assert.equal(passes, 2)

@@ -7,13 +7,22 @@ const tau = Math.PI*2
 const bark = [0x63442e,0x805b43,0x71503a,0x513628,0x402e25,0x684534,0x543b2e,0x835b40,0x473225,0x906749,0x725039,0x60412e]
 const needles = [0x182b1a,0x2a4926,0x38622b,0x568434,0x71a33d,0x92bd4d,0xb5ce60]
 
+const smooth=(t:number)=>{
+  t=Math.min(1,Math.max(0,t))
+  return t*t*(3-2*t)
+}
+function mixTint(a:number,b:number,t:number) {
+  const ch=(s:number)=>Math.round(((a>>s)&255)*(1-t)+((b>>s)&255)*t)
+  return ch(16)*0x10000+ch(8)*0x100+ch(0)
+}
+
 export function bonsai(leaves: Batch, x: number, z: number, copper: number) {
   const rand = randomSequence(117)
   const point = (a:number,b:number,c:number):XYZ => [x+a,b,z+c]
 
   // Ствол и ветви с общими сечениями. Перенос оси вдоль изгибов сохраняет
   // непрерывные борозды коры даже на почти горизонтальных участках.
-  function limb(path:Knot[], crown?:[rx:number,rz:number,h:number], finish?:'cut'|'wired'|'trunk'|'bleached') {
+  function limb(path:Knot[], crown?:[rx:number,rz:number,h:number], finish?:'cut'|'wired'|'trunk'|'weathered') {
     const main=finish==='trunk'
     const steps=main ? 3 : 1
     const knots=path.map(([a,b,c])=>new Vector3(...point(a,b,c)))
@@ -35,33 +44,41 @@ export function bonsai(leaves: Batch, x: number, z: number, copper: number) {
     const rows=main ? 13 : rings.length-1
     const span=main ? 1008 : 314
     const left=main ? 8 : 8+Math.round(Math.abs(path[0][0]*1397)%670)
+    const weathered=finish==='weathered'
+    const barkTone=(k:number,j:number)=>{
+      const ridge=j>sides/2 ? j-sides : j
+      const center=-1.05+k*.101+.29*Math.sin(k*.39)
+      // Старый скол: кромки растворяются и по длине ствола, и поперёк борозд.
+      const scar=main ? smooth((k+.55)/3.45)*smooth((17.5-k)/7.25)*
+        smooth((2.9-Math.abs(ridge-center))/1.94) : smooth(k/(rings.length-1))*.82
+      const base=bark[j%bark.length]+0x111111
+      const wood=0xb88e65+Math.round(4*Math.sin(k*.74+j*.62))*0x010101
+      return mixTint(base,wood,scar*.88)
+    }
     for(let k=1;k<rings.length;k++) {
       for(let j=0;j<sides;j++) {
         const n=(j+1)%sides
-        // Светлая жила древесины расширяется от корней к сломанному сучку.
-        const ridge=j>sides/2 ? j-sides : j
-        const pale=finish==='bleached' || (main && k<=14 && ridge>=-3 && ridge<(k<5 ? 0 : 2))
-        const tint=pale ? [0xe3cea3,0xbca482,0xe6d4b0,0xb39c7c][j%4] : bark[j%bark.length]
-        const shade=Math.round(Math.sin(.8*k+j*1.7)*7)
+        const shade=Math.round(Math.sin(.8*k+j*1.7)*7)+24
         const v=632-(k-1)%rows*620/rows
         const rect=[left+j*span/sides,v-620/rows,left+(j+1)*span/sides,v]
-        leaves.patchCorners(rims[k-1][j],rims[k-1][n],rims[k][n],rims[k][j],
-          rect,tint+(shade+(pale ? 10 : 24))*0x010101)
+        leaves.patchCorners(rims[k-1][j],rims[k-1][n],rims[k][n],rims[k][j],rect,
+          main || weathered ? [barkTone(k-1,j),barkTone(k-1,n),barkTone(k,n),barkTone(k,j)] :
+            bark[j%bark.length]+shade*0x010101)
       }
     }
     // Узкие трещины в высохшем участке идут по изгибу ствола и сходят на нет.
     if(main)for(const [start,end,angle] of [[1,9,-.21],[4,13,-.45],[6,14,-.057]]){
       const crack=(k:number,t:number)=>rings[k](angle+.052*Math.sin(k*1.3)+t,1.008)
       for(let k=start;k<end;k++){
-        const w=.026*Math.sin(Math.PI*(k-start)/(end-start))
-        leaves.quad(crack(k,0),crack(k,w),crack(k+1,w),crack(k+1,0),0x6e5138)
+        const w=(row:number)=>.023*Math.sin(Math.PI*(row-start)/(end-start))
+        leaves.quad(crack(k,0),crack(k,w(k)),crack(k+1,w(k+1)),crack(k+1,0),0x6e5138)
       }
     }
     if(crown) {
       const [a,b,c]=path[path.length-1]
       pad(a,b,c,...crown,centers[centers.length-2].toArray())
     }
-    if(finish==='cut' || finish==='bleached') {
+    if(finish==='cut' || weathered) {
       const end=rings.length-1, ring=rings[end]
       const inner=(i:number)=>ring(tau*i/sides,.71,-.012)
       for(let j=0;j<sides;j++) {
@@ -90,7 +107,7 @@ export function bonsai(leaves: Batch, x: number, z: number, copper: number) {
     [.082,1.901,.04,.087],[.011,2.095,.071,.069],[-.209,2.278,.033,.052],
     [-.349,2.403,-.023,.041],[-.42,2.536,-.052,.019]],[.536,.409,.279],'trunk')
   limb([[-.916,1.341,.061,.125],[-1.064,1.386,.088,.092],[-1.147,1.477,.11,.053],
-    [-1.16,1.566,.082,.021]],undefined,'bleached')
+    [-1.16,1.566,.082,.021]],undefined,'weathered')
   limb([[-.622,.96,.012,.09],[-.688,.811,-.038,.052],[-.657,.685,-.15,.036]])
   for(let i=0;i<8;i++){
     const a=tau*i/8,r=.388+rand()*.138

@@ -2,28 +2,76 @@ import { BufferGeometry, DynamicDrawUsage, Float32BufferAttribute, Mesh, type Ma
 import type { Batch, XYZ } from '../batch.ts'
 import { cabin } from '../home.ts'
 import { homeX, homeZ, spineZ, deckHeight } from '../starter.ts'
-import { pivotPoint, repairShedSite, shedFront, yardTree } from '../repairYard.ts'
+import { pivotPoint, repairShedSite, shedFront, yardProps, yardTree } from '../repairYard.ts'
+import { towerFeeds } from './transmissionTower.ts'
 import { breeze, hangingLine } from '../yardLife.ts'
 
-// Питание от фермы моста к гаражу и оттуда на мачту вагончика.
+// Щит стоит под брезентом. Стойка висит на его боковых кронштейнах,
+// провод огибает кромку тента снаружи и заканчивается во вводе на боковине.
+function cabinetPole(m:Batch):XYZ {
+  const [x,z,,d]=yardProps.cabinet
+  const side=z-d/2, front=side-.31, u=x+.12
+  const tip:XYZ=[u,4.24,front]
+  const iron=0x53594e, dark=0x252928
+  m.box(x,2.77,front,.088,2.96,.088,iron)
+  for(const y of [1.43,2.07]) {
+    m.box(x,y,side-.014,.203,.151,.044,iron)
+    m.box(x,y,side-.17,.073,.075,.32,iron)
+    m.box(x,y,front,.132,.122,.128,0x89715c)
+  }
+  m.box(x+.07,3.98,front,.33,.06,.085,iron)
+  for(const y of [4.06,4.14,4.22])m.box(u,y,front,.115,.044,.115,0x948971)
+  m.box(...tip,.111,.075,.103,dark)
+  const elbow:XYZ=[u,1.64,front]
+  m.beam(tip,elbow,.032,dark)
+  for(const y of [1.93,2.79,3.68])m.box(x+.067,y,front,.198,.046,.09,0x886b50)
+  m.box(...elbow,.081,.081,.081,iron)
+  m.beam(elbow,[u,1.64,side],.032,dark)
+  m.box(u,1.64,side-.042,.128,.139,.118,iron)
+  return tip
+}
+
+// Перевод из мировых высот арки и ЛЭП в локальные координаты островка.
+const local=([x,y,z]:XYZ):XYZ=>[x,y-deckHeight,z]
+
+function gantry(m:Batch,x:number) {
+  const head=local([x,7.23,spineZ+4.41])
+  const feed=local([x,5.55,spineZ+5.01])
+  const edge=spineZ+5.14
+  m.box(x,6.6-deckHeight,head[2],.54,.12,.58,0x53594e)
+  m.box(x,6.92-deckHeight,head[2],.131,.67,.131,0x393e3a)
+  for(let i=0;i<4;i++)m.box(x,6.77+i*.12-deckHeight,head[2],.321,.061,.32,0x939077)
+  m.box(...head,.24,.14,.21,0x353c35)
+  m.beam(head,[x,head[1]-.31,edge],.05,0x202826)
+  m.beam([x,head[1]-.31,edge],[x,feed[1],edge],.05,0x202826)
+  m.box(x,feed[1]-.07,feed[2]+.051,.34,.47,.246,0x444b42)
+  return {head,feed}
+}
+
+// ЛЭП приходит на арку. Слева остаётся линия в гараж и на вагончик, справа спуск к щиту.
 export function yardWind(metal:Batch,wireMaterial:Material,foliage:Material,canvas:Material) {
   const shop=repairShedSite
   const [x,z]=pivotPoint(shop,shop.x+1.93,shedFront+.12)
   const mast:XYZ=[x,4.45,z]
   const aerial:XYZ=[homeX+cabin.half-.32,4.49,homeZ+.81]
-  const feed:XYZ=[homeX-4.18,5.55-deckHeight,spineZ+5.01]
+  const {head,feed}=gantry(metal,homeX-4.18)
+  const right=gantry(metal,homeX+4.43)
+  const pole=cabinetPole(metal)
   metal.box(x,3.737,z,.092,1.53,.092,0x535348)
   for(const [u,v,w] of [mast,aerial,feed])metal.box(u,v,w,.132,.102,.124,0x958365)
-  const spans:[XYZ,XYZ,number][]=[
+  const spans:[XYZ,XYZ,number,number?][]=[
     [feed,mast,.87],[[feed[0],feed[1]-.23,feed[2]],[x,4.22,z],1.18],
     [mast,aerial,.71],
+    [local(towerFeeds[0]),head,2.14,.061],
+    [local(towerFeeds[1]),right.head,2.31,.061],
+    [right.feed,pole,.75,.029],
   ]
   const count=26
   const vertices:number[]=[], indices:number[]=[], colors:number[]=[]
-  const nodes=spans.map(([a,b,sag])=>{
+  const nodes=spans.map(([a,b,sag,radius=.021])=>{
     const dx=b[0]-a[0],dz=b[2]-a[2]
-    const scale=.021/Math.hypot(dx,dz)
-    const ring=[[0,.021,0],[-dz*scale,0,dx*scale],[0,-.021,0],[dz*scale,0,-dx*scale]]
+    const scale=radius/Math.hypot(dx,dz)
+    const ring=[[0,radius,0],[-dz*scale,0,dx*scale],[0,-radius,0],[dz*scale,0,-dx*scale]]
     const first=vertices.length/3
     for(let i=0;i<=count;i++) {
       const p=hangingLine(a,b,sag,i/count,0)

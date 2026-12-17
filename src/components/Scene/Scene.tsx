@@ -2,6 +2,7 @@ import { use, useEffect, useLayoutEffect, useRef, type RefObject } from 'react'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { PerspectiveCamera, type BufferGeometry } from 'three'
 import { buildShaft } from '@/shaft/architecture'
+import { createBonsaiInspection, type TreeInspection } from '@/shaft/bonsaiInspection'
 import { loadCabinAtlas, loadCabinModel, type CabinAtlas } from '@/shaft/cabin'
 import { loadGarage, type Garage } from '@/shaft/garage'
 import { droneView, flightDuration, landingDuration } from '@/intro/flight'
@@ -12,6 +13,8 @@ import { nearby } from '@/shaft/home'
 import { stepInWater, waterTransition, weather, type Weather } from '@/shaft/journey'
 import { step, type Input, type Player } from '@/shaft/motion'
 import type { Soundscape } from '@/shaft/audio'
+import type { VinylRecord } from '@/shaft/vinyl'
+import { createRecordFlight, type RecordPicker } from './recordFlight'
 import styles from './Scene.module.css'
 
 const manualFrames = import.meta.env.DEV && location.search === '?test'
@@ -25,7 +28,12 @@ type Props = {
   input: Input
   player: Player
   sound: Soundscape
-  radio: boolean
+  record: VinylRecord | null
+  picker?: RecordPicker
+  treeInspection: TreeInspection
+  onTreeReturned: () => void
+  onPickerArrival: (mask:number) => void
+  onEject: () => void
   reduced: boolean
   onLayer: (index: number) => void
   onNearby: (item: ReturnType<typeof nearby>) => void
@@ -36,9 +44,13 @@ type Props = {
   onError: () => void
 }
 
-function Shaft({ mode, input, player, reduced, sound, radio, onLayer, onNearby, onFinish, tour, slider, hidden, onReady, onError, found, onFound, onLanded, cabinImage, garage, room }: Props & { cabinImage: CabinAtlas, garage: Garage, room: BufferGeometry }) {
+function Shaft({ mode, input, player, reduced, sound, record, picker, treeInspection, onTreeReturned, onPickerArrival, onEject, onLayer, onNearby, onFinish, tour, slider, hidden, onReady, onError, found, onFound, onLanded, cabinImage, garage, room }: Props & { cabinImage: CabinAtlas, garage: Garage, room: BufferGeometry }) {
   const { scene, gl, size, setDpr, camera, clock, advance } = useThree()
   const shaft = useRef<ReturnType<typeof buildShaft> | null>(null)
+  const records = useRef<ReturnType<typeof createRecordFlight> | null>(null)
+  const arrived = useRef(0)
+  const bonsaiLookRef = useRef<ReturnType<typeof createBonsaiInspection> | null>(null)
+  const bonsaiLook = bonsaiLookRef.current ??= createBonsaiInspection()
   const flight = useRef(0)
   const landing = useRef(0)
   const lastLayer = useRef(-1)
@@ -56,7 +68,10 @@ function Shaft({ mode, input, player, reduced, sound, radio, onLayer, onNearby, 
       for (let i = 0; i < count; i++) advance(clock.elapsedTime + ms / count / 1000)
     }
     debug.render_game_to_text = () => JSON.stringify({
-      mode, radio, layer: lastLayer.current, axes: 'metres, +Y up, -Z forward', flight: flight.current,
+      mode, record: record?.id ?? null, picker: !!picker, layer: lastLayer.current, axes: 'metres, +Y up, -Z forward', flight: flight.current,
+      recordHover: picker?.hovered ?? null, recordArrived: arrived.current,
+      recordSide: record?.side ?? null, previewSide: picker?.side04 ?? null,
+      treeInspection, treeFraming: bonsaiLook.amount, fov: (camera as PerspectiveCamera).fov,
       eye: camera.position.toArray(), player: tour.source === 'play' ? player : undefined,
       nearby: mode === 'play' ? nearby(player.x, player.z, player.cart) : null,
       panel: document.querySelector('dialog[open] h2')?.textContent,
@@ -67,7 +82,7 @@ function Shaft({ mode, input, player, reduced, sound, radio, onLayer, onNearby, 
       delete debug.advanceTime
       delete debug.render_game_to_text
     }
-  }, [advance, camera, clock, mode, player, tour, radio])
+  }, [advance, camera, clock, mode, player, tour, record, picker, treeInspection, bonsaiLook])
 
   useLayoutEffect(() => {
     setDpr(Math.min(.86, 800 / size.height, 1536 / size.width))
@@ -76,18 +91,28 @@ function Shaft({ mode, input, player, reduced, sound, radio, onLayer, onNearby, 
   useLayoutEffect(() => {
     const world = buildShaft(cabinImage,garage,room)
     shaft.current = world
-    scene.add(world.root)
+    const sleeves = createRecordFlight(world.recordLighting)
+    records.current = sleeves
+    scene.add(world.root, sleeves.root)
     const canvas = gl.domElement
     canvas.addEventListener('webglcontextlost', onError)
     return () => {
       canvas.removeEventListener('webglcontextlost', onError)
-      scene.remove(world.root)
+      scene.remove(world.root, sleeves.root)
+      records.current = null
+      sleeves.dispose()
       world.dispose()
     }
   }, [scene, gl, onError, cabinImage, garage, room])
 
   useFrame(({ camera, size }, delta) => {
     if (!(camera instanceof PerspectiveCamera)) return
+    if (mode !== 'play') bonsaiLook.reset()
+    if (mode !== 'play' && records.current?.inFlight) records.current.update(camera, 0, undefined, true, record)
+    if ((!picker || mode !== 'play') && arrived.current) {
+      arrived.current = 0
+      onPickerArrival(0)
+    }
     if (hidden || mode === 'pause') return
     const world = shaft.current
     if (!world) return
@@ -107,7 +132,7 @@ function Shaft({ mode, input, player, reduced, sound, radio, onLayer, onNearby, 
       }
       const atmosphere = weather(-view.z, view.y, time.current, reduced, view.x, 0)
       world.update(reduced ? 0 : time.current, gl.domElement.height, reduced, atmosphere, !ready.current)
-      sound.update(atmosphere, false, camera, time.current, false)
+      sound.update(atmosphere, false, camera, time.current, null)
       previous.current = undefined
       lastItem.current = null
       if (!found && view.found) onFound()
@@ -118,11 +143,11 @@ function Shaft({ mode, input, player, reduced, sound, radio, onLayer, onNearby, 
       if (mode === 'landing' && (reduced || landing.current >= landingDuration)) onLanded()
       return
     }
-    if (mode === 'play') {
+    let fell = false
+    if (mode === 'play' && !picker && treeInspection === 'outside' && !records.current?.inFlight) {
       const wasGrounded = player.grounded
       const travel = player.travel
       const count = Math.ceil(dt * 120)
-      let fell = false
       for (let i = 0; i < count; i++) {
         if (step(player, input, dt / count)) fell = true
       }
@@ -155,10 +180,19 @@ function Shaft({ mode, input, player, reduced, sound, radio, onLayer, onNearby, 
       camera.position.set(player.x, 1.7 + base + bob, player.z)
       camera.rotation.set(input.pitch, input.yaw, 0, 'YXZ')
     }
-    const fov = 74
+    const fov = mode === 'play'
+      ? bonsaiLook.frame(camera,dt,treeInspection==='looking',reduced,player.cart,74)
+      : 74
+    if (mode==='play' && treeInspection==='returning' && !bonsaiLook.amount)onTreeReturned()
     if (camera.fov !== fov) {
       camera.fov = fov
       camera.updateProjectionMatrix()
+    }
+    const sleeves = records.current
+    sleeves?.update(camera, dt, mode === 'play' ? picker : undefined, reduced, record)
+    if (sleeves && sleeves.arrived !== arrived.current) {
+      arrived.current = sleeves.arrived
+      onPickerArrival(sleeves.arrived)
     }
     const { x, y, z } = camera.position
     const s = -z
@@ -172,10 +206,12 @@ function Shaft({ mode, input, player, reduced, sound, radio, onLayer, onNearby, 
     if (transition && transition !== 'cut') sound.splash(transition)
     const openingGate = transition !== 'cut' && previous.current?.gate === 0 && atmosphere.gate > 0
     const cart=mode==='play' ? player.cart : undefined
-    sound.update(atmosphere, openingGate, camera, time.current, radio, cart)
+    const activeRecord=mode==='play' && !fell && layer===0 ? record : null
+    if (record && !activeRecord) onEject()
+    sound.update(atmosphere, openingGate, camera, time.current, activeRecord, cart)
     previous.current = atmosphere
     tour.seek = false
-    shaft.current?.update(reduced ? 0 : time.current, gl.domElement.height, reduced, atmosphere, transition === 'cut', radio, cart)
+    shaft.current?.update(reduced ? 0 : time.current, gl.domElement.height, reduced, atmosphere, transition === 'cut', activeRecord, cart, activeRecord ? sound.recordMotion : undefined)
   })
   return null
 }

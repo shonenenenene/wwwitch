@@ -1,12 +1,12 @@
 import { CanvasTexture, Mesh, MeshBasicMaterial, PlaneGeometry, SRGBColorSpace } from 'three'
-import { applyPS1Material, applyPS1TextureFiltering, type lightingUniforms } from '@/components/Scene/ps1'
-import { bulkheadX, homeX, spineZ } from './starter'
-import { randomSequence } from './random'
+import { applyPS1Material, applyPS1TextureFiltering, type lightingUniforms } from '../components/Scene/ps1.ts'
+import { bulkheadX } from './starter.ts'
+import { randomSequence } from './random.ts'
 
 type Lighting = ReturnType<typeof lightingUniforms>
 
-function sign(lighting: Lighting, tag: string, title: string, lines: string[],
-  width: number, x: number, y: number, z: number, yaw: number) {
+export function sectorSigns(lighting: Lighting) {
+  const width=1.05
   const canvas = document.createElement('canvas')
   canvas.width=256
   canvas.height=192
@@ -17,16 +17,15 @@ function sign(lighting: Lighting, tag: string, title: string, lines: string[],
   p.fillStyle='#b9b6a0'
   p.fillRect(6,6,244,180)
   p.fillStyle='#414d46'
-  p.fillRect(11,11,234,33)
+  // Короткое название крупнее: его должно быть видно ещё с моста.
+  p.fillRect(11,11,234,67)
+  p.textAlign='center'
   p.fillStyle='#e2dbc4'
-  p.font='bold 20px monospace'
-  p.fillText(tag,22,34,214)
+  p.font='bold 33px sans-serif'
+  p.fillText('ГЕРМОБЛОК',128,56,214)
   p.fillStyle='#36473f'
-  p.font='bold 27px sans-serif'
-  p.fillText(title,21,85,214)
-  p.fillRect(22,96,212,1)
-  p.font='bold 16px monospace'
-  for (const [i,line] of lines.entries()) p.fillText(line,22,123+i*24,210)
+  p.font='bold 44px sans-serif'
+  p.fillText('ВОСТОК-3',128,145,214)
   for (const x of [12,242]) for(const y of [12,180]){
     p.fillStyle='#4d5850'
     p.fillRect(x-2,y-2,4,4)
@@ -41,16 +40,7 @@ function sign(lighting: Lighting, tag: string, title: string, lines: string[],
   const mat=new MeshBasicMaterial({map,toneMapped:false})
   applyPS1Material(mat,{colorLevels:46,shaft:true,lighting})
   const mesh=new Mesh(new PlaneGeometry(width,width*.75),mat)
-  mesh.position.set(x,y,z)
-  mesh.rotation.y=yaw
-  return mesh
-}
-
-export function sectorSigns(lighting: Lighting) {
-  return [
-    sign(lighting,'СЛУЖЕБНЫЙ СЕКТОР П-17','ТАБЕЛЬ СМЕН',
-         ['17 · СДАЛ / КЛИМОВ','18 · ПРИНЯЛ / —'],.86,homeX-4.18,2.77,spineZ+4.49,0),
-    sign(lighting,'ИЗОЛЯЦИОННЫЙ КОНТУР','ГЕРМОБЛОК',
-         ['ПОСЛЕ СИГНАЛА','НЕ ОТКРЫВАТЬ'],1.05,bulkheadX-.05,3.55,.47,-Math.PI/2),
-  ]
+  mesh.position.set(bulkheadX-.05,3.55,.47)
+  mesh.rotation.y=-Math.PI/2
+  return [mesh]
 }

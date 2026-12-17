@@ -13,7 +13,7 @@ test('Обивка на сиденье и спинке совпадает, дв�
   const [x,z]=furniture.sofa
   assert.ok(hasUV(hit([x,1,z],[0,-1,0]),regions.roses))
   assert.ok(hasUV(hit([x,.88,.13],[0,0,1]),regions.roses))
-  assert.ok(!hasUV(hit([furniture.wardrobe[0]-.64,1.3,0],[0,0,-1]),regions.mirror))
+  assert.ok(hasUV(hit([furniture.wardrobe[0]-.64,1.3,0],[0,0,-1]),regions.white))
   const [u,v]=furniture.endTable
   assert.ok(v<-.9 && hit([u,1.6,v],[0,-1,0]).point.y>.87)
   mesh.material.dispose()
@@ -53,10 +53,10 @@ test('Из двора через открытый проём видна кухн
   }
 })
 
-test('Часы показывают местное время, включая секунды и смену суток',()=>{
-  assert.equal(clockDigits(new Date(2026,11,16,23,59,59)),'23:59:59')
-  assert.equal(clockDigits(new Date(2026,11,16,0,0,0)),'00:00:00')
-  assert.equal(clockDigits(new Date(2026,11,16,7,5,4)),'07:05:04')
+test('Часы показывают местные часы и минуты без секунд, в том числе в полночь',()=>{
+  assert.equal(clockDigits(new Date(2026,11,16,23,59,59)),'23:59')
+  assert.equal(clockDigits(new Date(2026,11,16,0,0,0)),'00:00')
+  assert.equal(clockDigits(new Date(2026,11,16,7,5,4)),'07:05')
 })
 
 test('Экран часов повёрнут в комнату и прилегает к рамке, папки возвышаются над коробкой',()=>{

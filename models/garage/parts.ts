@@ -1,9 +1,11 @@
 import { repairShedSite as shed } from '../../src/shaft/repairYard.ts'
 
 export type XYZ=[number,number,number]
-type Surface='stone'|'metal'|'photos'|'posters'
+// Подвижные детали выгружаются в общий металл с идентификатором привода.
+type Surface='stone'|'metal'|'photos'|'posters'|'arm'|'woofer'
 type Face={ corners:XYZ[], rect?:readonly number[] }
-type Part={surface:Surface, tint:number, tile?:number, cap?:number, axis?:number, face?:Face}
+type Disc={ centre:XYZ, radius:number, rect:readonly number[], normal:'up'|'-x' }
+type Part={surface:Surface, tint:number, tile?:number, cap?:number, axis?:number, face?:Face, disc?:Disc}
 export const steel=0x9b9b8b, iron=0x3e4543, dark=0x242928, wood=0x995f35, red=0xb34a30
 export const yellow=0xda932e, green=0x576e60, cream=0xe6d6aa
 
@@ -75,6 +77,13 @@ export class Parts {
     const corners=[a,b,c,d].map(local)
     this.bay.add('sheet([['+point(a)+','+point(b)+'],['+point(d)+','+point(c)+']],t=0.001)',
       {surface:this.surface,tint,face:{corners,rect}})
+  }
+  // На пластинке видим торец +Y, у фоточасов — торец −X.
+  disc(at:XYZ,radius:number,rect:readonly number[],normal:Disc['normal']='up'){
+    const top=normal==='up'
+    const center:XYZ=top ? [at[0],at[1]-.001,at[2]] : [at[0]+.001,at[1],at[2]]
+    this.bay.add('cyl('+radius+',.002,segs=48,axis='+(top?'z':'x')+')'+move(center),
+      {surface:this.surface,tint:0xffffff,disc:{centre:local(at),radius,rect,normal}})
   }
   patch(center:XYZ,across:XYZ,up:XYZ,rect:readonly number[],tint=0xffffff){
     const p=(u:number,v:number)=>center.map((n,i)=>n+across[i]*u+up[i]*v) as XYZ

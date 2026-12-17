@@ -79,6 +79,7 @@ export async function writeModel(url,name,extras,groups,bake) {
       .setIndices(accessor('SCALAR',new Index(indices)))
       .setAttribute('POSITION',accessor('VEC3',new Float32Array(positions)))
       .setAttribute('COLOR_0',accessor('VEC4',bake(data,surface)).setNormalized(true))
+    if(data.actuator?.length)p.setAttribute('_ACTUATOR',accessor('SCALAR',new Uint8Array(data.actuator)))
     if(uv.length)p.setAttribute('TEXCOORD_0',accessor('VEC2',new Float32Array(uv)))
     scene.addChild(doc.createNode(surface).setMesh(doc.createMesh(surface).addPrimitive(p)))
   }

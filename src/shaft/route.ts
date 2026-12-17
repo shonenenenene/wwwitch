@@ -1,9 +1,9 @@
 import { homeWalls } from './home.ts'
 import { yardWalls } from './repairYard.ts'
-import { bulkheadX, gateX, homeX, homeZ, spineZ } from './starter.ts'
+import { bulkheadX, gateX, homeX, homeZ, lift, spineZ } from './starter.ts'
 
 // Метры вдоль оси −Z. Единый профиль для коллизий, геометрии и автотура.
-export const lift = { entry: 22, center: 25, exit: 28, width: 5, bottom: -12, seconds: 3.6 }
+export { lift }
 export const drain = 505
 export const drainCenter = drain + 20
 export const waterLevel = -38

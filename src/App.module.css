@@ -186,14 +186,6 @@
   box-shadow: 0 0 4px #000;
   pointer-events: none;
 }
-.hints {
-  position: absolute;
-  bottom: 6%;
-  left: 50%;
-  transform: translateX(-50%);
-  text-align: center;
-}
-.hints { width: 92%; text-shadow: 0 1px 4px black; pointer-events: none }
 .pad, .jump {
   position: absolute;
   bottom: max(30px,env(safe-area-inset-bottom));
@@ -277,3 +269,22 @@
   .primary, .secondary { height: 40px }
   .actions { margin-top: 16px }
 }
+
+.app[data-shelf-return=true] :is(.hud,.interact,.crosshair) {
+  animation: shelfHudBack .18s ease-out .15s both;
+}
+@keyframes shelfHudBack { from { opacity: 0 } }
+
+.treeBack {
+  position: absolute;
+  top: max(var(--inset), env(safe-area-inset-top));
+  right: max(var(--edge), env(safe-area-inset-right));
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  color: #e8dfc7;
+  background: #101510c7;
+  border: 1px solid #e8dfc760;
+}
+.treeBack:hover,.treeBack:focus-visible { color: var(--orange); border-color: currentColor }

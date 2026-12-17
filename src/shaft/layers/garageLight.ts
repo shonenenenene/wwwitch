@@ -3,24 +3,62 @@ import {
   type Group,
 } from 'three'
 import type { XYZ } from '../batch'
-import { benchDust } from './benchDust'
+import { benchDust } from './benchDust.ts'
+import { print } from './garagePrints.ts'
+import { recordDisplay } from './recordPrint.ts'
+import type { RecordMotion } from '../turntable.ts'
+import { deckMechanism, woofer, wooferZ } from './turntable.ts'
+import type { VinylRecord } from '../vinyl.ts'
 
 // Лампы остаются в системе координат мастерской при её повороте.
 // Свет считаем только на четырёх материалах гаража, без дополнительных проходов теней.
-export function garageLight(garage:Group,bulbs:XYZ[],indicator:XYZ) {
+export function garageLight(garage:Group,bulbs:XYZ[],indicator:XYZ,posters:MeshBasicMaterial) {
+  const mechanism=deckMechanism()
+  const spin={value:new Vector2(1,0)}
+  const display=recordDisplay(posters.map)
+  const [l,t,r,b]=print.vinyl
+  let phase=0, last:number|undefined
   const strands={value:new Vector2(1,1)}
   for(const item of garage.children) {
     if(!(item instanceof Mesh)) continue
     const base:MeshBasicMaterial=item.material
     const mat=base.clone()
-    mat.customProgramCacheKey=()=> 'ps1-workshop'
+    const moving=item.geometry.hasAttribute('_actuator')
+    mat.customProgramCacheKey=()=>moving ? 'ps1-workshop-deck' : base===posters ? 'ps1-workshop-vinyl' : 'ps1-workshop'
     mat.onBeforeCompile=(shader,renderer)=>{
       base.onBeforeCompile(shader,renderer)
       shader.uniforms.strands=strands
+      // Отдельная маска привода на металле: шарнир и диффузоры, без копий в GLB.
+      if(moving){
+        shader.uniforms.armPose=mechanism.armPose
+        shader.uniforms.coneTravel=mechanism.coneTravel
+        shader.vertexShader='attribute float _actuator; uniform mat4 armPose; uniform float coneTravel;\n'+shader.vertexShader
+      }
+      // На атласе поворачиваем только круглую этикетку, без шпинделя и наклеек.
+      if(base===posters){
+        shader.uniforms.vinylSpin=spin
+        shader.vertexShader='uniform vec2 vinylSpin;\n'+shader.vertexShader.replace(
+          '#include <uv_vertex>',
+          `#include <uv_vertex>
+           vec2 hub=vec2(${(l+r)/2048},${1-(t+b)/2048});
+           vec2 deltaUV=uv-hub;
+           if(length(deltaUV)<${((r-l)/2+1)/1024}){
+             vMapUv=hub+mat2(vinylSpin.x,vinylSpin.y,-vinylSpin.y,vinylSpin.x)*deltaUV;
+           }`)
+      }
       shader.vertexShader='varying vec3 vBay;\n'+shader.vertexShader.replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
-         vBay=position;`)
+         ${moving ? `
+           if(_actuator==1.)transformed=(armPose*vec4(transformed,1.)).xyz;
+           if(_actuator==2.){
+             vec2 r=vec2(position.y-${woofer.y},abs(position.z-${wooferZ.toFixed(5)})-${woofer.side});
+             // Вершины на стыке с окантовкой остаются на месте даже после округления GLB.
+             float weight=1.-smoothstep(.023,${woofer.seamRadius-.001},length(r));
+             transformed.x+=coneTravel*weight;
+           }
+         ` : ''}
+         vBay=transformed;`)
       shader.fragmentShader='uniform vec2 strands; varying vec3 vBay;\n'+shader.fragmentShader.replace(
         '#include <colorspace_fragment>',
         `#include <colorspace_fragment>
@@ -73,15 +111,23 @@ export function garageLight(garage:Group,bulbs:XYZ[],indicator:XYZ) {
     depthWrite:false,blending:AdditiveBlending,toneMapped:false,
   }))
   const dust=benchDust()
-  const dial=new Mesh(new SphereGeometry(.016,10,6),new MeshBasicMaterial({color:0xff9d36,toneMapped:false}))
+  const dial=new Mesh(new SphereGeometry(.009,10,6),new MeshBasicMaterial({color:0xff9d36,toneMapped:false}))
   dial.position.set(...indicator)
   dial.visible=false
   garage.add(points,dust,dial)
 
-  return (time:number,reduced:boolean,radio:boolean)=>{
+  return (time:number,reduced:boolean,record:VinylRecord|null,motion?:RecordMotion)=>{
+    display(mechanism.update(time,reduced,record,motion))
+    const playing=record!==null
     dust.visible=!reduced
     dust.material.uniforms.seconds.value=time
-    dial.visible=radio
+    dial.visible=playing
+    if(playing && !reduced){
+      // 33⅓ об/мин, без скачка при выходе из паузы.
+      phase=(phase+Math.max(0,time-(last??time))*Math.PI*2/1.8)%(Math.PI*2)
+      spin.value.set(Math.cos(phase),Math.sin(phase))
+      last=time
+    }else last=undefined
     // Две нити дышат вразнобой. Основная лампа над мотором горит ровно.
     const voltage=(t:number)=>.938+.06*Math.sin(t*2.7)-.42*Math.max(0,Math.sin(.91*t))**26
     const a=reduced ? 1 : voltage(time)

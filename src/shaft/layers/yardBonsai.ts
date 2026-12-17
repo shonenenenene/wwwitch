@@ -59,13 +59,10 @@ function planter({metal:m,posters}:Kit){
   }
   b(x-.118,.412,z+.56,.894,.235,.092,iron)
   b(x-.118,.407,z+.611,.864,.186,.018,0x938872)
-  posters.patch([x-.119,.408,z+.622],[.785,0,0],[0,.115,0],print.specimen,0xdfd7bd)
+  posters.patch([x-.119,.408,z+.623],[.785,0,0],[0,.148,0],print.specimen,0xfff3d9)
   for(const u of [-.529,.29])for(const h of [.342,.478])b(x+u,h,z+.625,.023,.023,.02,rust)
   // Контроль подачи и короткая местная петля полива.
-  b(x+.479,.414,z+.547,.249,.266,.144,0x3e4946)
-  posters.patch([x+.478,.45,z+.622],[.206,0,0],[0,.123,0],print.gauge)
-  b(x+.417,.337,z+.627,.065,.022,.021,0xc0e586)
-  b(x+.524,.337,z+.627,.065,.022,.021,0x994735)
+  controlPanel(m,posters)
   for(const side of [-1,1]) {
     const u=x+side*.801
     drum(m,2,u,.407,z+.558,.072,.118,0x77523c,0x47392f)
@@ -73,6 +70,28 @@ function planter({metal:m,posters}:Kit){
     wire(m,[[u,.407,z+.659],[u,.434,z+.69],[u,.666,z+.688],[u,.753,z+.582],
       [u,.757,z+.44],[u,.707,z+.362]],.023,0x212e2e)
   }
+}
+
+// Три механические клавиши под амперметром насоса. Штампованные ободки и цветные колпачки с маркировкой.
+function controlPanel(m:Batch,posters:Batch){
+  const u=x+.479, h=.337
+  m.box(u,.414,z+.547,.249,.266,.144,0x3e4946)
+  m.box(u,.451,z+.621,.22,.137,.011,iron)
+  posters.patch([u,.451,z+.629],[.206,0,0],[0,.123,0],print.gauge)
+  m.beam([u,.397,z+.633],[u+.04,.481,z+.633],.0026,0x2a2520)
+  drum(m,2,u,.397,z+.634,.009,.007,zinc,iron)
+  for(const s of [-1,1])m.box(u+s*.107,.532,z+.622,.014,.014,.008,zinc)
+  const buttons=[0x4f896c,0xcfab61,0xaf4934]
+  for(const [i,tint] of buttons.entries()){
+    const a=u+(i-1)*.072
+    drum(m,2,a,h,z+.625,.033,.016,0x625e4f,0xaba690)
+    drum(m,2,a,h,z+.635,.029,.009,iron,0x222821)
+    drum(m,2,a,h,z+.646,.023,.019,tint,tint)
+  }
+  const glyph=0xffefbf
+  m.planarTriangle([u-.08,h-.012,z+.657],[u-.059,h,z+.657],[u-.08,h+.012,z+.657],glyph,1)
+  for(const s of [-1,1])m.box(u+s*.006,h,z+.657,.006,.02,.004,iron)
+  m.box(u+.072,h,z+.657,.019,.019,.004,glyph)
 }
 
 // Кассета с повторяющимися шестигранными вкладышами и круглыми каналами для раствора.

@@ -30,8 +30,8 @@ test('У канатки и гермодвери нельзя выйти за н�
   walk(left,homeX,spineZ)
   walk(left,-20.3,spineZ)
   const right=spawn()
-  walk(right,homeX,-5.3)
-  walk(right,homeX+7,-4.7)
+  // От крыльца идём прямо к воротам между бонсаем и щитком.
+  walk(right,homeX,-2.14)
   walk(right,36,-1)
   walk(right,47.0,-1)
   for(const [p,yaw,bound,side] of [[left,Math.PI/2,-21.01,-1],[right,-Math.PI/2,48.01,1]]) {

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { displayName, records } from './profile'
+import { station04 } from './shaft/station04'
 import s from './Sheet.module.css'
 
 // Черновая раскадровка. Содержание рабочих эпизодов общее с резюме.
@@ -48,7 +49,7 @@ export function Desk({ navigate, close }: { navigate: (next: 'resume' | 'report'
     <h2 id="page-heading">Журнал смены</h2>
     <small>Последняя запись · <span className={s.name}>{displayName}</span></small>
     <p className={s.lead}>Сброс опять забрал всю воду. Ушёл в нижнюю насосную. Вернусь к поливу.</p>
-    <p>На схеме карандашом отмечен путь через лифт «01». На полях — рисунки одного дерева, от ростка с двумя листьями до дерева перед входом.</p>
+    <p>На схеме карандашом отмечен путь через лифт «{station04}». На полях — рисунки одного дерева, от ростка с двумя листьями до дерева перед входом.</p>
     <p>На двери нацарапано «Два удара — я здесь».</p>
     <h3>Компьютер</h3>
     <div className={s.options}>
@@ -56,16 +57,5 @@ export function Desk({ navigate, close }: { navigate: (next: 'resume' | 'report'
       <button onClick={() => navigate('report')}>Посмотреть запись · 1 мин</button>
     </div>
     <button className={s.action} onClick={close}>Вернуться в вагончик →</button>
-  </>
-}
-
-export function Bonsai({ close }: { close: () => void }) {
-  return <>
-    <h2 id="page-heading">Бонсай</h2>
-    <small>Последнее дерево</small>
-    <p className={s.lead}>Брезент свёрнут до середины крыши. В просвете шевелится хвоя последнего дерева.</p>
-    <p>Между корнями видны ячейки искусственного субстрата. По тонкой трубке к ним поступает вода.</p>
-    <p>На борту старого фильтра от руки дописано «Нижняя насосная».</p>
-    <button className={s.action} onClick={close}>Продолжить поиски →</button>
   </>
 }

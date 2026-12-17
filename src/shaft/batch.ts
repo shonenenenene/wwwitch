@@ -6,6 +6,7 @@ const { position, normal, uv } = cube.attributes
 const faces = cube.index!.array
 const tint = new Color()
 export type XYZ = [number, number, number]
+type QuadTint = number | readonly [number, number, number, number]
 
 // Статические части с общим материалом собираются в один буфер.
 // Освещение граней запекается при построении, карты теней не нужны.
@@ -43,11 +44,16 @@ export class Batch {
     this.indices.push(base, base + 1, base + 2)
   }
 
-  quad(a: XYZ, b: XYZ, c: XYZ, d: XYZ, color: number, u = 1, v = 1) {
+  quad(a: XYZ, b: XYZ, c: XYZ, d: XYZ, color: QuadTint, u = 1, v = 1) {
     const base = this.positions.length / 3
     this.positions.push(...a, ...b, ...c, ...d)
-    tint.setHex(color)
-    for (let i = 0; i < 4; i++) this.colors.push(tint.r, tint.g, tint.b)
+    if(typeof color==='number'){
+      tint.setHex(color)
+      for(let i=0;i<4;i++)this.colors.push(tint.r,tint.g,tint.b)
+    }else for(const shade of color){
+      tint.setHex(shade)
+      this.colors.push(tint.r,tint.g,tint.b)
+    }
     this.uvs.push(0, 0, u, 0, u, v, 0, v)
     this.indices.push(base, base + 1, base + 2, base, base + 2, base + 3)
   }
@@ -61,7 +67,7 @@ export class Batch {
     this.patchCorners(point(-.5,-.5),point(.5,-.5),point(.5,.5),point(-.5,.5),rect,color)
   }
 
-  patchCorners(bl:XYZ,br:XYZ,tr:XYZ,tl:XYZ,rect:readonly number[],color:number) {
+  patchCorners(bl:XYZ,br:XYZ,tr:XYZ,tl:XYZ,rect:readonly number[],color:QuadTint) {
     const [l,t,r,b] = rect.map(n=>n/1024)
     const offset = this.uvs.length
     this.quad(bl,br,tr,tl,color)
@@ -93,6 +99,17 @@ export class Batch {
     const corner = (p: Vector3, i: number) => p.clone().add(rim[i % 4]).toArray()
     for (let i = 0; i < 4; i++) {
       this.quad(corner(start, i), corner(start, i + 1), corner(end, i + 1), corner(end, i), color)
+    }
+  }
+
+  // Поворачиваем только что добавленную деталь вокруг её оси, оставаясь в одном меше.
+  rotatedY(x:number, z:number, yaw:number, build:()=>void) {
+    const start=this.positions.length, c=Math.cos(yaw), s=Math.sin(yaw)
+    build()
+    for (let i=start; i<this.positions.length; i+=3) {
+      const dx=this.positions[i]-x, dz=this.positions[i+2]-z
+      this.positions[i]=x+c*dx+s*dz
+      this.positions[i+2]=z-s*dx+c*dz
     }
   }
 

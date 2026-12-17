@@ -13,6 +13,23 @@ export const paper = {
   embrace: [552,728,840,1016],
 } as const
 
+// Два пережатых JPEG только для уличной доски. Атлас, UV и резкость остальной печати прежние.
+export function crushedPaperAtlas(image:HTMLImageElement,portrait:HTMLImageElement|null,forgiveness:HTMLImageElement|null){
+  if(!portrait && !forgiveness)return image
+  const page=document.createElement('canvas')
+  page.width=image.naturalWidth
+  page.height=image.naturalHeight
+  const c=page.getContext('2d')
+  if(!c)return image
+  c.drawImage(image,0,0)
+  c.imageSmoothingQuality='high'
+  const sx=page.width/1024,sy=page.height/1024
+  for(const [patch,[l,t,r,b]] of [[portrait,paper.portrait],[forgiveness,paper.forgiveness]] as const){
+    if(patch)c.drawImage(patch,l*sx,t*sy,(r-l)*sx,(b-t)*sy)
+  }
+  return page
+}
+
 // Одна сетка растра на весь лист. В вагончике и во дворе одинаковая степень сжатия.
 // Входные UV в координатах атласа, поэтому крупные блоки не плывут за камерой.
 export function fadedCopy(material:Material){

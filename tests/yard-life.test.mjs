@@ -7,8 +7,8 @@ import { breeze, sourceMix, hangingLine } from '../src/shaft/yardLife.ts'
 test('У приёмника своё действие, через стену и у верстака оно не срабатывает',()=>{
   const at=(u,v)=>nearby(...pivotPoint(shop,shop.x+u,shop.z+v))
   assert.equal(at(1,.4),'radio')
-  assert.equal(at(0,.4),'shed')
-  assert.equal(at(1,.97),'shed')
+  assert.equal(at(0,.4),null)
+  assert.equal(at(1,.97),null)
   assert.equal(at(2.36,.41),null)
   assert.equal(at(.23,-.88),null)
 })

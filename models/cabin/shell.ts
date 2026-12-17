@@ -1,4 +1,5 @@
 import type { CabinMesh } from './model.ts'
+import { entry } from './entry.ts'
 import { cabin, porch } from '../../src/shaft/home.ts'
 import { randomSequence } from '../../src/shaft/random.ts'
 
@@ -226,7 +227,6 @@ function roof(m:CabinMesh) {
   m.cable([[half+.11,2.41,.55],[half+.11,2.36,-.21],[half+.11,2.34,-1.14],
     [half+.11,2.42,front-.112],[3.58,2.396,front-.112],[2.7,2.37,front-.112],
     [1.32,2.378,front-.112],[.827,2.489,front-.112],[0,2.49,front-.112]],.012,iron)
-  m.cable([[half+.13,2.05,.21],[half+.228,1.62,.24],[half+.227,.85,.53],[half+.128,.067,.75]],.006,iron)
   for(const yy of [4.57,5.4])b(x,yy,.81,.079,.12,.083,iron)
   m.cable([[x,5.48,.81],[x+.11,5.05,.81],[x+.076,4.52,.81],[x+.061,3.349,.81],
     [x+.089,2.86,.81],[half+.118,2.73,.81],[half+.118,2.42,.55]],.008,iron)
@@ -243,6 +243,7 @@ export function shell(m:CabinMesh) {
   wall(m,1)
   roof(m)
   awning(m)
+  entry(m)
   for(let i=0;i<6;i++) {
     const x=half*((i+.5)/3-1)
     m.top(x,.023,center,half/3,depth,'lino')

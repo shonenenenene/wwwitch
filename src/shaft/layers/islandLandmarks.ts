@@ -1,20 +1,21 @@
 import type { Kit } from '../architecture'
 import type { Batch, XYZ } from '../batch'
 import { bulkheadX, gateX, spineZ } from '../starter.ts'
+import { drum, wire } from './machinery.ts'
 
 const iron = 0x444c48, panel = 0x758277, rim = 0x949e8d, dark = 0x252c2a
 const warning = 0xb69b60, oxide = 0x80483b
 
-// Horizontal return sheave under the canopy; vertical handwheel on the seal.
-function wheel(metal: Batch, center: XYZ, radius: number, horizontal: boolean) {
+// Horizontal return sheave under the cableway canopy.
+function returnSheave(metal: Batch, center: XYZ) {
   const [x,y,z] = center
   const point = (i: number): XYZ => {
-    const a = i * Math.PI / 8, offset = radius * Math.cos(a)
-    return [horizontal ? x + offset : x, horizontal ? y : y + offset, z + radius * Math.sin(a)]
+    const a = i * Math.PI / 8
+    return [x + Math.cos(a), y, z + Math.sin(a)]
   }
   for (let i=0; i<16; i++) {
-    metal.beam(point(i), point(i+1), radius*.1, horizontal ? iron : warning)
-    if (i%2 === 0) metal.beam(center, point(i), radius*.06, horizontal ? panel : rim)
+    metal.beam(point(i), point(i+1), .1, iron)
+    if (i%2 === 0) metal.beam(center, point(i), .06, panel)
   }
 }
 
@@ -81,7 +82,7 @@ function cableway({ metal }: Kit) {
     for (let i=1; i<cable.length; i++) metal.beam(cable[i-1], cable[i], .073, dark)
   }
   metal.box(x+2.55, 5.46, z, .58, 1.25, .58, dark)
-  wheel(metal, [x+2.55,5,z], 1, true)
+  returnSheave(metal, [x+2.55,5,z])
   strandedCar(metal, car, z)
 
   // Locked boarding gate. The top rail's near face sits exactly on gateX.
@@ -98,47 +99,93 @@ function cableway({ metal }: Kit) {
   metal.box(x+.07, .88, z, .024, .093, .39, 0xd9d8bd)
 }
 
+// Проушины на плите и пилоне. Ось пальца направлена вдоль X, шток идёт вдоль Z.
+// Даже нижняя пара сидит целиком снаружи перил, не заужая подход к створкам.
+function ram(m: Batch, wall: number, y: number, z: number, side: number) {
+  const x=wall-1.92
+  const at=(d:number)=>z+side*d
+  const gasket=0x1e2926, enamel=0x61746a, chrome=0xb3baac
+  for (const [d,depth] of [[3.87,2.03],[6.69,.76]]) {
+    const u=at(d)
+    // Литая вилка уходит в основание; две косынки опираются на анкеры.
+    m.box(x+depth/2,y,u,depth,2.02,1.02,iron)
+    for (const s of [-1,1]) {
+      m.box(x+.52,y+s*.61,u,1.66,.25,.96,enamel)
+      m.beam([x+.15,y+s*.41,u],[x+1.12,y+s*.88,u],.17,panel)
+      for (const t of [-1,1]) m.box(x-.34,y+s*.61,u+t*.32,.15,.13,.14,rim)
+    }
+    drum(m,0,x-.12,y,u,.53,.76,iron,gasket)
+    drum(m,0,x-.53,y,u,.39,.17,panel,rim)
+    drum(m,0,x-.67,y,u,.235,.18,0x806541,iron)
+    m.box(x-.77,y,u,.06,.12,.32,warning)
+  }
+
+  // Тёмная манжета отделяет полированный шток от тяжёлой гильзы.
+  drum(m,2,x,y,at(4.44),.306,1.02,chrome)
+  drum(m,2,x,y,at(4.74),.409,.163,gasket)
+  drum(m,2,x,y,at(5.58),.606,1.43,enamel,iron)
+  for(const d of [4.95,6.18]) {
+    drum(m,2,x,y,at(d),.719,.19,iron,panel)
+    drum(m,2,x,y,at(d),.728,.065,d===4.95 ? 0x9b7c49 : rim)
+    for (const s of [-1,1]) m.box(x-.48,y+s*.46,at(d),.15,.15,.315,dark)
+  }
+  for(const s of [-1,1]) {
+    m.box(x-.48,y+s*.46,at(5.55),.102,.1,1.22,rim)
+    // На каждом этаже от магистрали отходит пара подводов с провисанием.
+    const port=s===1 ? 5.29 : 5.89, pipe=s===1 ? 7.44 : 7.83
+    m.box(x,y+s*.62,at(port),.24,.23,.22,iron)
+    wire(m,[[x,y+s*.69,at(port)],[x,y+s*.93,at(port+.17)],
+      [x-.34,y+s*1.065,at(6.53)],[x-.34,y+s*.93,at(pipe-.24)],
+      [x-.24,y+s*.67,at(pipe)]],.065,gasket)
+    m.box(x-.24,y+s*.67,at(pipe),.27,.28,.26,0x78523e)
+  }
+}
+
 function bulkhead({ stone, metal }: Kit) {
   const x = bulkheadX, z = -1
-  // The bridge terminates in a ribbed core extending into the fog in both directions.
-  stone.box(x+4.57, 0, z, 7, 126, 16, 0x58655f)
-  metal.box(x+.61, 2.69, z, .98, 5.62, 5.87, dark)
+  const concrete = 0x929e90, pier = 0x69786d, shadow = 0x36443d
+  // Две трёхэтажные пробки утоплены между пилонами. Лицевая плоскость
+  // совпадает с коллизией у торца моста, тяжёлые приводы вынесены за перила.
+  stone.box(x+6.1,0,z,8,126,22,0x53615a)
+  stone.box(x+.34,-1.14,z,3.65,2.2,15.8,pier,6)
+  stone.box(x+1.15,31,z,2.1,32,14.4,0x5c6e63)
+  metal.box(x+1.98,6.23,z,.38,12.62,11.44,dark)
+  metal.box(x+.29,6.2,z,.49,12.4,.51,0x151f1b)
   for (const side of [-1,1]) {
-    const leaf = z+side*1.28, jamb = z+side*3.06, flank = z+side*5.19
-    stone.box(x+1.15, 0, z+side*6.86, 2.08, 124, 1.61, 0x69736b)
-    metal.box(x+.77, 1.9, flank, .79, 14.6, 3.05, dark)
-    for (let row=-2; row<=3; row++) {
-      const y = 1.14+row*2.25
-      metal.box(x+.52, y, flank, .61, 2.15, 2.83, row%2 ? iron : 0x54605a)
-      metal.box(x+.22, y-.77, flank, .22, .18, 2.41, panel)
+    const at = (offset: number) => z+side*offset
+    stone.box(x+1.29,0,at(9.84),2.52,124,1.94,pier)
+    stone.box(x+.45,4.2,at(6.86),3.7,22,2.56,pier,6)
+    stone.box(x-.93,3.6,at(7.86),1.85,19.5,1.17,0x7e8b7f,6)
+    metal.box(x+.46,6.2,at(5.45),2.94,12.53,.39,shadow)
+    metal.box(x-1.11,6.2,at(5.48),.25,12.54,.18,iron)
+
+    stone.box(x+.9,6.2,at(2.75),1.8,12.4,5.1,concrete,5.1)
+    metal.box(x+.13,6.2,at(.25),.34,12.41,.25,iron)
+    metal.box(x-.04,6.2,at(.34),.043,12.41,.074,panel)
+    // Два стояка на пилоне проходят через все три яруса до нижней обвязки.
+    for(const d of [7.44,7.83]) {
+      drum(metal,1,x-2.16,6.15,at(d),.119,12.58,iron)
+      for (const y of [-.14,12.44]) metal.box(x-2.04,y,at(d),.61,.39,.33,iron)
+      for(const y of [.34,3.99,8.48,11.98]){
+        metal.box(x-2.02,y,at(d),.47,.15,.26,dark)
+        metal.box(x-2.27,y,at(d),.075,.15,.27,panel)
+      }
     }
-    metal.box(x+.61, 2.61, jamb, 1.22, 6.12, .98, iron)
-    metal.box(x+.14, 2.62, jamb, .35, 5.3, .46, panel)
-    metal.box(x+.15, 2.61, leaf, .24, 5.2, 2.48, panel)
-    metal.box(x+.07, 2.61, z+side*.35, .13, 5.18, .07, rim)
-    metal.box(x+.07, 2.61, z+side*2.15, .16, 5.18, .14, iron)
-    metal.box(x+.065, 2.61, z+side*.11, .13, 5.23, .14, dark)
-    for (const y of [.47,2.36,4.71]) {
-      metal.box(x+.09, y, leaf, .18, .24, 2.29, iron)
-      metal.box(x+.07, y, z+side*2.45, .26, .43, 1.03, dark)
-      metal.box(x+.07, y, z+side*2.59, .32, .62, .31, rim)
-      metal.box(x+.06, y, z+side*.39, .21, .13, .13, dark)
-    }
-    for (const y of [.57,4.61]) {
-      metal.beam([x,2.36,z+side*.65], [x,y,z+side*2.16], .087, iron)
-    }
+    for (const y of [1.62,6.2,10.78]) ram(metal,x,y,z,side)
   }
-  metal.box(x+.65, 5.78, z, 1.15, 1.16, 7.38, iron)
-  metal.box(x+.34, 6.41, z, .86, .27, 7.88, panel)
-  metal.box(x+.27, 5.46, z, .51, .43, 5.36, dark)
-  metal.box(x+.05, 5.99, z, .12, .13, 2.45, panel)
-  for (let i=-5; i<=5; i++) {
-    metal.beam([x-.031,5.32,z+i*.45-.1], [x-.031,5.6,z+i*.45+.1], .068, warning)
+
+  // Двухметровая перемычка с глубоким теневым швом и остатками сигнальной окраски.
+  stone.box(x+.04,13.87,z,4.25,2.38,16.9,pier,6)
+  stone.box(x-.36,15.21,z,5.08,.43,17.4,concrete,6)
+  metal.box(x-.05,12.53,z,3.4,.27,11.31,dark)
+  metal.box(x-2.1,13.81,z,.19,.86,10.61,shadow)
+  for (let i=-7;i<=7;i++) {
+    const u=z+i*.68
+    metal.quad([x-2.21,13.46,u-.3],[x-2.21,13.46,u],[x-2.21,14.16,u+.3],[x-2.21,14.16,u],warning)
   }
-  // Mechanical seal across the meeting stiles. No lift lights or interaction.
-  metal.box(x+.07, 2.36, z, .18, .38, 2.36, dark)
-  wheel(metal, [x-.034,2.36,z], .65, false)
-  metal.box(x+.01, 2.36, z, .21, .34, .34, oxide)
+
+  // Подложка таблички «ГЕРМОБЛОК ВОСТОК-3» из sectorSigns.ts.
+  metal.box(x-.01,3.55,.47,.049,.89,1.16,iron)
 }
 
 export function islandLandmarks(kit: Kit) {

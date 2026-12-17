@@ -2,7 +2,7 @@ import { CanvasTexture, Mesh, MeshBasicMaterial, PlaneGeometry, SRGBColorSpace }
 import { shelfClock } from '../home.ts'
 
 export function clockDigits(now:Date) {
-  return [now.getHours(),now.getMinutes(),now.getSeconds()]
+  return [now.getHours(),now.getMinutes()]
     .map(n=>String(n).padStart(2,'0')).join(':')
 }
 
@@ -25,36 +25,53 @@ export function cabinClock() {
   mesh.position.set(x-offset*Math.sin(yaw),y,z-offset*Math.cos(yaw))
   mesh.rotation.y=Math.PI+yaw
 
-  let last=-1
-  function update() {
-    const now=Date.now(), second=Math.floor(now/1000)
-    if(second===last)return
-    last=second
+  let displayed=''
+  function update(time=0,reduced=false,now=new Date()) {
+    // Короткое проседание подсветки и лёгкая дрожь старого блока питания.
+    // Яркость меняется без загрузки текстуры, цифры обновляются раз в минуту.
+    const blink=Math.max(0,Math.cos(time*4.1))**8
+    mesh.material.color.setScalar(reduced ? 1 :
+      .965+.023*Math.sin(time*8.2)+.011*Math.sin(time*13.7+.3)-.28*blink)
+    const value=clockDigits(now)
+    if(value===displayed)return
+    displayed=value
     ctx.fillStyle='#07160f'
     ctx.fillRect(0,0,panel.width,panel.height)
-    ctx.save()
-    ctx.translate(23,24)
-    ctx.shadowColor='#36ff73'
-    ctx.shadowBlur=8
-    for(const char of clockDigits(new Date(now))){
+
+    const digitCell=64, colonCell=28
+    let x=(panel.width-4*digitCell-colonCell)/2
+    for(const char of value){
       if(char===':'){
+        ctx.save()
+        ctx.shadowColor='#44ff83'
+        ctx.shadowBlur=12
         ctx.fillStyle='#79ff99'
-        for(const y of [20,53])ctx.fillRect(-1,y,7,7)
-        ctx.translate(23,0)
+        for(const y of [44,77])ctx.fillRect(x+(colonCell-7)/2,y,7,7)
+        ctx.restore()
+        x+=colonCell
         continue
       }
+      ctx.save()
+      ctx.translate(x+(digitCell-50)/2,24)
+      ctx.scale(1.25,1)
+      ctx.shadowColor='#36ff73'
+      ctx.shadowBlur=20
       ctx.beginPath()
       for(const [i,[a,b,c,d]] of strokes.entries()) {
         if(!(digits[Number(char)] & (1<<i)))continue
         ctx.moveTo(a,b)
         ctx.lineTo(c,d)
       }
-      ctx.lineWidth=6
-      ctx.strokeStyle='#7dff9f'
+      ctx.lineWidth=9
+      ctx.strokeStyle='#36c55d'
       ctx.stroke()
-      ctx.translate(51,0)
+      ctx.shadowBlur=7
+      ctx.lineWidth=6
+      ctx.strokeStyle='#a5ffbe'
+      ctx.stroke()
+      ctx.restore()
+      x+=digitCell
     }
-    ctx.restore()
     map.needsUpdate=true
   }
   update()

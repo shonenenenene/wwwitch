@@ -1,3 +1,4 @@
+import type { LineGeometry } from './transmissionTower.ts'
 import type { Kit } from '../architecture'
 import { liftDrum } from './liftDrum.ts'
 import { homeX, spineZ, starterHeight } from '../starter.ts'
@@ -5,8 +6,9 @@ import { islandDeck } from './islandDeck.ts'
 import { islandLandmarks } from './islandLandmarks.ts'
 import { islandBackdrop } from './islandBackdrop.ts'
 import { islandServiceyard } from './islandServiceyard.ts'
+import { serviceDescent } from './serviceDescent.ts'
 
-export function courtyard(kit: Kit) {
+export function courtyard(kit: Kit, line?:LineGeometry) {
   const {stone,metal}=kit
   const block=stone.box.bind(stone)
   islandDeck(kit)
@@ -34,7 +36,8 @@ export function courtyard(kit: Kit) {
   }
 
   liftDrum(kit)
-  islandBackdrop(kit)
+  islandBackdrop(kit,line)
+  serviceDescent(kit)
 
   islandLandmarks(kit)
   islandServiceyard(kit)

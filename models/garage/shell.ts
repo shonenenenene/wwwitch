@@ -54,7 +54,7 @@ function lintel({stone,metal}:Assembly){
   for(const u of [-1.367,.184,1.343]) {
     const k=x+u
     metal.box(k,2.725,z-.104,.128,.588,.063,0x684d38)
-    metal.box(k,2.441,z-.042,.124,.028,.199,iron)
+    metal.box(k,2.441,z-.042,.11,.028,.199,iron)
     for(const y of [2.544,2.894]){
       drum(metal,2,k,y,z-.148,.037,.036,0x53463c,zinc,6)
     }
@@ -75,7 +75,8 @@ export function shell(kit:Assembly) {
   for (const s of [-1,1]) {
     const side = x+s*width/2
     const post = x+s*(opening/2+jamb/2)
-    stone.box(side,h/2,z,wall,h,depth,paint,2)
+    // Торцы листов спрятаны внутри угловых стоек, не лежат в плоскости края пола.
+    stone.box(side,h/2,z,wall,h,depth-.046,paint,2)
     // Close the wedge between the tops of the side sheets and the sloped roof.
     for (const face of [-1,1]) {
       const px = side+face*(wall/2+.004)
@@ -92,14 +93,16 @@ export function shell(kit:Assembly) {
       const height = ceiling(pz)
       box(side,height/2,pz,wall+.076,height,.14,iron)
     }
-    box(side,.14,z,wall+.085,.28,depth,0x475149)
+    box(side,.14,z,wall+.085,.28,depth-.064,0x475149)
     metal.beam([side,ceiling(front)-.08,front-.32],[side,h-.08,back+.16],.105,iron)
     const brace = side-s*.115
     metal.beam([brace,.27,front+.05],[brace,h-.07,z],.062,0x4c554c)
     metal.beam([brace,h-.07,z],[brace,.27,back-.08],.062,0x4c554c)
 
-    stone.box(post,1.51,front,jamb,3.02,wall,0x849082,1.6)
-    box(post,.14,front,jamb,.28,wall+.08,iron)
+    // Просвет задают только стальные стойки. Стена и цоколь заходят в них
+    // на разную глубину, иначе все три торца мерцают при проходе через ворота.
+    stone.box(post,1.51,front,jamb-.08,3.02,wall,0x849082,1.6)
+    box(post,.133,front,jamb-.10,.266,wall+.08,iron)
     const edge = x+s*(opening/2+.065)
     box(edge,1.5,front,.13,3,.272,iron)
     metal.beam([edge,2.38,front+.12],[edge,2.91,front+.73],.067,rust)

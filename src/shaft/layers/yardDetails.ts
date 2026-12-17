@@ -2,35 +2,31 @@ import type { Kit } from '../architecture'
 import type { Batch, XYZ } from '../batch'
 import { cabin } from '../home.ts'
 import { homeX, homeZ } from '../starter.ts'
-import { yardProps } from '../repairYard.ts'
+import { seatArmOffset, yardProps } from '../repairYard.ts'
+import { print } from './garagePrints.ts'
+import { drum, wire } from './machinery.ts'
+import { salvagedCase, serviceBarrel } from './yardSupplies.ts'
 
-const iron=0x343b37, zinc=0x818478, wood=0x976f4c, ochre=0xb17e42
-const rubber=0x252924, enamel=0xe0d5b3, warm=0xffb661
+const iron=0x343b37, zinc=0x818478, ochre=0xb17e42
+const rubber=0x252924, warm=0xffb661
 const doorZ=homeZ+cabin.front
 
-function vessel(m:Batch,x:number,y:number,z:number,r:number,h:number,color:number) {
-  const rim = (i:number,dy:number):XYZ => [x+r*Math.cos(i*Math.PI/6),y+dy,z+r*Math.sin(i*Math.PI/6)]
-  for(let i=0;i<12;i++){
-    const a=rim(i,h),b=rim(i+1,h)
-    m.quad(rim(i,0),a,b,rim(i+1,0),color)
-    m.quad(b,a,[x,y+h,z],[x,y+h,z],color)
-    m.beam(a,b,r*.046,zinc)
-  }
-}
-
-// Лавка стоит боком к проходу. На дальнем краю забыты термос и эмалированная кружка.
-export function teaBreak({metal}: Kit) {
+// На клёпаной накладке осталась одна книга. Корешок защищён старой тканью.
+export function teaBreak({metal,posters}: Kit) {
   const [x,z]=yardProps.seat
-  const y=.495
-  vessel(metal,x+.919,y,z+.08,.087,.344,0x9b442e)
-  vessel(metal,x+.919,y+.344,z+.08,.075,.09,zinc)
-  vessel(metal,x+.665,y,z+.144,.07,.117,enamel)
-  vessel(metal,x+.665,y+.116,z+.144,.058,.004,0x35271c)
-  metal.box(x+.74,y+.06,z+.146,.062,.025,.02,enamel)
-  metal.box(x+.329,y+.018,z+.087,.378,.037,.27,0x64482c)
-  metal.box(x+.329,y+.042,z+.087,.359,.018,.253,0xcab78b)
-  metal.box(x+.32,y+.056,z+.09,.38,.012,.268,0x83532e)
-  metal.box(x+.205,y+.066,z+.09,.018,.012,.269,iron)
+  const u=x+seatArmOffset-.326, v=z+.114
+  const cloth=0x613633, yaw=.28
+  metal.rotatedY(u,v,yaw,()=>{
+    metal.box(u,.503,v,.27,.008,.38,cloth)
+    metal.box(u,.526,v,.256,.038,.364,0xcdb993)
+    for(const y of [.514,.535])metal.box(u,y,v,.257,.002,.366,0xa18a68)
+    metal.box(u,.549,v,.27,.008,.38,cloth)
+    metal.box(u-.128,.528,v,.021,.051,.38,0x462e29)
+    metal.box(u-.067,.519,v+.207,.017,.002,.061,0x9d3e2e)
+  })
+  posters.rotatedY(u,v,yaw,()=>{
+    posters.patch([u+.007,.556,v],[.252,0,0],[0,0,-.356],print.jung)
+  })
 }
 
 function pathSlab(stone:Batch,x:number,z:number,w:number,d:number,angle:number,tint:number) {
@@ -45,17 +41,7 @@ function pathSlab(stone:Batch,x:number,z:number,w:number,d:number,angle:number,t
 
 function frontSteps({metal,stone}:Kit) {
   const b=metal.box.bind(metal)
-  // Потёртые доски, резиновый коврик, сапоги под навесом.
-  for(let i=0;i<7;i++) b(homeX,.019,doorZ-.209-i*.207,1.91,.039,.2,i%3 ? 0x866946 : 0x745538)
-  b(homeX,.045,doorZ-.528,.91,.018,.549,rubber)
-  for(let i=-7;i<=7;i++) b(homeX+i*.057,.058,doorZ-.528,.026,.008,.51,0x535243)
-  for(let i=0;i<2;i++) {
-    const x=homeX+.631+i*.161, z=doorZ-.408+.069*i
-    b(x,.102,z-.075,.121,.122,.281,0x393e2f)
-    b(x,.242,z,.119,.335,.141,0x444835)
-    b(x,.405,z,.133,.035,.16,0x6a6449)
-    b(x,.425,z,.099,.009,.126,0x171b18)
-  }
+  // Крыльцо и вещи у двери запечены в вагончик (models/cabin/entry.ts).
   // Нитка питания от угла вагона к фонарю и далее к мастерской.
   const cable:XYZ[]=[
     [homeX+.84,2.33,doorZ-.147],[homeX,2.36,doorZ-.148],
@@ -74,48 +60,44 @@ function frontSteps({metal,stone}:Kit) {
   for(let i=0;i<5;i++) pathSlab(stone,23.565-i*1.03,-2.61-i*.07,.983,1.13,.061,0xb6b39e)
 }
 
-function supplies({metal,stone}:Kit) {
+function supplies({metal}:Kit) {
   const b=metal.box.bind(metal)
-  const [x,z,w,d]=yardProps.boxes
-  // Контейнер служит вторым рабочим столиком возле тележки.
-  b(x,.245,z,w,.466,d,0x765737)
-  for(const s of [-1,1]){
-    for (let i=0;i<4;i++) b(x,.079+i*.111,z+s*d/2,w,.095,.028,wood)
-    for(const t of [-1,1]) b(x+s*.36,.252,z+t*d/2,.063,.482,.051,iron)
-  }
-  b(x,.5,z,w+.026,.048,d+.035,0x957953)
-  const [tx,tz,tw]=yardProps.timber
-  for(const dx of [-.98,.98])b(tx+dx,.063,tz,.193,.126,.722,iron)
-  for(let i=0;i<12;i++){
-    const length=tw-.05-(i%3)*.153
-    b(tx+Math.sin(i)*.068,.17+i*.081,tz+.019*(i%3),length,.071,.638,i%2 ? 0x816347 : wood)
-  }
-  for(const s of [-1,1])b(tx+s*.67,.605,tz,.047,1,.727,0x505040)
-  const [rx,rz]=yardProps.barrel
-  vessel(metal,rx,.007,rz,.367,1.036,0x4c6660)
-  for (const y of [.137,.779]) vessel(metal,rx,y,rz,.378,.051,iron)
-  metal.beam([rx,2.573,rz-.537],[rx,1.23,rz-.537],.05,zinc)
-  metal.beam([rx,1.23,rz-.537],[rx,1.158,rz],.05,zinc)
-  b(rx,1.112,rz,.096,.114,.095,zinc)
+  salvagedCase(metal)
+  serviceBarrel(metal)
   // Запасные рельсы и стремянка прислонены к задней стене.
   const rear = cabin.back+homeZ
-  for(const x of [22.41,23.01])metal.beam([x,.049,rear+.54],[x,2.342,rear+.121],.045,wood)
+  for(const x of [22.41,23.01])metal.beam([x,.049,rear+.54],[x,2.342,rear+.121],.045,iron)
   for(let i=0;i<7;i++) b(22.71,.242+i*.305,rear+.508-i*.056,.603,.062,.1,zinc)
   for(let i=0;i<3;i++)metal.beam([23.335+i*.134,.025,rear+.49],[23.53+i*.124,1.86-i*.147,rear+.113],.035,iron)
-  pathSlab(stone,tx,tz+.24,3.8,1.136,0,0x73746a)
 }
 
 function porchLamp({metal}:Kit) {
-  const lampX=homeX+1.23,lampZ=doorZ-.37
-  metal.box(lampX,.048,lampZ,.31,.096,.27,iron)
-  metal.box(lampX,.169,lampZ,.28,.174,.198,ochre)
-  metal.box(lampX,.183,lampZ-.104,.214,.104,.018,zinc)
-  metal.box(lampX,.183,lampZ-.114,.177,.076,.008,0xbeb9a3)
-  for(const side of [-1,1]) {
-    const u=lampX+side*.103
-    metal.beam([u,.251,lampZ],[u,.354,lampZ],.023,iron)
+  const x=homeX+1.23,z=doorZ-.37,b=metal.box.bind(metal)
+  // Переноска на ящике аккумулятора: резиновые пятки, замки и складная скоба.
+  b(x,.056,z,.304,.072,.236,iron)
+  b(x,.086,z,.316,.015,.248,0x596257)
+  b(x,.167,z,.28,.148,.202,ochre)
+  b(x,.241,z,.286,.009,.208,rubber)
+  b(x,.251,z,.294,.015,.217,0xbf9056)
+  for(const s of [-1,1]){
+    for(const t of [-1,1])b(x+s*.115,.011,z+t*.085,.054,.022,.053,rubber)
+    const u=x+s*.126
+    b(u,.091,z-.119,.026,.057,.014,zinc)
+    b(u,.085,z-.128,.019,.027,.009,0xb6ab8e)
+    for(let i=0;i<4;i++)b(x+s*.14,.131+i*.021,z+.009,.005,.009,.106,iron)
+    drum(metal,0,x+s*.146,.218,z,.023,.021,iron,zinc)
+    wire(metal,[[x+s*.149,.218,z],[x+s*.149,.325,z+.021],
+      [x+s*.12,.354,z+.025],[x+s*.086,.354,z+.025]],.009,zinc)
   }
-  metal.beam([lampX-.103,.354,lampZ],[lampX+.103,.354,lampZ],.029,rubber)
+  drum(metal,0,x,.354,z+.025,.018,.182,rubber,iron)
+  b(x-.068,.263,z-.048,.067,.012,.043,iron)
+  b(x-.081,.272,z-.048,.029,.012,.03,0xa44329)
+  // Сквозь металлическую решётку виден утопленный ребристый рассеиватель.
+  b(x,.167,z-.106,.221,.124,.019,iron)
+  b(x,.167,z-.115,.194,.095,.011,0xbba77b)
+  for(let i=-2;i<=2;i++)b(x,.167+i*.017,z-.121,.186,.012,.005,0xefd39a)
+  for(const s of [-1,1])b(x,.167+s*.053,z-.126,.214,.011,.029,zinc)
+  for(let i=-2;i<=2;i++)b(x+i*.038,.167,z-.137,.006,.107,.008,iron)
 }
 
 export function livedInYard(kit:Kit) {

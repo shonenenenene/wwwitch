@@ -2,6 +2,8 @@ import type { Kit } from '../architecture'
 import type { XYZ } from '../batch'
 import { approach, bulkheadX, gateX, homeX, islandRadius, deckHeight, rise, risers, stairRun, tread } from '../starter.ts'
 
+import { serviceGateEnds } from './serviceDescent.ts'
+
 type XZ = [number, number]
 const pitch = 1.65
 const [neck, spine, throat, east] = approach
@@ -20,13 +22,15 @@ export function islandDeck({ stone, metal }: Pick<Kit, 'stone' | 'metal'>) {
   const left = Math.acos((neck.x0-homeX)/islandRadius)
   const right = Math.acos((neck.x1-homeX)/islandRadius)
   const front = arc(-right,Math.asin(east.z0/islandRadius))
-  const rear = arc(Math.asin(east.z1/islandRadius),2*Math.PI-left)
+  const angle=([x,z]:XZ)=>Math.atan2(z,x-homeX)
+  const rearNear=arc(Math.asin(east.z1/islandRadius),angle(serviceGateEnds[0]))
+  const rearFar=arc(angle(serviceGateEnds[1]),2*Math.PI-left)
   // Площадки выравнивают дугу по прямому краю верхней ступени.
   const north=-islandRadius, side=homeX+islandRadius
   front.unshift([neck.x1,north])
-  rear.push([neck.x0,north])
+  rearFar.push([neck.x0,north])
   front.push([side,east.z0])
-  rear.unshift([side,east.z1])
+  rearNear.unshift([side,east.z1])
   const p = (a: XZ,y: number): XYZ => [a[0],y,a[1]]
   const deck = 0x9ca79c
   const slab = (edge: XZ[], bottom: number, top=0) => {
@@ -39,7 +43,7 @@ export function islandDeck({ stone, metal }: Pick<Kit, 'stone' | 'metal'>) {
         Math.hypot(a[0]-b[0],a[1]-b[1])/4,(top-bottom)/4)
     }
   }
-  slab([...front,...rear],-1.7,deckHeight)
+  slab([...front,...rearNear,...rearFar],-1.7,deckHeight)
   const foot=north-stairRun, end=side+stairRun
   slab([[neck.x0,spine.z1],[neck.x1,spine.z1],[neck.x1,foot],[neck.x0,foot]],-1)
   slab([[end,east.z0],[east.x1,east.z0],[east.x1,east.z1],[end,east.z1]],-1)
@@ -95,5 +99,6 @@ export function islandDeck({ stone, metal }: Pick<Kit, 'stone' | 'metal'>) {
   const sill = -19.58
   rail([[gateX,spine.z0],[throat.x0,spine.z0],[throat.x0,sill]])
   rail([[throat.x1,sill],[throat.x1,spine.z0],[spine.x1,spine.z0],[neck.x1,foot],...front,[end,east.z0],[bulkheadX,east.z0]])
-  rail([[bulkheadX,east.z1],[end,east.z1],...rear,[neck.x0,foot],[neck.x0,spine.z1],[gateX,spine.z1]])
+  rail([[bulkheadX,east.z1],[end,east.z1],...rearNear])
+  rail([...rearFar,[neck.x0,foot],[neck.x0,spine.z1],[gateX,spine.z1]])
 }

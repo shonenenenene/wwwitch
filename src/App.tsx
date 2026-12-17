@@ -2,13 +2,18 @@ import {
   Component, lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode,
 } from 'react'
 import { Controls, useMovement } from './shaft/Controls'
+import type { TreeInspection } from './shaft/bonsaiInspection'
 import { neutral, reset, spawn } from './shaft/motion'
 import { cartMovementEnabled, toggleCart } from './shaft/treeCart'
 import { nearby } from './shaft/home'
 import { layers } from './shaft/route'
+import { station04, stationLayer } from './shaft/station04'
 import { duration, type Mode } from './shaft/tour'
 import { Soundscape } from './shaft/audio'
+import type { VinylRecord, VinylSide } from './shaft/vinyl'
 import { Sheet, type Page } from './Sheet'
+import { RecordPicker } from './RecordPicker'
+import { createPickerPointerGate } from './shaft/pickerPointer'
 import { Start } from './intro/Start'
 import s from './App.module.css'
 
@@ -44,7 +49,19 @@ export default function App() {
   const [panel, setPanel] = useState<{ page: Page, inWorld: boolean, back?: Page } | null>(null)
   const page = panel?.page ?? null
   const [item, setItem] = useState<ReturnType<typeof nearby>>(null)
-  const [radio,setRadio] = useState(false)
+  const [{ record, readError }, setDeck] = useState<{ record: VinylRecord | null, readError: boolean }>({
+    record: null, readError: false,
+  })
+  const [picking, setPicking] = useState(false)
+  const [pickerLeaving, setPickerLeaving] = useState(false)
+  const [hovered, setHovered] = useState<string | null>(null)
+  const [arrivedSleeves, setArrivedSleeves] = useState(0)
+  const [side04, setSide04] = useState<VinylSide>('A')
+  const [turn04,setTurn04] = useState(0)
+  const pickerOpen = useRef(false)
+  const [treeInspection,setTreeInspection] = useState<TreeInspection>('outside')
+  const treeOpen = useRef(false)
+  const [pickerPointer] = useState(createPickerPointerGate)
   const [ready, setReady] = useState(false)
   const [found, setFound] = useState(false)
   const [failed, setFailed] = useState(false)
@@ -56,7 +73,9 @@ export default function App() {
   const [locked, setLocked] = useState(false)
   const [input] = useState(neutral)
   const [player] = useState(spawn)
-  const [sound] = useState(() => new Soundscape())
+  const [sound] = useState(() => new Soundscape((finished, failed) => {
+    setDeck(current => current.record === finished ? { record: null, readError: failed } : current)
+  }))
   const [tour] = useState({ time: 0, source: 'play' as 'play' | 'tour', seek: false })
   const slider = useRef<HTMLInputElement>(null)
   const stage = useRef<HTMLElement>(null)
@@ -67,30 +86,48 @@ export default function App() {
   const playing = mode === 'play'
   const touring = mode === 'tour' || (mode === 'pause' && tour.source === 'tour')
   const menu = mode === 'title' || mode === 'pause'
-  useMovement(input, playing)
+  const inspectingTree = treeInspection !== 'outside'
+  useMovement(input, playing && !picking && !inspectingTree)
 
   const lockMouse = useCallback(async () => {
     const target = stage.current
-    if (touch || !target?.requestPointerLock || document.pointerLockElement) return
+    if (pickerOpen.current || treeOpen.current || touch || !target?.requestPointerLock || document.pointerLockElement) return
     // После Esc браузер может отклонить даже явное «Продолжить».
     // При отказе оставляем доступными клик по сцене и обзор перетаскиванием.
     try { await target.requestPointerLock() }
     catch { /* Захват недоступен в этом браузере. */ }
   }, [touch])
 
+  const returnFromTree = useCallback(() => {
+    setTreeInspection(current => current === 'looking' ? 'returning' : current)
+    stage.current?.focus({preventScroll:true})
+  }, [])
+  const finishTreeInspection = useCallback(() => {
+    treeOpen.current = false
+    setTreeInspection('outside')
+  }, [])
   const pause = useCallback(() => {
+    if (treeOpen.current) finishTreeInspection()
+    setPickerLeaving(false)
+    if (pickerOpen.current) {
+      pickerOpen.current = false
+      setPicking(false)
+      setHovered(null)
+    }
     setMode(prev => {
       if (prev !== 'play' && prev !== 'tour' && prev !== 'landing') return prev
       interruptedLanding.current = prev === 'landing'
       return 'pause'
     })
     if (document.pointerLockElement) document.exitPointerLock()
-  }, [])
+  }, [finishTreeInspection])
   const noGraphics = useCallback(() => {
     pause()
+    sound.ejectRecord()
+    setDeck({ record: null, readError: false })
     setMode('title')
     setFailed(true)
-  }, [pause])
+  }, [pause, sound])
   const finish = useCallback(() => {
     tour.time = duration
     setLayer(3)
@@ -98,12 +135,18 @@ export default function App() {
     if (document.pointerLockElement) document.exitPointerLock()
   }, [tour])
 
+  function changeRecord(next: VinylRecord | null) {
+    // Сброс нужен и при отключённом звуке, когда микшер не получает кадры.
+    sound.ejectRecord()
+    setDeck({ record: next, readError: false })
+  }
   function home() {
+    if (treeOpen.current) finishTreeInspection()
     reset(player, input, 0)
     interruptedLanding.current = false
     tour.time = 0
     setFound(true)
-    setRadio(false)
+    changeRecord(null)
     setItem(null)
     setLayer(0)
     setMode('title')
@@ -118,9 +161,48 @@ export default function App() {
 
   function interact() {
     // Сразу после F подсказка предыдущего кадра ещё может показывать «Отпустить».
+    if (!playing || treeOpen.current) return
     const target=nearby(player.x,player.z,player.cart)
-    if (target === 'radio') setRadio(on=>!on)
-    else if (target && target !== 'rolling') open(target)
+    if (target === 'radio') {
+      if (!playing || pickerOpen.current) return
+      pickerOpen.current = true
+      input.forward = input.side = 0
+      input.run = input.jump = false
+      setHovered(null)
+      setPickerLeaving(false)
+      if(record?.id==='04')setSide04(record.side ?? 'A')
+      setTurn04(0)
+      setPicking(true)
+      if (document.pointerLockElement === stage.current) {
+        pickerPointer.releaseForPicker()
+        document.exitPointerLock()
+      }
+    } else if (target === 'tree') {
+      if (!player.grounded) return
+      treeOpen.current = true
+      input.forward = input.side = 0
+      input.run = input.jump = false
+      setTreeInspection('looking')
+      stage.current?.focus({preventScroll:true})
+    } else if (target === 'desk') open('desk')
+  }
+  function closePicker(relock = true) {
+    pickerOpen.current = false
+    setPicking(false)
+    setHovered(null)
+    setPickerLeaving(!reduced)
+    stage.current?.focus({preventScroll:true})
+    // Первый Esc только закрывает конверты. Повторный захват в том же
+    // нажатии браузер может воспринять как ещё один выход с паузой.
+    if (relock) void lockMouse()
+    else unlockedAt.current = -Infinity
+  }
+  function selectRecord(next: VinylRecord) {
+    if (next !== record) {
+      changeRecord(next)
+      sound.toggle(enabled && !hidden,next)
+    }
+    closePicker()
   }
   function closePanel() {
     if (panel?.back) setPanel({ page: panel.back, inWorld: panel.inWorld })
@@ -129,9 +211,9 @@ export default function App() {
   }
   function toggleAudio() {
     setAudio(!enabled)
-    sound.toggle(!enabled && mode !== 'pause')
+    sound.toggle(!enabled && !failed && mode !== 'pause', record)
   }
-  function start(next: 'play' | 'tour') {
+  function start(next: 'play' | 'tour', selected = record) {
     if (failed || !ready) return
     tour.source = next
     setPanel(null)
@@ -139,13 +221,13 @@ export default function App() {
       (mode === 'title' || (mode === 'pause' && interruptedLanding.current))
     setMode(deploy ? 'landing' : next)
     if (audio === undefined) setAudio(true)
-    sound.toggle(enabled)
+    sound.toggle(enabled, next === 'play' ? selected : null)
     stage.current?.focus({ preventScroll: true })
     if (next === 'play') lockMouse()
   }
 
   useEffect(() => {
-    if (!playing || touch || locked) return
+    if (!playing || picking || inspectingTree || touch || locked) return
     // Одна повторная попытка при быстром возврате. Пауза или смена режима отменяет её.
     const delay = unlockedAt.current + 1350 - performance.now()
     if (delay <= 0) return
@@ -153,13 +235,21 @@ export default function App() {
       if (document.hasFocus() && navigator.userActivation?.isActive) lockMouse()
     }, delay)
     return () => window.clearTimeout(retry)
-  }, [playing, touch, locked, lockMouse])
+  }, [playing, picking, inspectingTree, touch, locked, lockMouse])
 
   useEffect(() => {
     const changeLock = () => {
       const captured = document.pointerLockElement === stage.current
       setLocked(captured)
-      if (!captured) {
+      const shouldPause = pickerPointer.shouldPause(captured, pickerOpen.current)
+      if (captured && pickerOpen.current) {
+        // Асинхронный захват мог завершиться уже после открытия полки.
+        pickerPointer.releaseForPicker()
+        document.exitPointerLock()
+      } else if (!captured && treeOpen.current) {
+        unlockedAt.current = -Infinity
+        returnFromTree()
+      } else if (shouldPause) {
         unlockedAt.current = performance.now()
         setMode(prev => {
           if (prev !== 'play' && prev !== 'landing') return prev
@@ -180,15 +270,34 @@ export default function App() {
       document.removeEventListener('visibilitychange', visibility)
       window.removeEventListener('blur', pause)
     }
-  }, [pause])
+  }, [pause, pickerPointer, returnFromTree])
   useEffect(() => {
-    sound.toggle(!!audio && !hidden && page === null && mode !== 'pause')
-  }, [audio, hidden, page, mode, sound])
+    sound.toggle(!!audio && !failed && !hidden && page === null && mode !== 'pause')
+  }, [audio, failed, hidden, page, mode, sound])
   useEffect(() => () => sound.close(), [sound])
+  useEffect(() => {
+    if (!pickerLeaving) return
+    const timeout = window.setTimeout(() => setPickerLeaving(false), 350)
+    return () => window.clearTimeout(timeout)
+  }, [pickerLeaving])
 
   useEffect(() => {
     const key = (ev: KeyboardEvent) => {
       if (ev.repeat || ev.ctrlKey || ev.altKey || ev.metaKey || page !== null) return
+      if (pickerOpen.current) {
+        if (ev.code === 'Escape') {
+          ev.preventDefault()
+          closePicker(false)
+        } else if (ev.code === 'KeyM') toggleAudio()
+        return
+      }
+      if (treeOpen.current) {
+        if (ev.code === 'Escape' || ev.code === 'KeyE') {
+          ev.preventDefault()
+          returnFromTree()
+        } else if (ev.code === 'KeyM') toggleAudio()
+        return
+      }
       if (ev.code === 'KeyM') toggleAudio()
       if (ev.code === 'Escape') {
         if (mode === 'pause') start(tour.source)
@@ -198,7 +307,10 @@ export default function App() {
         if (mode === 'title' && failed) open('resume')
         else start(mode === 'title' ? 'play' : tour.source)
       }
-      if (playing && ev.code === 'KeyR') reset(player, input)
+      if (playing && ev.code === 'KeyR') {
+        reset(player, input)
+        changeRecord(null)
+      }
       if (playing && ev.code === 'KeyE') interact()
       if (cartMovementEnabled && playing && ev.code === 'KeyF') toggleCart(player)
     }
@@ -207,8 +319,8 @@ export default function App() {
   })
 
   const prompts = {
-    desk:'Стол инженера', shed:'Осмотреть верстак', tree:'Осмотреть бонсай', rolling:'Отпустить',
-    radio:radio ? 'Выключить радио' : 'Включить радио',
+    desk:'Стол инженера', tree:'Осмотреть бонсай', rolling:'Отпустить',
+    radio: readError ? 'Выбрать пластинку · запись не читается' : 'Выбрать пластинку',
   }
   const nav = <nav aria-label="Информация">
     <button onClick={() => open('resume')}>Резюме <Arrow diagonal/></button>
@@ -219,25 +331,28 @@ export default function App() {
     <span className={s.wave} aria-hidden="true">{[5, 11, 19, 9, 15, 7, 12].map(h => <i key={h} style={{height: h}}/>)}</span>
     Звук <span>{enabled ? 'Вкл' : 'Выкл'}</span>
   </button>
-  const location = <div className={s.sector}><i/> 0{layer} &nbsp;/&nbsp; {layers[layer]}</div>
+  const location = <div className={s.sector}><i/> {stationLayer(layer)} &nbsp;/&nbsp; {layers[layer]}</div>
 
   return (
     <main ref={stage} className={s.app} tabIndex={-1} data-play={!menu} data-ready={ready && !failed}
-      data-intro={mode === 'title' || mode === 'landing'} data-failed={failed} data-layer={layer}>
+      data-intro={mode === 'title' || mode === 'landing'} data-failed={failed} data-layer={layer} data-shelf-return={pickerLeaving || undefined}>
       {!failed && <SceneBoundary onError={noGraphics}>
         <Suspense fallback={null}>
-          <Scene mode={mode} input={input} player={player} sound={sound} radio={radio} reduced={reduced}
+          <Scene mode={mode} input={input} player={player} sound={sound} record={record} reduced={reduced}
+            picker={picking ? {hovered,side04,turn04} : undefined} onPickerArrival={setArrivedSleeves}
+            treeInspection={treeInspection} onTreeReturned={finishTreeInspection}
             found={found} onFound={() => setFound(true)}
             onLanded={() => {
               interruptedLanding.current = false
               setMode(prev => prev === 'landing' ? 'play' : prev)
             }}
             hidden={hidden || page !== null} onLayer={setLayer} onNearby={setItem} onReady={() => setReady(true)}
+            onEject={() => changeRecord(null)}
             onError={noGraphics} onFinish={finish} tour={tour} slider={slider}/>
         </Suspense>
       </SceneBoundary>}
       <div className={s.shade}/>
-      {playing && <>
+      {playing && !picking && !inspectingTree && <>
         <Controls input={input} touch={touch} lockMouse={lockMouse}/>
         <div className={s.crosshair}/>
         {item && <div className={s.interact}>
@@ -249,12 +364,8 @@ export default function App() {
             {!touch && <kbd>F</kbd>}{item==='rolling' ? 'Отпустить' : 'Катить'}
           </button>}
         </div>}
-        {!touch && (layer === 0 || !locked) && <div className={s.hints}>
-          {layer === 0 && (cartMovementEnabled && item==='rolling' ? 'WASD · Катить тележку　 ' : 'WASD · Движение　 Shift · Бег　 Пробел · Прыжок　 ')}
-          {locked ? 'Мышь · Обзор' : 'Обзор · Кликните по сцене или тяните мышью'}
-        </div>}
       </>}
-      {(playing || mode === 'tour') && <div className={s.hud}>
+      {((playing && !picking && !inspectingTree) || mode === 'tour') && <div className={s.hud}>
         <div>{location}
           {playing && layer === 0 && <div className={s.goal}>Поисковый робот · Найти инженера</div>}
         </div>
@@ -264,6 +375,12 @@ export default function App() {
           <button onClick={pause} aria-label="Пауза">{locked ? 'Esc' : 'Ⅱ'} &nbsp; Пауза</button>
         </div>
       </div>}
+      {playing && treeInspection === 'looking' && !locked &&
+        <button type="button" className={s.treeBack} aria-label="Выйти из осмотра" onClick={returnFromTree}>
+          <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+            <path d="M5 5l10 10M15 5 5 15"/>
+          </svg>
+        </button>}
       {touring && <input className={s.timeline} ref={slider} type="range" min="0" max={duration} step=".1"
         aria-label="Перемотка тура" defaultValue={tour.time} hidden={mode === 'pause'}
         onChange={e => { tour.time = e.currentTarget.valueAsNumber; tour.seek = true }}/>}
@@ -294,10 +411,13 @@ export default function App() {
             </button>}
           </div>
           {(mode === 'title' || mode === 'landing')
-            ? <div className={s.sector}><i/> Канал 01 &nbsp;/&nbsp; Дрон</div>
+            ? <div className={s.sector}><i/> Участок {station04} &nbsp;/&nbsp; Дрон</div>
             : location}
         </footer>
       </div>}
+      {(picking || pickerLeaving) && <RecordPicker record={record} leaving={!picking} arrived={arrivedSleeves} side04={side04}
+        onFlip={()=>{setSide04(side=>side==='A' ? 'B' : 'A');setTurn04(turn=>turn+1)}} enabled={enabled} onSound={toggleAudio}
+        onHover={setHovered} onSelect={selectRecord} onEject={()=>changeRecord(null)} onClose={()=>closePicker()}/>}
       {panel && <Sheet page={panel.page} touch={touch} paused={mode === 'pause'} inWorld={panel.inWorld}
         navigate={next => setPanel({ page: next, inWorld: panel.inWorld, back: panel.page === 'resume' ? 'resume' : undefined })}
         close={closePanel} play={() => start(mode === 'pause' ? tour.source : 'play')}

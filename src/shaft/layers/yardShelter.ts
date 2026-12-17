@@ -6,7 +6,7 @@ import { cabin } from '../home.ts'
 import { homeZ } from '../starter.ts'
 import { randomSequence } from '../random.ts'
 import { paper } from '../printAtlas.ts'
-import { dark, iron, steel, wire } from './machinery.ts'
+import { dark, iron, steel } from './machinery.ts'
 import { tarpPin, yardTarp } from './yardTarps.ts'
 
 const oxide=0x87523b
@@ -43,35 +43,34 @@ function braceTarp(m:Kit['metal'], cover:Cover, index:number) {
   }
 }
 
-// Несколько листов профиля на общей раме. Подкосы вынесены к стене,
-// перед столом и баком остаётся проход без стоек.
+// Три листа над техникой; крепления только на стене, без стоек в проходе.
 function workRoof({metal:m,photos}:Kit) {
   const c=workCover
   const edge=c.x-c.width/2
   const y=(v:number)=>c.height-.161*v/c.reach
   const p=(u:number,v:number,h=0):XYZ=>[edge+u,y(v)+h,c.z+v]
   const frame=0x49493e, rim=0x6c6151
-  const widths=[1.046,.947,1.116,1.04,.925,c.width-5.074]
-  const colours=[0x675949,0x535f5b,0x414f4b,0x76644b,0x54605c,0x545e58]
+  const widths=[1.04,1.119,c.width-2.159]
+  const colours=[0x76644b,0x54605c,0x545e58]
   let start=0
   for(const [i,w] of widths.entries()){
-    const reach=c.reach-[.03,0,.056,.034,.013,.067][i]
+    const reach=c.reach-[.034,.013,.067][i]
     const end=start+w
     const a=p(start,0),b=p(start,reach),d=p(end,reach),e=p(end,0)
     m.quad(a,e,d,b,colours[i])
-    photos.patchCorners(b,d,e,a,regions.tin,[0x90744f,0x798479,0x555f58,0x95836e,0x738780,0x6e7667][i])
+    photos.patchCorners(b,d,e,a,regions.tin,[0x95836e,0x738780,0x6e7667][i])
     m.beam(a,b,.034,frame)
     for(let j=1;j<=4;j++){
       const u=start+w*j/5
-      m.beam(p(u,0,.016),p(u,reach,.016),.021,i===3 ? 0x7a6048 : rim)
+      m.beam(p(u,0,.016),p(u,reach,.016),.021,i===0 ? 0x7a6048 : rim)
     }
-    m.box(edge+start+w/2,y(reach)-.019,c.z+reach,w,.053,.037,i===1||i===4 ? oxide : rim)
+    m.box(edge+start+w/2,y(reach)-.019,c.z+reach,w,.053,.037,i===1 ? oxide : rim)
     for(const k of [.1,.88])m.box(...p(start+w*k,reach-.114,.022),.041,.051,.041,steel)
     start=end
   }
   m.beam(p(c.width,0),p(c.width,c.reach-.065),.034,frame)
   for(const v of [.035,c.reach-.122])m.box(...p(c.width/2,v,-.049),c.width+.04,.099,.085,frame)
-  for(const u of [.057,1.996,3.892,c.width-.06]){
+  for(const u of [.057,.881,c.width-.881,c.width-.057]){
     const x=edge+u
     m.box(x,2.351,cabinBack+.121,.115,.475,.081,frame)
     m.beam(p(u,0,-.061),p(u,c.reach-.119,-.058),.054,frame)
@@ -115,10 +114,6 @@ export function yardShelter(kit:Kit) {
   for(let i=0;i<31;i++){
     const u=z+(rand()-.5)*.924
     b(face+.071,.458+rand()*.114,u,.014,rand()*.072+.012,.018+rand()*.048,oxide)
-  }
-  for(const sign of [-1,1]) {
-    const u=x-.304,v=z+sign*.309
-    wire(m,[[u,1.97,v],[u,2.329,v],[x-.59,2.329,v],[29.628,2.413,v]],.027,dark)
   }
 }
 

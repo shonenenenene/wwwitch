@@ -6,8 +6,10 @@ import { displayName } from '../profile'
 
 import { fadedCopy } from './printAtlas'
 import { treeSurface } from './layers/treeSurface'
+import { bookCover } from './layers/bookCover'
 import { garagePrints } from './layers/garagePrints'
 import { randomSequence } from './random'
+import { station04 } from './station04'
 
 function surface(size: number) {
   const canvas = document.createElement('canvas')
@@ -130,10 +132,13 @@ function stencil(lighting: Lighting, number: string) {
   return material(lighting, ctx)
 }
 
-export function yardMaterials(lighting: Lighting, atlas: Texture, paperAtlas: Texture) {
+export function yardMaterials(lighting: Lighting, atlas: Texture, paperAtlas: Texture,
+  clockPortrait: HTMLImageElement | null, bookPortrait: HTMLImageElement | null) {
   const photos=material(lighting)
   photos.map=atlas
-  const posters=material(lighting,garagePrints())
+  const page=garagePrints(clockPortrait)
+  bookCover(page,bookPortrait)
+  const posters=material(lighting,page)
   posters.map!.generateMipmaps=true
   posters.map!.minFilter=NearestMipmapLinearFilter
   const paper=material(lighting)
@@ -197,6 +202,6 @@ export function makeMaterials() {
   return {
     lighting, leaves, canvas: material(lighting), terminal: material(lighting, screen), plain: material(lighting), stone: material(lighting, concreteSurface(), true),
     castConcrete: material(lighting, transferConcreteSurface(), true),
-    numbers: ['01', '02', '03'].map(n => stencil(lighting, n)),
+    numbers: [station04, '02', '03'].map(n => stencil(lighting, n)),
   }
 }

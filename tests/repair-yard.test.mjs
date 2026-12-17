@@ -16,11 +16,11 @@ const walk=(p,x,z)=>{
   }
   assert.fail('Unable to walk to '+[x,z]+' from '+[p.x,p.z])
 }
-test('Из дома к верстаку можно пройти через развёрнутую дверь, через стену он недоступен',()=>{
+test('К верстаку можно пройти через дверь, но отдельного действия нет',()=>{
   const p=spawn()
   const at=z=>pivotPoint(shed,shed.x,z)
   for(const [x,z] of [[homeX,-3.15],at(shedFront-2),at(shed.z+.55)]) walk(p,x,z)
-  assert.equal(nearby(p.x,p.z),'shed')
+  assert.equal(nearby(p.x,p.z),null)
   for(let i=0;i<240;i++) step(p,{...neutral(),forward:1,yaw:Math.PI+shed.yaw},1/120)
   const [u,v]=pivotPoint(shed,p.x,p.z,true)
   assert.ok(Math.abs(u-shed.x)<.18)
@@ -50,7 +50,8 @@ test('Уголок бонсая доступен с крыльца, путь н�
 test('Оборудование не перекрывает обход с обеих сторон гаража и дома',()=>{
   const p=spawn()
   for (const [x,z] of [[25,-3.3],[16.6,-3.3],[15,-1.7],[14.5,1.3],[15.1,3.8],
-    [15.32,5.75],[16.4,6.6],[21,6.6],[28,6.6],[32.6,4],[33,0],[32.8,-5],[25,-5]]) walk(p,x,z)
+    [15.32,5.75],[16.4,6.6],[21,6.6],[28,6.6],[32.6,4],[33,0],
+    [32.8,-5],[32.8,-6.5],[25,-6.5],[25,-5]]) walk(p,x,z)
   assert.ok(yardProps.board[2]<.5)
 })
 
@@ -60,10 +61,22 @@ test('От прежнего контейнера до места бура за �
     [16.51,5.08],[17.925,4.987],[20.16,5.4]]) walk(p,x,z)
 })
 
+test('Свободны обход новой стоянки компрессора и бура и подход к бакам за шинами',()=>{
+  const p=spawn()
+  for (const [x,z] of [[25,-3.3],[16.6,-3.3],[15,-1.7],[14.5,1.3],[15.1,3.8],
+    [16.51,5.08],[17.925,4.987],[20.16,5.4],[22.03,5.12],[23.39,5.34],
+    [23.38,6.21],[26.98,6.21],[27.92,5.22],[28.89,5.22],[29.98,4.39]]) walk(p,x,z)
+})
+
 test('К лотку можно подойти, пройти вдоль ограждения и выйти к лавке',()=>{
   const {x,z,width,depth}=yardTree
   const at=(u,v)=>pivotPoint(yardTree,x+u,z+v)
-  assert.ok(x<27.2 && Math.hypot(x-homeX,z)<3.5)
+  assert.ok(x>homeX+5.5 && z< -4 && Math.hypot(x-homeX,z)<7.8,
+    'Бонсай у выхода к Востоку-3, сбоку от дорожки к гермоблоку')
+  for(const u of [-width/2,width/2]) for(const v of [-depth/2,depth/2]){
+    const [px,pz]=at(u,v)
+    assert.ok(starterFloor(px,pz) && pz< -2.44 && px<32.5,'У лотка остаётся проход с двух сторон')
+  }
   const p=spawn()
   for(let i=0;i<=7;i++) assert.equal(nearby(homeX,-i),null)
   walk(p,homeX,z)

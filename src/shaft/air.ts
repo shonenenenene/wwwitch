@@ -66,30 +66,55 @@ export function makeSky(lighting: ReturnType<typeof lightingUniforms>) {
   return sky
 }
 
-export function lights(positions: XYZ[], red: boolean) {
+export function lights(positions: XYZ[], red: boolean, amber: XYZ[] = []) {
   const geometry = new BufferGeometry()
-  geometry.setAttribute('position', new Float32BufferAttribute(positions.flat(), 3))
+  // Сигнальные фонари опор и красные огни шахты — один пакет точек.
+  const points = positions.concat(amber)
+  geometry.setAttribute('position', new Float32BufferAttribute(points.flat(), 3))
+  // Для янтарных линз атрибут задаёт пик яркости; ноль оставляет обычный огонь шахты.
+  geometry.setAttribute('amber', new Float32BufferAttribute(new Float32Array(points.length).fill(.57,positions.length), 1))
   const material = new ShaderMaterial({
-    uniforms: { height: { value: 500 }, clock: { value: 0 }, red: { value: red } },
+    uniforms: { height: { value: 500 }, clock: { value: 0 }, red: { value: red }, garden: { value: 1 } },
     vertexShader: `
-      uniform float height, clock;
+      uniform float height, clock, garden;
       uniform bool red;
-      varying float power;
+      attribute float amber;
+      varying float power, scatter;
+      varying vec3 tint;
       void main() {
         vec4 mv = modelViewMatrix * vec4(position,1.);
         gl_Position = projectionMatrix * mv;
         gl_PointSize = clamp(height*1.9/max(-mv.z,.1), 3., 220.);
+        scatter = 0.;
         power = (1.-smoothstep(4., 142., -mv.z));
-        if(red) power *= .17 + .83*smoothstep(-.12,.24,sin(position.z*14.+clock*2.7));
+        tint = red ? vec3(1.,.105,.018) : vec3(.8,.88,1.);
+        if (amber > 0.) {
+          float range = length(mv.xyz);
+          scatter = smoothstep(30.,124.,range);
+          // У линзы остаётся тёплый накал между импульсами. Вдали свет
+          // переходит из точечного ядра в более широкий ореол в облаках.
+          float phase = clock*1.07 + position.z*.084 + position.x*.021;
+          float pulse = smoothstep(.62,.99,sin(phase));
+          float idle = mix(.33,.61,scatter);
+          power = garden*amber*mix(1.,.69,scatter)*mix(idle,1.,pulse)
+                  *(1.-smoothstep(160.,224.,range));
+          gl_PointSize = clamp(height*(2.45/max(range,1.)+.075*scatter),10.,180.);
+          tint = mix(vec3(1.,.34,.04),vec3(1.,.46,.16),scatter);
+        } else if(red) power *= .17 + .83*smoothstep(-.12,.24,sin(position.z*14.+clock*2.7));
       }
     `,
     fragmentShader: `
-      varying float power;
-      uniform bool red;
+      varying float power, scatter;
+      varying vec3 tint;
       void main() {
         float r = length(gl_PointCoord-.5)*2.;
         float halo = pow(max(1.-r,0.),4.);
-        gl_FragColor = vec4(red ? vec3(1.,.105,.018) : vec3(.8,.88,1.),power*(halo*.95+1.-smoothstep(.05,.12,r)));
+        float lamp = halo*.95+1.-smoothstep(.05,.12,r);
+        if (scatter > 0.) {
+          float fog = 1.05*exp(-44.*r*r)+.34*exp(-6.8*r*r);
+          lamp = mix(lamp,fog,scatter);
+        }
+        gl_FragColor = vec4(tint,power*lamp);
       }
     `,
     transparent: true, depthWrite: false, blending: AdditiveBlending,

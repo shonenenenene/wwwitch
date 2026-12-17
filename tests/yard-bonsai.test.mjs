@@ -1,11 +1,13 @@
-import { deckHeight } from '../src/shaft/starter.ts'
+import { deckHeight, homeX } from '../src/shaft/starter.ts'
+import { lift } from '../src/shaft/route.ts'
+import { print } from '../src/shaft/layers/garagePrints.ts'
 import { yardWind } from '../src/shaft/layers/yardWind.ts'
 import { frameHeight } from '../src/shaft/layers/treeWheels.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Box3, DoubleSide, Group, MeshBasicMaterial, Raycaster, Vector3 } from 'three'
 import { Batch } from '../src/shaft/batch.ts'
-import { yardTree, pivotPoint } from '../src/shaft/repairYard.ts'
+import { yardTree, seatPivot, yardProps, pivotPoint } from '../src/shaft/repairYard.ts'
 import { yardBonsai } from '../src/shaft/layers/yardBonsai.ts'
 import { droneView, flightDuration, landingDuration } from '../src/intro/flight.ts'
 
@@ -41,6 +43,30 @@ test('Лоток и ограждение помещаются в габарит�
   assert.ok(hit(.54,0,2,0,-1,0).y>.55)
 })
 
+test('Светлая потёртость остаётся на коре, но плавно сходится со стволом',()=>{
+  const {color,position:p}=tree.children[0].geometry.attributes
+  const samples=new Map()
+  // Первые 39 рядов по 24 четырёхугольника — непрерывная кора ствола.
+  let darkest=1,lightest=0
+  for(let i=0;i<39*24*4;i++){
+    const vertex=[p.getX(i),p.getY(i),p.getZ(i)].map(n=>n.toFixed(5)).join(',')
+    const rgb=[color.getX(i),color.getY(i),color.getZ(i)]
+    if(samples.has(vertex)) assert.deepEqual(rgb,samples.get(vertex),'У соседней грани тот же цвет на стыке')
+    else samples.set(vertex,rgb)
+    darkest=Math.min(darkest,rgb[0]); lightest=Math.max(lightest,rgb[0])
+  }
+  assert.ok(lightest-darkest>.13 && lightest<.52,'Пятно читается, но не такое белое, как бумага')
+})
+
+test('По обеим сторонам укрытия под перекладинами свернуты защитные шторы',()=>{
+  const up=new Vector3(0,1,0)
+  for(const s of [-1,1]) for(const v of [-.47,.05,.48]){
+    const ray=new Raycaster(new Vector3(x+s*1.234,2.7,z+v),up,0,.47)
+    const stop=ray.intersectObject(planter)[0]?.point?.y
+    assert.ok(stop>2.86 && stop<3.12,'Рулон проходит вдоль боковой перекладины, не над входом')
+  }
+})
+
 test('Дерево наклонено влево у основания, нижняя лапа растёт вправо, крона не касается крыши',()=>{
   const {min,max}=new Box3().setFromObject(tree)
   assert.ok(max.y>2.65 && max.y<2.97 && min.y>.5)
@@ -58,7 +84,7 @@ test('Дерево наклонено влево у основания, нижн
 test('Ограждение и крона не перекрывают камеру дрона и линию высадки', () => {
   const corner=pivotPoint(yardTree,0,0)
   const group=new Group()
-  group.add(tree,planter)
+  group.add(tree.clone(),planter.clone())
   group.position.set(corner[0],frameHeight+deckHeight,corner[1])
   group.rotation.y=yardTree.yaw
   const b = new Box3().setFromObject(group).expandByScalar(.24)
@@ -69,6 +95,41 @@ test('Ограждение и крона не перекрывают камер�
     ]) assert.ok(frame.x>b.max.x || frame.x<b.min.x || frame.y>b.max.y ||
       frame.y<b.min.y || frame.z>b.max.z || frame.z<b.min.z)
   }
+})
+
+test('Из центра дорожки видны вход и середина лавки, а табличка повёрнута к лифту',()=>{
+  const rig=new Group()
+  rig.add(tree.clone(),planter.clone())
+  const [u,v]=pivotPoint(yardTree,0,0)
+  rig.position.set(u,frameHeight,v)
+  rig.rotation.y=yardTree.yaw
+  rig.updateMatrixWorld(true)
+  const eye=new Vector3(homeX,1.7,-10.55)
+  for(const target of [new Vector3(homeX,1.2,0),new Vector3(seatPivot.x,.9,seatPivot.z)]){
+    const ray=new Raycaster(eye,target.clone().sub(eye).normalize(),0,eye.distanceTo(target))
+    assert.equal(ray.intersectObject(rig).length,0,'Ограждение закрывает обзор с дорожки')
+  }
+  const front=new Vector3(0,0,1).transformDirection(rig.matrixWorld)
+  assert.ok(front.angleTo(new Vector3(-x,0,-lift.portal-z))<.03)
+})
+
+test('У ФЛОРА-11 не растянута этикетка, под прибором три выпуклые клавиши',()=>{
+  const probe=(dx,h)=>new Raycaster(new Vector3(x+dx,h,z+1),new Vector3(0,0,-1)).intersectObject(planter)[0]
+  const [l,t,r,b]=print.specimen
+  const label=probe(-.119,.408)
+  assert.ok(Math.abs(label.uv.x*1024-(l+r)/2)<1 && Math.abs((1-label.uv.y)*1024-(t+b)/2)<1)
+  const {position:p}=label.object.geometry.attributes
+  const size=new Box3().setFromPoints(
+    [label.face.a,label.face.b,label.face.c].map(i=>new Vector3().fromBufferAttribute(p,i))
+  ).getSize(new Vector3())
+  assert.ok(Math.abs(size.x/size.y-(r-l)/(b-t))<.05)
+  const eye=new Vector3(x,1.7-frameHeight,z+1.14)
+  for(const u of [-.49,-.119,.25])for(const h of [.346,.47]){
+    const target=new Vector3(x+u,h,label.point.z)
+    const [hit]=new Raycaster(eye,target.sub(eye).normalize()).intersectObject(planter)
+    assert.equal(hit.object,label.object,'Борт не должен закрывать надпись от стоящего игрока')
+  }
+  for(const u of [.407,.479,.551])assert.ok(probe(u,.337).point.z>z+.65)
 })
 
 test('Кора и хвоя имеют собственные текстурные координаты, ткань отделена от рамы',()=>{
@@ -101,4 +162,12 @@ test('Порывы общие у брезента и хвои, при умень
   assert.equal(a.windTime.value,1.7)
   wind.update(2,true)
   assert.equal(a.gust.value,0)
+})
+
+test('Между лавкой и бонсаем свободно больше полутора метров для прохода',()=>{
+  const front=seatPivot.z-yardProps.seat[3]/2
+  for(const i of [-1,1]) for(const j of [-1,1]){
+    const [u,v]=pivotPoint(yardTree,x+i*width/2,z+j*depth/2)
+    assert.ok(front-v>1.5 && u>homeX+1.6)
+  }
 })
