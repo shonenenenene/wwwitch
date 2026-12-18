@@ -1,6 +1,7 @@
 import type { TreeCart } from './treeCart.ts'
 import type { Weather } from './journey'
 import type { Camera } from 'three'
+import { playPlatformDollGreeting } from './platformDollVoice.ts'
 import { DarkZoneAudio, type DarkAudioFrame, type DarkCue } from './darkZoneAudio.ts'
 import { liftCrossfade, YardAudio } from './yardAudio.ts'
 import type { VinylRecord } from './vinyl.ts'
@@ -97,6 +98,10 @@ export class Soundscape {
 
   darkCue(kind:DarkCue, point?:Readonly<{x:number,z:number}>) {
     if (this.playing) this.darkZone?.cue(kind,point)
+  }
+
+  dollGreeting(camera:Camera, where:{x:number,y:number,z:number}) {
+    if (this.playing && this.ctx && this.master) playPlatformDollGreeting(this.ctx,this.master,camera,where)
   }
 
   private init() {

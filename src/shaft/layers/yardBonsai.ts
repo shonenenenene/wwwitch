@@ -78,7 +78,7 @@ function controlPanel(m:Batch,posters:Batch){
   m.box(u,.414,z+.547,.249,.266,.144,0x3e4946)
   m.box(u,.451,z+.621,.22,.137,.011,iron)
   posters.patch([u,.451,z+.629],[.206,0,0],[0,.123,0],print.gauge)
-  m.beam([u,.397,z+.633],[u+.04,.481,z+.633],.0026,0x2a2520)
+  m.beam([u,.397,z+.633],[u+.028,.486,z+.633],.00225,0x2a2520)
   drum(m,2,u,.397,z+.634,.009,.007,zinc,iron)
   for(const s of [-1,1])m.box(u+s*.107,.532,z+.622,.014,.014,.008,zinc)
   const buttons=[0x4f896c,0xcfab61,0xaf4934]

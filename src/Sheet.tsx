@@ -1,7 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { displayName, jobs, links, records } from './profile'
 import { Desk, Report } from './FieldNotes'
-import { cartMovementEnabled } from './shaft/treeCart'
 import { station04 } from './shaft/station04'
 import s from './Sheet.module.css'
 
@@ -93,7 +92,7 @@ export function Sheet({ page, touch, paused, close, play, navigate, inWorld, pre
             ['ЛКМ', 'Клик — оставить светоч у ног. Для дальнего броска зажмите кнопку и отпустите'],
             ['Shift в воде', 'Дать полную тягу двигателя'],
             ['В воде', 'Плыть по взгляду; пробел вверх, C вниз'],
-            ...(cartMovementEnabled() ? [['F', 'Взяться за тележку с бонсаем или отпустить её. Идите с помощью WASD. Тележка повернёт вслед за вами.']] : []),
+            ['F', 'Взяться за тележку с бонсаем или отпустить её. Идите с помощью WASD. Тележка повернёт вслед за вами.'],
             ['R', 'Вернуться на площадку'], ['M', 'Переключить звук'], ['Esc', 'Пауза и меню'],
           ]).map(([key, text]) => <div key={key}><dt>{key}</dt><dd>{text}</dd></div>)}</dl>
           <button className={s.action} onClick={play}>{paused ? 'Продолжить' : 'Высадить робота'} →</button>

@@ -2,9 +2,10 @@ import { BufferGeometry, DynamicDrawUsage, Float32BufferAttribute, Mesh, type Ma
 import type { Batch, XYZ } from '../batch.ts'
 import { cabin } from '../home.ts'
 import { homeX, homeZ, spineZ, deckHeight } from '../starter.ts'
-import { pivotPoint, repairShedSite, shedFront, yardProps, yardTree } from '../repairYard.ts'
+import { pivotPoint, repairShedSite, shedFront, yardProps, yardTree, type Pivot } from '../repairYard.ts'
 import { towerFeeds } from './transmissionTower.ts'
 import { breeze, hangingLine } from '../yardLife.ts'
+import { treeLead } from './treeLead.ts'
 
 // Щит стоит под брезентом. Стойка висит на его боковых кронштейнах,
 // провод огибает кромку тента снаружи и заканчивается во вводе на боковине.
@@ -57,6 +58,7 @@ export function yardWind(metal:Batch,wireMaterial:Material,foliage:Material,canv
   const {head,feed}=gantry(metal,homeX-4.18)
   const right=gantry(metal,homeX+4.43)
   const pole=cabinetPole(metal)
+  const lead=treeLead(pole,wireMaterial)
   metal.box(x,3.737,z,.092,1.53,.092,0x535348)
   for(const [u,v,w] of [mast,aerial,feed])metal.box(u,v,w,.132,.102,.124,0x958365)
   const spans:[XYZ,XYZ,number,number?][]=[
@@ -90,6 +92,7 @@ export function yardWind(metal:Batch,wireMaterial:Material,foliage:Material,canv
   geometry.setAttribute('color',new Float32BufferAttribute(colors,3))
   geometry.setIndex(indices)
   const wires=new Mesh(geometry,wireMaterial)
+  wires.add(lead.mesh)
   const gust={value:0},clock={value:0}
   const grade=foliage.onBeforeCompile
   foliage.customProgramCacheKey=()=> 'ps1-yard-leaves'
@@ -112,7 +115,7 @@ export function yardWind(metal:Batch,wireMaterial:Material,foliage:Material,canv
        transformed.z+=needles*gust*.044*cos(phase*.72);`)
   }
 
-  // Координаты до переноса тележки. Кромки крыши, боковой узел и точка намотки заднего полотна закреплены.
+  // Координаты относительно рамы. На перегибе и у двух завязок ткань неподвижна.
   const canvasGrade=canvas.onBeforeCompile
   canvas.customProgramCacheKey=()=> 'ps1-tree-tarp'
   canvas.onBeforeCompile=(shader,renderer)=>{
@@ -122,23 +125,24 @@ export function yardWind(metal:Batch,wireMaterial:Material,foliage:Material,canv
       '#include <begin_vertex>',
       `#include <begin_vertex>
        vec3 p=position-vec3(${yardTree.x},0.,${yardTree.z});
-       float wave=sin(3.2*windTime+5.*p.z-4.1*p.y);
-       float ripple=sin(6.7*windTime-9.*p.z+3.1*p.x);
-       float roof=smoothstep(-1.24,-.8,p.x)*(1.-smoothstep(-.57,-.11,p.x))
-                  *(1.-smoothstep(.15,.55,abs(p.z)));
-       float sideFlap=(1.-smoothstep(-1.15,-1.,p.x))*(1.-smoothstep(2.4,3.24,p.y))*smoothstep(-.56,-.27,p.z)
-                      *(1.-smoothstep(.06,.258,p.z));
-       float rearFlap=(1.-smoothstep(-.70,-.666,p.z))*(1.-smoothstep(2.67,2.96,p.y))
-                      *(.6+.4*(1.-smoothstep(.8,1.18,abs(p.x))));
-       transformed.y+=gust*(roof*(.052+.046*wave+.019*ripple)+(.031*sideFlap+.012*rearFlap)*ripple);
-       transformed.x-=gust*sideFlap*(.05+.054*wave+.032*ripple);
-       transformed.z+=gust*(sideFlap*.03*wave-rearFlap*(.007+.012*wave+.006*ripple));`)
+       float wave=sin(3.2*windTime+5.*p.z+3.7*p.y);
+       float ripple=sin(6.7*windTime-9.*p.z+5.1*p.y);
+       float roof=smoothstep(-1.28,-.85,p.x)*(1.-smoothstep(.18,.62,abs(p.z)));
+       float flap=(1.-smoothstep(-1.33,-1.29,p.x))*(1.-smoothstep(.42,3.25,p.y));
+       float rear=(1.-smoothstep(-.734,-.68,p.z))*smoothstep(-1.35,-1.12,p.x)
+                  *(1.-smoothstep(2.07,3.24,p.y));
+       float fold=sin(3.2*windTime+6.*p.x+4.*p.y);
+       float billow=.15+.105*wave+.043*ripple;
+       transformed.x-=gust*flap*billow;
+       transformed.y+=gust*(roof*(.054+.042*wave+.017*ripple)+flap*(.23*billow+.018*ripple)+rear*.027*fold);
+       transformed.z+=gust*(flap*(.058*wave+.021*ripple)-rear*(.091+.067*fold+.022*ripple));`)
   }
 
   const point:XYZ=[0,0,0]
-  return {wires,update(t:number,reduced:boolean) {
+  return {wires,update(t:number,reduced:boolean,cart?:Pivot) {
     const power=reduced ? 0 : breeze(t)
-    if(reduced && gust.value===0)return
+    const payout=lead.update(cart,power*Math.sin(t*1.81))
+    if(reduced && gust.value===0)return payout
     gust.value=power
     clock.value=t
     for(const {a,b,sag,first,ring} of nodes) {
@@ -152,5 +156,6 @@ export function yardWind(metal:Batch,wireMaterial:Material,foliage:Material,canv
       }
     }
     position.needsUpdate=true
+    return payout
   }}
 }

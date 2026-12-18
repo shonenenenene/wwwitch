@@ -6,7 +6,9 @@ import { drain, smooth, stairTop, end, lift, waterfall, sections, routeAt } from
 import type { Weather } from './journey'
 import { waterFeatures } from './water'
 import { yardWind } from './layers/yardWind'
-import { groundedLitter, yardLitter } from './layers/yardLitter'
+import { yardLitter } from './layers/yardLitter'
+import { mountServiceLanding } from './layers/serviceLanding'
+import { serviceMaxZ } from './serviceWalk'
 import { yardLight } from './layers/yardLight'
 import { lineInMist } from './layers/lineInMist'
 import { courtyard } from './layers/courtyard'
@@ -15,6 +17,7 @@ import { sectorSigns } from './sectorSigns'
 import { homeX, homeZ, deckHeight } from './starter'
 import type { Garage } from './garage'
 import { mountCart } from './layers/treeWheels'
+import { mountCableReel } from './layers/treeShelter'
 import type { TreeCart } from './treeCart'
 import { yardBonsai } from './layers/yardBonsai'
 import { diagnosticCart } from './layers/rearYardProps'
@@ -128,17 +131,22 @@ export function buildShaft(atlas: CabinAtlas, model: Garage, room: BufferGeometr
     return group
   }
   const line=lineInMist()
-  zone(-30, 76, 0, kit=>courtyard(kit,line)).add(line.mesh(mats.lighting))
+  // Keep the island and pylon visible from the full-width service level.
+  const starterNear=Math.min(-30, -serviceMaxZ - 3)
+  const courtyardZone=zone(starterNear, 76, 0, kit=>courtyard(kit,line))
+  courtyardZone.add(line.mesh(mats.lighting))
+  const serviceLanding=mountServiceLanding(courtyardZone,mats.plain,mats.porcelain)
+  let serviceLamp=false
   // Общая высота для строений, мелких предметов и пятен света во дворе.
   const island=new Group()
   island.position.y=deckHeight
   root.add(island)
   island.add(yardLight())
-  const transfer = zone(-30, lift.exit + 1, 0, upperTransfer, mats.castConcrete)
+  const transfer = zone(starterNear, lift.exit + 1, 0, upperTransfer, mats.castConcrete)
   transfer.add(...sectorSigns(mats.lighting))
   // Собираем мастерскую, лавку и тележку в собственных осях. Тот же поворот у коллизий.
   function place(pivot: Pivot, build: (kit: Kit) => void) {
-    const group = zone(-30, lift.exit + 1, 0, build)
+    const group = zone(starterNear, lift.exit + 1, 0, build)
     const [x,z] = pivotPoint(pivot,0,0)
     group.position.set(x,0,z)
     island.add(group)
@@ -154,7 +162,7 @@ export function buildShaft(atlas: CabinAtlas, model: Garage, room: BufferGeometr
   garage.add(new Mesh(stone,mats.stone),new Mesh(metal,mats.plain),
     new Mesh(photos,yard.photos),new Mesh(posters,yard.posters))
   island.add(garage)
-  zones.push({group:garage,near:-30,far:lift.exit+1})
+  zones.push({group:garage,near:starterNear,far:lift.exit+1})
   const updateGarage=garageLight(garage,model.bulbs,model.dial,yard.posters)
   place(cartPivot, kit => {
     diagnosticCart(kit)
@@ -164,6 +172,7 @@ export function buildShaft(atlas: CabinAtlas, model: Garage, room: BufferGeometr
   const tree=place(yardTree,kit=>yardBonsai(kit,cloth))
   cloth.attach(tree,mats.canvas)
   const moveTree=mountCart(tree,mats.plain)
+  const turnReel=mountCableReel(tree,mats.plain)
   const tail=new Batch()
   const bench=place(seatPivot, kit => {
     salvageBench(kit,tail)
@@ -172,17 +181,16 @@ export function buildShaft(atlas: CabinAtlas, model: Garage, room: BufferGeometr
   const updateScarf=mountScarf(bench,tail,mats.plain)
   const fittings=new Batch()
   const wind=yardWind(fittings,mats.plain,mats.leaves,mats.canvas)
-  const court=zone(-30, lift.exit + 1, 0, kit => {
+  const court=zone(starterNear, lift.exit + 1, 0, kit => {
     livedInYard(kit)
     looseTools(kit)
     serviceCourt(kit)
-    groundedLitter(kit.metal)
   })
   fittings.attach(court,mats.plain)
   const litter=yardLitter(mats.plain)
   court.add(wind.wires,litter.mesh)
   island.add(court)
-  const home = zone(-30, 76, 0, () => {})
+  const home = zone(starterNear, 76, 0, () => {})
   island.add(home)
   home.position.set(homeX,0,homeZ)
   home.add(cabin)
@@ -190,7 +198,7 @@ export function buildShaft(atlas: CabinAtlas, model: Garage, room: BufferGeometr
   const clock=cabinClock()
   const wallClock=garageClock(yard.posters.map,model.clockPortrait)
   home.add(clock.mesh)
-  const station = zone(-30, 250, 0, liftShaft)
+  const station = zone(starterNear, 250, 0, liftShaft)
   const chargeGlass = new MeshBasicMaterial({vertexColors:true, color:0xb8a290, toneMapped:false})
   const updateCar = mountLiftCar(station,mats.plain,chargeGlass)
   const landing = zone(lift.entry, 69, 0, landingHall, mats.shaftConcrete)
@@ -222,6 +230,8 @@ export function buildShaft(atlas: CabinAtlas, model: Garage, room: BufferGeometr
   root.add(sky, ...beacons, motes, water.root,arc.mesh,stormSpan.mesh)
   return {
     root,
+    updateBroom: litter.broomFrame,
+    setServiceLamp(on:boolean) { serviceLamp=on },
     ripple: water.ripple,
     recordLighting: mats.lighting,
     flareCollision,
@@ -231,6 +241,7 @@ export function buildShaft(atlas: CabinAtlas, model: Garage, room: BufferGeometr
       updateCar(w)
       for (const z of zones) z.group.visible = z.near <= s && s <= z.far
       island.visible=home.visible || court.visible
+      if(courtyardZone.visible) serviceLanding.update(time,reduced,serviceLamp)
       if(home.visible || garage.visible){
         const now=new Date()
         if(home.visible)clock.update(time,reduced,now)
@@ -239,7 +250,8 @@ export function buildShaft(atlas: CabinAtlas, model: Garage, room: BufferGeometr
       if(court.visible) {
         moveTree(cart)
         updateScarf(time,reduced)
-        wind.update(time,reduced)
+        const payout=wind.update(time,reduced,cart)
+        turnReel(payout)
         litter.update(time,reduced)
         updateGarage(time,reduced,record,motion)
       }

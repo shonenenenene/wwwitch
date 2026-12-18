@@ -107,6 +107,7 @@ export class YardAudio {
   private speakerTone:BiquadFilterNode
   private vinylRoom:ReturnType<typeof vinylRoom>
   readonly turntable:Turntable
+  private stylusHiss:GainNode
   private leaves:BiquadFilterNode
   private nextCreak=5
   private away=false
@@ -123,15 +124,24 @@ export class YardAudio {
     this.speakerTone.frequency.value=18500
     this.speakerTone.connect(this.speaker.input)
     this.vinylRoom=vinylRoom(ctx,this.speakerTone)
-    this.turntable=new Turntable(ctx,this.vinylRoom.input,onFinish)
+    // The worn master of 09 already contains its own colour and noise. Both paths
+    // meet before distance, head direction, lift crossfade and the master fader.
+    const original=ctx.createGain()
+    original.gain.value=10**(1.5/20)
+    original.connect(this.speakerTone)
+    this.stylusHiss=ctx.createGain()
+    this.stylusHiss.gain.value=.015
+    this.turntable=new Turntable(ctx,record=>{
+      const raw=record.id==='09'
+      this.stylusHiss.gain.setTargetAtTime(raw ? 0 : .015,ctx.currentTime,.015)
+      return raw ? original : this.vinylRoom.input
+    },onFinish)
     this.leaves=band(ctx,3100,1.3,this.rustle.input)
     const source=ctx.createBufferSource()
     source.buffer=air
     source.loop=true
     source.connect(this.leaves)
-    const hiss=ctx.createGain()
-    hiss.gain.value=.015
-    source.connect(hiss).connect(band(ctx,1700,.73,this.speaker.input))
+    source.connect(this.stylusHiss).connect(band(ctx,1700,.73,this.speaker.input))
     source.start(0,1.9)
 
     this.substation=emitter(ctx,outdoor)

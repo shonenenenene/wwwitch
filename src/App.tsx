@@ -4,7 +4,10 @@ import {
 import { Controls, useMovement } from './shaft/Controls'
 import type { TreeInspection } from './shaft/bonsaiInspection'
 import { neutral, reset, spawn, liftPanel, selectLiftFloor } from './shaft/motion'
-import { cartMovementEnabled, reachableItem, toggleCart } from './shaft/treeCart'
+import { toggleCart } from './shaft/treeCart'
+import { yardAction } from './shaft/yardActions'
+import { useBroom } from './shaft/yardSweeping'
+import { platformDollCaptionSeconds, platformDollGreeting } from './shaft/platformDollEncounter'
 import { layers } from './shaft/route'
 import { station04, stationLayer } from './shaft/station04'
 import { duration, type Mode } from './shaft/tour'
@@ -51,7 +54,15 @@ export default function App() {
   const [mode, setMode] = useState<Mode>('title')
   const [panel, setPanel] = useState<{ page: Page, inWorld: boolean, back?: Page } | null>(null)
   const page = panel?.page ?? null
-  const [item, setItem] = useState<ReturnType<typeof reachableItem>>(null)
+  const [item, setItem] = useState<ReturnType<typeof yardAction>>(null)
+  const [dollCaption,setDollCaption] = useState(false)
+  const dollTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  useEffect(() => () => { if (dollTimer.current !== null) clearTimeout(dollTimer.current) },[])
+  const showDollCaption = useCallback(() => {
+    if (dollTimer.current !== null) clearTimeout(dollTimer.current)
+    setDollCaption(true)
+    dollTimer.current = setTimeout(() => setDollCaption(false),platformDollCaptionSeconds*1000)
+  },[])
   const [{ record, readError }, setDeck] = useState<{ record: VinylRecord | null, readError: boolean }>({
     record: null, readError: false,
   })
@@ -92,7 +103,6 @@ export default function App() {
   const interruptedLanding = useRef(false)
   const reduced = useMedia('(prefers-reduced-motion: reduce)')
   const touch = useMedia('(pointer: coarse)')
-  const cartControls = cartMovementEnabled(touch)
   const playing = mode === 'play'
   const touring = mode === 'tour' || (mode === 'pause' && tour.source === 'tour')
   const menu = mode === 'title' || mode === 'pause'
@@ -188,13 +198,13 @@ export default function App() {
     setPanel({ page: p, inWorld: playing })
   }
   useEffect(()=>{
-    if((!playing || !cartControls) && player.cart.held)toggleCart(player)
-  },[playing,player,cartControls])
+    if(!playing && player.cart.held)toggleCart(player)
+  },[playing,player])
 
   function pressCart() {
     // Не меняем действие при запаздывании подсказки на один кадр.
-    if (!playing || treeOpen.current || player.cart.held !== (item === 'rolling')) return
-    toggleCart(player,cartControls)
+    if (!playing || treeOpen.current || player.broom.held || player.cart.held !== (item === 'rolling')) return
+    toggleCart(player)
     stage.current?.focus({preventScroll:true})
   }
 
@@ -210,8 +220,15 @@ export default function App() {
     if (!playing || treeOpen.current) return
     if(liftPanel(player)!==null){ chooseFloor(1); return }
     if(layer===1 && player.liftProgress===1){ darkInput.take=true; return }
-    const target=reachableItem(player)
-    if (target === 'radio') {
+    const target=yardAction(player)
+    if (target === 'pylonPanel') {
+      player.serviceLamp=!player.serviceLamp
+      stage.current?.focus({preventScroll:true})
+    } else if (target === 'takeBroom' || target === 'returnBroom' || target === 'sweep') {
+      useBroom(player.broom,target,player.x,player.z,input.yaw)
+      setItem(yardAction(player))
+      stage.current?.focus({preventScroll:true})
+    } else if (target === 'radio') {
       if (!playing || pickerOpen.current) return
       pickerOpen.current = true
       input.forward = input.side = 0
@@ -404,7 +421,7 @@ export default function App() {
       if (playing && ev.code === 'KeyE') interact()
       if (playing && (ev.code==='Digit0' || ev.code==='Numpad0')) chooseFloor(0)
       if (playing && (ev.code==='Digit1' || ev.code==='Numpad1')) chooseFloor(1)
-      if (cartMovementEnabled() && playing && ev.code === 'KeyF') toggleCart(player)
+      if (playing && !player.broom.held && ev.code === 'KeyF') toggleCart(player)
     }
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
@@ -412,6 +429,8 @@ export default function App() {
 
   const prompts = {
     desk:'Стол инженера', tree:'Осмотреть бонсай', rolling:'Отпустить',
+    takeBroom:'Взять метёлку', returnBroom:'Вернуть метёлку', sweep:'Подмести',
+    pylonPanel:'Переключить свет площадки',
     radio: readError ? 'Выбрать пластинку · запись не читается' : 'Выбрать пластинку',
   }
   const nav = <nav aria-label="Информация">
@@ -431,7 +450,7 @@ export default function App() {
       {!failed && <SceneBoundary onError={noGraphics}>
         <Suspense fallback={null}>
           <Scene mode={mode} input={input} player={player} sound={sound} record={record} reduced={reduced}
-            gear={gear} darkInput={darkInput} onDarkHud={setDarkHud} onLiftPanel={setLiftStatus}
+            gear={gear} darkInput={darkInput} onDarkHud={setDarkHud} onLiftPanel={setLiftStatus} onDollGreeting={showDollCaption}
             picker={picking ? {hovered,side04,turn04} : undefined} onPickerArrival={setArrivedSleeves} onPickerFlipSettled={flipGate.settled}
             treeInspection={treeInspection} onTreeReturned={finishTreeInspection}
             found={found} onFound={() => setFound(true)}
@@ -462,11 +481,15 @@ export default function App() {
           </button>
         </div>}
         {item && <div className={s.interact}>
-          {item!=='rolling' && <button onClick={interact}>
+          {item!=='rolling' && <button type="button" onPointerDown={ev=>{
+            if(ev.isPrimary || ev.pointerType!=='touch')return
+            ev.preventDefault()
+            interact()
+          }} onClick={interact}>
             {!touch && <kbd>E</kbd>}{prompts[item]}
             {item==='radio' && !enabled && <small>Звук выкл</small>}
           </button>}
-          {cartControls && (item==='tree' || item==='rolling') && <button type="button" className={s.cartAction}
+          {!player.broom.held && (item==='tree' || item==='rolling') && <button type="button" className={s.cartAction}
             // При занятом джойстике второй палец не генерирует click. Для обычного
             // тапа ждём click: иначе под пальцем успеет появиться кнопка осмотра.
             onPointerDown={ev=>{
@@ -479,6 +502,7 @@ export default function App() {
           </button>}
         </div>}
       </>}
+      {playing && dollCaption && <p className={s.dollCaption} role="status" lang="en">{platformDollGreeting}</p>}
       {((playing && !picking && !inspectingTree) || mode === 'tour') && <div className={s.hud}>
         <div>{location}
           {playing && layer===1 && darkHud?.equipped && <div className={s.goal}>Светочи · {darkHud.remaining} / {capacity}</div>}

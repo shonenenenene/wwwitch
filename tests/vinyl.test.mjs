@@ -74,7 +74,7 @@ function setup(t) {
 
 test('Винил: только выбранный MP3, один проход, полное снятие по окончании',t=>{
   const {ctx,sources,finished,done}=setup(t)
-  const deck=new Turntable(ctx,{},done)
+  const deck=new Turntable(ctx,()=>({}),done)
   deck.update(null)
   assert.equal(sources.length,0)
   for(const [i,record] of vinyl.entries()) {
@@ -98,7 +98,7 @@ test('Винил: только выбранный MP3, один проход, п
 
 test('Пауза и смена записи: старые события и отказы play не сбрасывают новую иглу',async t=>{
   const {ctx,sources,finished,done}=setup(t)
-  const deck=new Turntable(ctx,{},done)
+  const deck=new Turntable(ctx,()=>({}),done)
   deck.update(vinyl[0])
   const first=sources[0].media
   const oldEnd=first.onended,oldError=first.onerror,pausedPlay=first.reject
@@ -126,7 +126,7 @@ test('Пауза и смена записи: старые события и от
 
 test('Ошибка чтения или запрет запуска снимает пластинку ровно один раз, без синтезатора',async t=>{
   const {ctx,sources,finished,done}=setup(t)
-  const deck=new Turntable(ctx,{},done)
+  const deck=new Turntable(ctx,()=>({}),done)
   deck.update(vinyl[0])
   const media=sources[0].media
   media.onerror()
@@ -469,7 +469,7 @@ test('Garden Gates A to B switches media even when both share the same sleeve id
   const {ctx,sources}=setup(t)
   const finishes=[]
   const a=vinylSide(vinyl[3],'A'), b=vinylSide(vinyl[3],'B')
-  const deck=new Turntable(ctx,{},record=>finishes.push(record))
+  const deck=new Turntable(ctx,()=>({}),record=>finishes.push(record))
   deck.update(a)
   const oldMedia=sources[0].media, finishOld=oldMedia.onended
   oldMedia.currentTime=41
@@ -519,5 +519,37 @@ test('Vinyl is coloured before distance and the garage has a quiet, local reflec
   move(x+8,z)
   assert.ok(inside>=.8 && wet.gain.value<inside*.5 && wet.gain.tau>=.06)
   assert.ok(direct.gain.value>=.94 && direct.gain.value<=1.10)
+  sound.close()
+})
+
+test('Picker slot 09 plays the source master, slightly louder, with spatial mixing and no added hiss',t=>{
+  const {sources,analyzers}=setup(t)
+  const sound=new Soundscape()
+  const original=vinyl[8]
+  sound.toggle(true,vinyl[0])
+  const distance=sound.yard.speakerTone
+  const room=sources[0].output
+  assert.equal(room.type,'highpass')
+  sound.toggle(true,original)
+  const {media,output:clean}=sources[1]
+  assert.deepEqual(sources[1].outputs,[analyzers[0],clean])
+  assert.ok(clean.outputs.length===1 && clean.outputs[0]===distance,'no parallel EQ, reverb, or delay')
+  assert.ok(clean.gain.value>=10**(1/20) && clean.gain.value<=10**(2/20))
+  assert.equal(sound.yard.stylusHiss.gain.value,0)
+  media.readyState=4
+  const [x,z]=receiver.world
+  const at=(px,pz)=>sound.update(weather(-pz,deckHeight+1.7,0,false,px,0),false,
+    testCamera(px,deckHeight+1.7,pz),0,original)
+  at(x,z)
+  const near=distance.output.gain.value
+  at(x+8,z)
+  assert.ok(near>distance.output.gain.value && distance.output.gain.value>0)
+  assert.equal(sound.melody.gain.value,0)
+  sound.toggle(false)
+  sound.toggle(true,original)
+  assert.equal(sources.length,2,'pause/resume does not create another path')
+  sound.toggle(true,vinyl[0])
+  assert.equal(sources[2].output,room)
+  assert.ok(sound.yard.stylusHiss.gain.value>0)
   sound.close()
 })

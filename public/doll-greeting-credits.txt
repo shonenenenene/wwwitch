@@ -1,0 +1,9 @@
+Doll greeting for WWWITCH
+New phoneme synthesis of the short homage line "Hello, good hunter." using the
+official eSpeak NG 1.52.0 English-US f2 voice variant:
+https://github.com/espeak-ng/espeak-ng/releases/tag/1.52.0
+  espeak-ng --path=. -v en-us+f2 -s 136 -p 38 -a 95 -w greeting-raw.wav "Hello, good hunter."
+Edited specifically for the game: mono 12 kHz PCM, band-limited like a small
+worn speaker, with quiet early reflections. No FromSoftware game sound, sample,
+voice performance, or original character mesh is included. No eSpeak software
+or voice library is distributed with the game, only the synthesized cue.

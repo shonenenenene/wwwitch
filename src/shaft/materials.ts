@@ -1,5 +1,5 @@
 import {
-  DoubleSide, CanvasTexture, type Texture, MeshBasicMaterial, NearestMipmapLinearFilter, RepeatWrapping, SRGBColorSpace,
+  DoubleSide, CanvasTexture, TextureLoader, type Texture, MeshBasicMaterial, NearestMipmapLinearFilter, RepeatWrapping, SRGBColorSpace,
 } from 'three'
 import { applyPS1Material, applyPS1TextureFiltering, lightingUniforms } from '@/components/Scene/ps1'
 import { displayName } from '../profile'
@@ -12,6 +12,7 @@ import { randomSequence } from './random'
 import { station04 } from './station04'
 import { shaftConcretePixels } from './shaftConcrete'
 import { applyDawnDamMist } from './layers/dawnDamMist'
+import porcelainUrl from './layers/porcelain.jpg?inline'
 
 function surface(size: number) {
   const canvas = document.createElement('canvas')
@@ -196,10 +197,37 @@ function shiftDesktop() {
 
 export function makeMaterials() {
   const lighting = lightingUniforms()
+  const porcelain = material(lighting)
+  const atlas = new TextureLoader().load(porcelainUrl)
+  applyPS1TextureFiltering(atlas)
+  atlas.colorSpace = SRGBColorSpace
+  atlas.generateMipmaps = true
+  atlas.minFilter = NearestMipmapLinearFilter
+  porcelain.map = atlas
+  porcelain.side = DoubleSide
+  // Use the weave and the hair strands as monochrome relief. Vertex colours
+  // set the dye per garment, leaving the painted face and lace intact.
+  const compilePorcelain = porcelain.onBeforeCompile
+  porcelain.customProgramCacheKey = () => 'ps1-porcelain'
+  porcelain.onBeforeCompile = (shader,renderer) => {
+    compilePorcelain(shader,renderer)
+    shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>',`
+      vec3 texel = texture2D(map,vMapUv).rgb;
+      if(vMapUv.y>.5 && vMapUv.x>.5){
+        float relief = vMapUv.x<.75 ? .064+texel.r*1.25 : .082+texel.r*1.4;
+        texel = vec3(relief);
+      }else if(vMapUv.x>.75){
+        texel = vec3(.14+1.24*sqrt(texel.r));
+      }
+      diffuseColor.rgb *= texel;
+    `)
+  }
   const leaves = material(lighting,treeSurface(surface(512)))
   leaves.map!.generateMipmaps=true
   leaves.map!.minFilter=NearestMipmapLinearFilter
   leaves.side = DoubleSide
+  const canvas = material(lighting)
+  canvas.side = DoubleSide
   const screen = shiftDesktop()
   const shaftSurface=surface(256)
   const texels=shaftSurface.createImageData(256,256)
@@ -212,7 +240,7 @@ export function makeMaterials() {
   const damSteel = material(lighting)
   applyDawnDamMist(damSteel)
   return {
-    lighting, leaves, canvas: material(lighting), terminal: material(lighting, screen), plain: material(lighting), stone: material(lighting, concreteSurface(), true),
+    lighting, leaves, canvas, porcelain, terminal: material(lighting, screen), plain: material(lighting), stone: material(lighting, concreteSurface(), true),
     shaftConcrete: material(lighting,shaftSurface,true),
     castConcrete, damConcrete, damSteel,
     numbers: [station04, '02', '03'].map(n => stencil(lighting, n)),

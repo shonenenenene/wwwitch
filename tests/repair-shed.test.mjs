@@ -7,6 +7,7 @@ import { garage } from './garage-fixture.mjs'
 import { paper } from '../src/shaft/printAtlas.ts'
 import { print } from '../src/shaft/layers/garagePrints.ts'
 import { livedInYard } from '../src/shaft/layers/yardDetails.ts'
+import { yardBroomRuntime } from '../src/shaft/layers/yardBroomRuntime.ts'
 import { serviceCourt } from '../src/shaft/layers/serviceCourt.ts'
 
 // The loaded model includes equipment and posters in front of the walls.
@@ -161,6 +162,8 @@ test('За вагончиком справа от шин стоят два си�
     assert.ok(color.getZ(hit.face.a)>color.getY(hit.face.a)*1.3,'Синий пластик')
   }
   const [x,z]=yardProps.sweeper
+  const mounted=yardBroomRuntime(new MeshBasicMaterial(),0).brush
+  yard.add(mounted); yard.updateMatrixWorld(true)
   const broom=cast([x-.04,.065,z+.6],[0,0,-1],yard)
   assert.ok(broom && Math.abs(broom.z-z)<.1,'Щетина метёлки')
   const pan=cast([x+.04,.3,z+.19],[0,-1,0],yard)
@@ -188,11 +191,12 @@ test('Маркировка сортировки занимает один уча
 test('У совка широкий лоток и длинная ручка отдельно от метлы',()=>{
   const yard=details(serviceCourt)
   const [x,z]=yardProps.sweeper
+  yard.add(yardBroomRuntime(new MeshBasicMaterial(),0).brush); yard.updateMatrixWorld(true)
   for(const dx of [-.15,.15]){
     const tray=cast([x+.05+dx,.26,z+.18],[0,-1,0],yard)
     assert.ok(tray && tray.y>.005 && tray.y<.05)
   }
-  for(const dx of [-.058,.105]){
+  for(const dx of [-.095,.105]){
     const pole=cast([x+dx,.75,z+.5],[0,0,-1],yard)
     assert.ok(pole && Math.abs(z-pole.z)<.25,'На высоте 75 см нет рукояти')
   }

@@ -13,7 +13,7 @@ function progressOf(media?: HTMLAudioElement) {
 // Один поток с диска в пространственный микшер. Полный PCM трека в память не загружаем.
 export class Turntable {
   private ctx: AudioContext
-  private output: AudioNode
+  private outputFor: (record: VinylRecord) => AudioNode
   private analyzer?: AnalyserNode
   private spectrum?: Float32Array<ArrayBuffer>
   private onFinish?: RecordFinished
@@ -24,9 +24,9 @@ export class Turntable {
   private terminalMotion = stillRecord
   private attempt = 0
 
-  constructor(ctx: AudioContext, output: AudioNode, onFinish?: RecordFinished) {
+  constructor(ctx: AudioContext, outputFor: (record: VinylRecord) => AudioNode, onFinish?: RecordFinished) {
     this.ctx = ctx
-    this.output = output
+    this.outputFor = outputFor
     this.onFinish = onFinish
   }
 
@@ -98,7 +98,7 @@ export class Turntable {
         }
         this.source = this.ctx.createMediaElementSource(media)
         this.source.connect(this.analyzer)
-        this.source.connect(this.output)
+        this.source.connect(this.outputFor(record))
         media.src = record.src
       } catch {
         this.finish(true)

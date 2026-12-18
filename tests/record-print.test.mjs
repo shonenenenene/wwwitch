@@ -103,7 +103,7 @@ test('Атлас не загружает обложки, а запоздалый
   assert.equal(images.length,2)
 })
 
-test('Фотография на конверте целая, потёртости повторяются и растут с утратой подписей',()=>{
+test('Фото не растягивается, потёртости повторяются и растут с утратой подписей',()=>{
   const photo={naturalWidth:512,naturalHeight:288}
   const marks=[]
   for(const rec of [vinyl[0],vinyl[7],vinyl[8]]){
@@ -112,7 +112,7 @@ test('Фотография на конверте целая, потёртост�
     assert.equal(pictures.length,1)
     assert.equal(pictures[0].image,photo)
     const [x,y,w,h,,,dw,dh]=pictures[0].coords
-    assert.deepEqual([x,y,w,h],[0,0,512,288])
+    assert.deepEqual([x,y,w,h],rec.id==='09' ? [112,0,288,288] : [0,0,512,288])
     assert.equal(dw/dh,w/h)
     assert.ok(!text.some(t=>/unknown|без подписи/i.test(t)))
     const repeat=observe()
@@ -175,9 +175,9 @@ test('№02 подписана «панус кнудсон» на настоящ
   assert.ok(!text.includes('анус кнудсон'))
 })
 
-test('Фото на видимых конвертах 03, 04, 06 заполняют обложку без полей и растяжения',()=>{
-  const focalTops=new Map([[3,48],[4,40],[6,72]])
-  assert.deepEqual([...focalTops.keys()].map(n=>pickerVinyl[n-1].id),['02','03','07'])
+test('Фото на видимых конвертах 03, 04, 06, 09 заполняют обложку без полей и растяжения',()=>{
+  const focalTops=new Map([[3,48],[4,40],[6,72],[9,64]])
+  assert.deepEqual([...focalTops.keys()].map(n=>pickerVinyl[n-1].id),['02','03','07','09'])
   const photo={naturalWidth:384,naturalHeight:512}
   for(const [i,record] of pickerVinyl.entries()){
     const {ctx,pictures}=observe()

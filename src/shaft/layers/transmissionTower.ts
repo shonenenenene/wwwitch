@@ -2,7 +2,7 @@ import type { Batch, XYZ } from '../batch.ts'
 import { transformer } from '../starter.ts'
 import { hangingLine } from '../yardLife.ts'
 
-// Лестница, изоляторы и ферма поворачиваются вокруг одной оси.
+// Изоляторы и ферма поворачиваются вокруг одной оси.
 // towerService хранит точки до поворота; внешние подключения — в мировых осях.
 const {x:cx,z:cz}=transformer
 export const towerYaw=25*Math.PI/180
@@ -12,7 +12,7 @@ export function towerWorld([x,y,z]:XYZ):XYZ {
 }
 
 const serviceFront=cz-7.3*.83
-export const towerService={x:cx-7.65,y:-7.61,z:serviceFront-3.13,doorX:cx-8.1,doorZ:serviceFront-2.65}
+export const towerService={x:cx-7.65,y:-9.41,z:cz-6.83}
 const iron=0x35423e, web=0x53605a, seam=0x737c6e, black=0x1b2524
 const levels=[
   [-104,12],[-80,12],[-56,12],[-36,12],[-19,11],[-7,9],[4,7.3],
@@ -34,11 +34,25 @@ function lattice(m:Batch) {
     for(let i=0;i<4;i++) {
       const j=(i+1)%4
       const a=corner(n,i),b=corner(n,j)
-      m.beam(a,b,leg*.62,iron)
+      const approach=y===-7 && i===0
+      if(!approach)m.beam(a,b,leg*.62,iron)
       m.box(...a,leg*2.35,leg*2.9,leg*2.35,seam)
       if(!n)continue
       const c=corner(n-1,i),d=corner(n-1,j)
       m.beam(c,a,leg,iron)
+      if(approach){
+        // The entire front truss terminates on the legs below the landing.
+        const tieY=towerService.y-1.23
+        const tie=(p:XYZ,q:XYZ):XYZ=>{
+          const t=(tieY-p[1])/(q[1]-p[1])
+          return [p[0]+t*(q[0]-p[0]),tieY,p[2]+t*(q[2]-p[2])]
+        }
+        const left=tie(c,a),right=tie(d,b)
+        m.beam(left,right,leg*.62,iron)
+        m.beam(c,right,leg*.47,web)
+        m.beam(d,left,leg*.47,web)
+        continue
+      }
       m.beam(c,b,leg*.47,web)
       m.beam(d,a,leg*.47,web)
       if(y>=-19 && y<=30) {
@@ -49,22 +63,14 @@ function lattice(m:Batch) {
       }
     }
   }
-  // Небольшая обходная площадка и ржавая лестница дают масштаб на уровне глаз.
+  // Сплошное ограждение верхней обходной площадки.
   const front=cz-7.3*.83
   m.box(cx,3.84,front-.68,15.56,.32,1.76,iron)
   m.box(cx,4.03,front-1.54,15.56,.18,.13,0x806454)
-  // Разрыв поручня оставлен под верхний выход с лестницы.
-  m.box(cx-7.17,5.06,front-1.54,1.22,.091,.091,seam)
-  m.box(cx+1.07,5.06,front-1.54,13.42,.091,.091,seam)
-  for(const dx of [-7.7,-6.56,-5.64,-4.62,-3.08,-1.54,0,1.54,3.08,4.62,6.16,7.7])
+  m.box(cx,5.06,front-1.54,15.48,.091,.091,seam)
+  for(const dx of [-7.7,-6.16,-4.62,-3.08,-1.54,0,1.54,3.08,4.62,6.16,7.7])
     m.box(cx+dx,4.5,front-1.54,.085,1.1,.085,web)
   for(const s of [-1,1])m.beam([cx+s*7.3,3.9,front-1.5],[cx+s*9,-7,cz-9*.83],.16,web)
-  for(const dx of [-.38,.38])m.box(cx-6.1+dx,-1.35,front-1.72,.1,12.8,.1,web)
-  for(let j=0;j<28;j++)m.box(cx-6.1,3.9-j*.42,front-1.72,.82,.078,.088,0x8c7156)
-  m.box(towerService.x,towerService.y-.14,towerService.z+1.1,4.62,.28,2.2,iron)
-  m.beam([cx-5.63,-7.86,front-2.62],[cx-9.5,-10,cz-9.5*.83],.16,web)
-  m.box(cx-8.1,-6.79,front-2.26,1.22,1.65,.78,web)
-  for(let i=0;i<5;i++)m.box(cx-8.1,-6.27-i*.11,front-2.67,.88,.064,.08,black)
 }
 
 // Обе дальние опоры и пролёты используют те же мировые координаты, что и ближняя ферма.

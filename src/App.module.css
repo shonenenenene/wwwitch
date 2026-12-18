@@ -414,3 +414,21 @@ button.darkHint { pointer-events:auto; min-height:44px }
 @media (max-height:480px) and (orientation:landscape) {
   .darkPanel[data-touch=true] { bottom:90px; width:min(44vw,335px) }
 }
+
+.dollCaption {
+  position: absolute;
+  z-index: 4;
+  bottom: max(9%, calc(env(safe-area-inset-bottom) + 56px));
+  left: 50%;
+  transform: translateX(-50%);
+  margin: 0;
+  max-width: calc(100% - 32px);
+  text-align: center;
+  font-size: clamp(13px, 2.4vw, 16px);
+  letter-spacing: .04em;
+  color: #e8dfd1;
+  background: #101514de;
+  border: 1px solid #a692745c;
+  padding: .5em .9em;
+  pointer-events: none;
+}

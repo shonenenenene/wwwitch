@@ -1,17 +1,24 @@
-import { BufferGeometry, Color, DynamicDrawUsage, Float32BufferAttribute, Mesh, Sphere, Vector3, type Material } from 'three'
-import type { Batch, XYZ } from '../batch.ts'
+import { BufferGeometry, Color, DynamicDrawUsage, Float32BufferAttribute, Group, Mesh, Sphere, Vector3, type Material } from 'three'
+import { Batch, type XYZ } from '../batch.ts'
+import { yardBroomRuntime } from './yardBroomRuntime.ts'
 import { drum } from './machinery.ts'
 import { pivotPoint, repairShedSite, shedFront, yardProps } from '../repairYard.ts'
 import { deckHeight, starterHeight } from '../starter.ts'
 import { breeze } from '../yardLife.ts'
 
-export const falloutPeriod=37
+export const falloutPeriod=33
 // Редкие серии, а не снег: целлофан ловит воздух, бумага падает быстрее.
 export const fallout=[
   {x:23.53,z:-6.82,dx:-1.72,dz:.68,delay:1.05,fall:3.3,coast:7.6,size:.33,color:0xb8a78d},
   {x:29.91,z:-5.68,dx:1.52,dz:-.51,delay:4.7,fall:4.1,coast:6.4,size:.39,color:0x777450},
   {x:24.11,z:-9.91,dx:.95,dz:-1.43,delay:8.4,fall:3.6,coast:5.8,size:.24,color:0x9a7766},
   {x:31.16,z:-7.68,dx:-.84,dz:1.04,delay:12.3,fall:4.7,coast:6.7,size:.25,color:0xa69b85},
+  {x:30.17,z:7.02,dx:-1.19,dz:-.81,delay:1.9,fall:3.85,coast:5.7,size:.32,color:0x9d8e64},
+  {x:20.33,z:6.48,dx:1.24,dz:.59,delay:6.65,fall:4.22,coast:5.8,size:.34,color:0xb6b0a1},
+  {x:34.37,z:1.87,dx:-.85,dz:1.36,delay:10.15,fall:3.74,coast:6.15,size:.31,color:0x768695},
+  {x:27.43,z:-8.34,dx:-1.49,dz:1.07,delay:15.8,fall:4.3,coast:5.95,size:.36,color:0x9f907e},
+  {x:22.04,z:-6.61,dx:1.36,dz:.77,delay:19.1,fall:4.05,coast:6.2,size:.30,color:0x8e8366},
+  {x:23.65,z:7.63,dx:1.25,dz:-.73,delay:22.5,fall:3.86,coast:5.51,size:.33,color:0xb1a18a},
 ] as const
 
 const [mastX,mastZ]=pivotPoint(repairShedSite,repairShedSite.x+1.93,shedFront+.12)
@@ -64,7 +71,7 @@ export function ribbonAt(i:number,p:number,time:number,out:XYZ,still=false) {
 }
 
 // Смятые банки и сломанная кассета: то, что ветер уже пригнал к стенам.
-export function groundedLitter(m:Batch) {
+function groundedLitter(m:Batch,which:number) {
   function can(x:number,z:number,angle:number,tint:number){
     const c=Math.cos(angle),s=Math.sin(angle)
     const ring=(i:number,side:number,r:number):XYZ=>{
@@ -91,8 +98,8 @@ export function groundedLitter(m:Batch) {
       }
     }
   }
-  can(21.49,-4.48,-.83,0x765043)
-  can(31.99,4.27,.37,0x626e64)
+  if(which===0){can(21.49,-4.48,-.83,0x765043);return}
+  if(which===1){can(31.99,4.27,.37,0x626e64);return}
   m.box(31.73,.014,4.46,.11,.027,.071,0x3c3b32)
   m.box(31.731,.029,4.463,.098,.007,.047,0x7d7765)
   for(const x of [31.705,31.755])drum(m,1,x,.035,4.466,.013,.008,0x43483f,0x89857a)
@@ -124,12 +131,27 @@ export function yardLitter(material:Material) {
   geo.setAttribute('color',new Float32BufferAttribute(colors,3))
   geo.setAttribute('uv',new Float32BufferAttribute(uv,2))
   geo.setIndex(indices)
-  geo.boundingSphere=new Sphere(new Vector3(25,6,-3.2),16)
+  geo.boundingSphere=new Sphere(new Vector3(25,11,-1.2),22)
   const mesh=new Mesh(geo,material)
   mesh.name='CourtyardWindLitter'
+  const looseProps=[[21.49,-4.48],[31.99,4.27],[31.73,4.46]].map(([x,z],i)=>{
+    const holder=new Group(), batch=new Batch()
+    groundedLitter(batch,i); batch.attach(holder,material)
+    for(const obj of holder.children)if(obj instanceof Mesh)obj.geometry.translate(-x,0,-z)
+    holder.name='SweepableSalvage'+i; holder.position.set(x,0,z);mesh.add(holder)
+    return {holder,x,z}
+  })
+  const rig=yardBroomRuntime(material,fallout.length+scraps.length+looseProps.length)
+  mesh.add(rig.brush)
   const center:XYZ=[0,0,0]
-  let wasStill=false
+  let wasStill=false,lastRevision=-1,lastQuietCycle=-1
+  const collapsed=new Uint8Array(slots)
   function parcel(n:number,x:number,y:number,z:number,size:number,yaw:number,flip:number,air:number,time:number) {
+    if(size<.0005){
+      if(!collapsed[n])for(let i=n*stride;i<(n+1)*stride;i++)pos.setXYZ(i,x,-3,z)
+      collapsed[n]=1;return
+    }
+    collapsed[n]=0
     const co=Math.cos(yaw),si=Math.sin(yaw), k=Math.cos(flip), v=Math.sin(flip)
     let clearance=Infinity
     for(let i=0;i<=rows;i++){
@@ -156,25 +178,41 @@ export function yardLitter(material:Material) {
     }
   }
   function update(time:number,still:boolean) {
-    if(still && wasStill)return
+    const version=rig.version(),quietCycle=Math.floor(rig.time()/falloutPeriod)
+    if(still && wasStill && version===lastRevision && quietCycle===lastQuietCycle)return
+    lastRevision=version;lastQuietCycle=quietCycle
     wasStill=still
     const t=still ? 0 : time
     for(let n=0;n<fallout.length;n++){
       const d=fallout[n]
-      if(still || !falloutAt(n,t,center)){
-        parcel(n,d.x,-3,d.z,0,0,0,0,0)
-        continue
+      const cycle=Math.floor((t-d.delay)/falloutPeriod)
+      const local=t-d.delay-cycle*falloutPeriod
+      if(still){
+        // No animated fall or flutter, but a fresh floor batch remains available between showers.
+        if(n%2!==0){parcel(n,d.x,-3,d.z,0,0,0,0,0);continue}
+        const x=d.x+d.dx,z=d.z+d.dz,k=rig.slot(n,quietCycle,x,z,true,true)
+        parcel(n,x,starterHeight(x,z)-deckHeight+.045,z,d.size*k.amount,n*1.9,0,0,0);continue
       }
-      const local=t%falloutPeriod-d.delay
+      if(cycle<0){parcel(n,d.x,-3,d.z,0,0,0,0,0);continue}
+      const landed=local>=d.fall
+      const moving=falloutAt(n,t,center)
+      if(!moving){
+        center[0]=d.x+d.dx;center[2]=d.z+d.dz
+        center[1]=starterHeight(center[0],center[2])-deckHeight+.045
+      }
       const air=1-smooth(cap((local-d.fall+.39)/.77))
-      const gone=smooth(cap((local-d.fall-d.coast+1.3)/1.3))
-      parcel(n,...center,d.size*(1-gone),n*1.9+Math.sin(local*2.3)*(.25+.74*air),
-        (.13+.88*air)*Math.sin(local*5.9+n),air,t)
+      // Each slot stays on the deck until swept, or quietly blows away just before the next shower.
+      const recycle=1-smooth(cap((local-falloutPeriod+.95)/.95))
+      const k=rig.slot(n,cycle,center[0],center[2],landed,still)
+      const yaw=n*1.9+Math.sin(Math.min(local,d.fall+d.coast)*2.3)*(.25+.74*air)
+      parcel(n,center[0]+k.x,center[1]+k.lift,center[2]+k.z,d.size*recycle*k.amount,yaw,
+        (.13+.88*air)*Math.sin(Math.min(local,d.fall+d.coast)*5.9+n),air,t)
     }
     for(let k=0;k<scraps.length;k++){
       const [x,z,size,yaw]=scraps[k]
       const wind=still ? 0 : breeze(t), d=wind*(.19+.19*Math.sin(t*.72+k*2.1))
-      parcel(k+fallout.length,x+d,.022+wind*.023,z-d*.32,size,yaw+d*.92,wind*.16,0,t+k)
+      const id=k+fallout.length,fx=x+d,fz=z-d*.32,move=rig.slot(id,-1,fx,fz,true,still)
+      parcel(id,fx+move.x,.022+wind*.023+move.lift,fz+move.z,size*move.amount,yaw+d*.92,wind*.16,0,t+k)
     }
     for(let k=0;k<ribbons.length;k++){
       const slot=k+fallout.length+scraps.length,{width,yaw}=ribbons[k]
@@ -188,8 +226,13 @@ export function yardLitter(material:Material) {
         }
       }
     }
+    for(let i=0;i<looseProps.length;i++){
+      const {holder,x,z}=looseProps[i],m=rig.slot(fallout.length+scraps.length+i,-1,x,z,true,still)
+      holder.visible=m.amount>.001
+      holder.position.set(x+m.x,m.lift,z+m.z); holder.scale.setScalar(m.amount)
+    }
     pos.needsUpdate=true
   }
   update(0,false)
-  return {mesh,update}
+  return {mesh,update,broomFrame:rig.frame}
 }

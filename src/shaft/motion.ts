@@ -4,6 +4,8 @@ import { yardTree } from './repairYard.ts'
 import { checkpoints, clamp, courtyardWalls, depthAt, end, heading, lift, liftPose, routeAt, smooth, streamStart } from './route.ts'
 import { kitTable, landingEnd } from './liftLanding.ts'
 import { jumpLimit } from './home.ts'
+import { serviceFloorHeight, serviceMaxZ } from './serviceWalk.ts'
+import { createBroom } from './yardSweeping.ts'
 import { deckHeight, homeX, homeZ, islandRadius, starterFloor, starterHeight } from './starter.ts'
 
 export type Input = {
@@ -23,13 +25,14 @@ export function neutral(): Input {
 }
 
 const boardingSeconds = 4
+const hasStartFloor=(x:number,z:number)=> starterFloor(x,z) || serviceFloorHeight(x,z)!==null
 
 export function spawn(checkpoint = 0) {
   const s = checkpoints[checkpoint]
   const { x, y } = routeAt(s)
   return {
     x: checkpoint === 0 ? homeX : x, y:checkpoint===0 ? deckHeight : y, z: checkpoint === 0 ? homeZ : -s, vx: 0, vy: 0, vz: 0, grounded: !swimmingAt(s),
-    cart: parkedCart(), grace: .09, travel: 0, checkpoint, falling: false, boost: 0,
+    cart: parkedCart(), broom:createBroom(), serviceLamp:false, grace: .09, travel: 0, checkpoint, falling: false, boost: 0,
     liftProgress: s < lift.center ? 0 : 1,
     liftWait: boardingSeconds, liftFloor: null as 0 | 1 | null,
   }
@@ -101,7 +104,7 @@ export function step(p: Player, input: Input, dt: number, walkLimit = Infinity) 
   const before = routeAt(-p.z, p.liftProgress)
   const prevX = p.x, prevZ = p.z
   const downstairs = p.liftProgress === 1
-  const minS = downstairs ? lift.entry + .56 : -islandRadius
+  const minS = downstairs ? lift.entry + .56 : -Math.max(islandRadius,serviceMaxZ)
   const maxS = downstairs ? Math.min(end + 7, walkLimit) : input.liftPanel ? lift.center : lift.exit - .65
   let s = clamp(-p.z - p.vz * dt, minS, maxS)
   let next = routeAt(s, p.liftProgress)
@@ -109,9 +112,9 @@ export function step(p: Player, input: Input, dt: number, walkLimit = Infinity) 
   const atStart = !downstairs && Math.min(-p.z, s) < lift.entry
   if (atStart) {
     // Keep side routes on the deck; only the centre throat connects to the lift.
-    if (!starterFloor(x, -s)) {
-      if (starterFloor(p.x, -s)) x = p.x
-      else if (starterFloor(x, p.z)) s = -p.z
+    if (!hasStartFloor(x, -s)) {
+      if (hasStartFloor(p.x, -s)) x = p.x
+      else if (hasStartFloor(x, p.z)) s = -p.z
       else { x = p.x; s = -p.z }
       next = routeAt(s, p.liftProgress)
     }
@@ -190,14 +193,14 @@ export function step(p: Player, input: Input, dt: number, walkLimit = Infinity) 
   }
   p.vy -= (wet ? 7 : 21) * dt
   p.y += p.vy * dt
-  const floor = atStart && s < lift.entry ? starterHeight(x,p.z) : next.y
+  const floor = atStart && s < lift.entry ? serviceFloorHeight(x,p.z) ?? starterHeight(x,p.z) : next.y
   const limit = atStart ? deckHeight + jumpLimit(x - homeX, p.z) : Infinity
   if (p.y > limit) {
     p.y = limit
     p.vy = Math.min(0, p.vy)
   }
   if (p.y < floor - .35) p.falling = true
-  const onFloor = !p.falling && (atStart && s < lift.entry ? starterFloor(x, p.z) : Math.abs(x - next.x) <= half)
+  const onFloor = !p.falling && (atStart && s < lift.entry ? hasStartFloor(x, p.z) : Math.abs(x - next.x) <= half)
   p.grounded = onFloor && (p.grounded || (p.vy <= 0 && p.y <= floor))
   if (p.grounded) {
     p.y = floor

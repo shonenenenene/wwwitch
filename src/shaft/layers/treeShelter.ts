@@ -1,12 +1,14 @@
-import type { Batch, XYZ } from '../batch'
+import { Group, type Material } from 'three'
+import { Batch, type XYZ } from '../batch.ts'
 import { yardTree } from '../repairYard.ts'
 import { drum, wire } from './machinery.ts'
-import { tarpPin, yardTarp } from './yardTarps.ts'
+import { reelAxle, treeInlet } from './treeLead.ts'
+import { frameHeight } from './treeWheels.ts'
 
 const {x,z}=yardTree
 const rust=0x8e5032, iron=0x363f3b, grey=0x777869, rope=0xab9067
-const left=x-1.305, right=x+1.301, rear=z-.669, front=z+.669
-const roof={x:left,z,dx:1,dz:0,width:front-rear,reach:1.381,height:3.325}
+const left=x-1.305, right=x+reelAxle[0], rear=z+reelAxle[2], front=z+.669
+const backHeight=3.264
 
 // Обрезки рабицы. Уцелевшие края привязаны к раме, у разрыва проволока отогнута.
 function fence(m:Batch,ax:number,az:number,bx:number,bz:number,height:number){
@@ -37,7 +39,6 @@ function fence(m:Batch,ax:number,az:number,bx:number,bz:number,height:number){
 export function treeShelter(m:Batch,cloth=m){
   const b=m.box.bind(m)
   // Одна сторона держится на сварной стойке, другая на обрезке составной трубы.
-  const backHeight=roof.height-.061
   for(const [u,v,h] of [[left,rear,backHeight],[right,rear,backHeight-.097],[left,front,1.02]]){
     b(u,.042,v,.196,.084,.168,iron)
     b(u,.164,v,.126,.217,.117,0x62584a)
@@ -58,7 +59,6 @@ export function treeShelter(m:Batch,cloth=m){
   fence(m,left,rear,right,rear,.914)
   b(x-.32,.45,rear,.036,.86,.036,rust)
   m.beam([left,.7,rear],[left,.19,rear+.453],.024,iron)
-  // Салазки позволяют протянуть полотно от края стойки до правой трубы.
   for(const [u,h] of [[left,backHeight],[right,backHeight-.097]]){
     b(u,h,z,.064,.057,1.384,iron)
     m.beam([u,h-.473,rear],[u,h,rear+.57],.023,grey)
@@ -67,204 +67,152 @@ export function treeShelter(m:Batch,cloth=m){
   }
   for(const v of [front,rear]){
     m.beam([left,backHeight,v],[right,backHeight-.097,v],.024,grey)
-    for(const u of [left+.13,left+.21,left+.29,x+.097]){
-      b(u,backHeight-(u-left)*.036,v,.032,.096,.073,iron)
-    }
   }
-  // Непромокаемая ткань с двойной подгибкой, швами и заплатой.
-  const selvedge=yardTarp(cloth,roof,3)
-  const handle=tarpPin(roof,3,-1,1)
-  m.beam(handle,tarpPin(roof,3,1,1),.029,iron)
-  // Свободная часть свёрнута на перекладине, прихвачена стропами.
-  rolledTarp(m,selvedge)
-  tarpDrive(m)
-  tiedCurtain(cloth)
-  shadeRoll(m,cloth,1)
-  shadeRoll(m,cloth,-1)
+  powerDrop(m)
+  drapedCover(m,cloth)
 }
 
-// Каретки движутся по двум верхним пазам. Свободный край заводится в правый приёмник,
-// трос идёт через переднюю и заднюю серьги к ручному натяжителю на стойке.
-function tarpDrive(m:Batch){
-  const u=x+.074, stop=x+1.236, vz=z+.651, rz=z-.651, railY=3.176
-  const channel=0x5c6358, rubbed=0x7d8170, dark=0x292f2b
-  m.box(stop+.036,3.214,z,.052,.086,1.295,channel)
-  for(const s of [-1,1]) {
-    const v=z+s*.642, guideY=railY+s*.016
-    m.box((u+stop)*.5,guideY,v,stop-u,.042,.08,channel)
-    m.box((u+stop)*.5,guideY+.036,v+s*.026,stop-u,.027,.02,rubbed)
-    m.box((u+stop)*.5,guideY+.030,v-s*.021,stop-u,.016,.018,dark)
-    m.box(stop,guideY+.029,v,.062,.083,.103,rust)
-    m.box(u+.035,guideY+.065,v,.185,.052,.105,0x535751)
-    for(const a of [-.018,.085]){
-      drum(m,2,u+a,guideY+.057,v+s*.051,.023,.024,0x8e8d78,channel)
-    }
-  }
-  for(const v of [vz,rz]){
-    const c=v<z ? 3.176 : 3.204
-    m.box(stop, c-.017,v,.088,.041,.086,iron)
-    drum(m,2,stop,c+.031,v,.041,.025,channel,dark)
-    drum(m,2,stop,c+.031,v,.018,.052,rubbed,iron)
-  }
-  const hubX=right-.012, hubY=1.96, hubZ=z-.695
-  m.box(right,hubY,z-.665,.163,.189,.067,dark)
-  drum(m,2,hubX,hubY,hubZ,.098,.032,0x504434,iron)
-  drum(m,2,hubX,hubY,hubZ-.026,.078,.034,0x6a614f,rust)
-  drum(m,2,hubX,hubY,hubZ-.052,.094,.018,channel,dark)
-  for(const side of [-1,1]){
-    drum(m,2,hubX,hubY,hubZ-.020+side*.009,.08,.008,rope)
-  }
-  m.beam([hubX,hubY,hubZ-.066],[hubX+.061,hubY-.073,hubZ-.049],.012,rust)
-  drum(m,0,hubX+.078,hubY-.073,hubZ-.049,.021,.047,0x443c32)
-  wire(m,[[u+.021,3.223,vz],[stop,3.237,vz],[stop+.021,3.216,vz-.035],
-    [stop+.021,3.21,rz+.042],[stop,3.221,rz],[hubX+.069,3.169,hubZ],
-    [hubX+.074,hubY+.073,hubZ]],.007,rope)
-}
+const reelRadius=.193
 
-// На торце видна спираль намотки. Мягкие складки сужаются под кожаными ремнями.
-function rolledTarp(m:Batch,edge:XYZ[]){
-  const u=x+.048, h=3.365, length=.617, r=.14
-  const rim=(angle:number,v:number,radius:number):XYZ=>[
-    u+Math.cos(angle)*radius,h+Math.sin(angle)*radius+.028*v,z+v,
-  ]
-  // Подворачиваем край полотна под последний виток по всей длине перекладины.
-  const tuck=(p:XYZ)=>rim(-1.75,p[2]-z,r-.016)
-  for(let i=1;i<edge.length;i++){
-    const a=edge[i-1],b=edge[i]
-    m.quad(a,b,tuck(b),tuck(a),0x6a705e)
-    m.quad(a,tuck(a),tuck(b),b,0x535643)
-  }
-  const sections=[-.617,-.534,-.452,-.406,-.322,-.07,.165,.288,.367,.419,.51,.617]
-  const ring=(j:number,k:number)=>{
-    const a=j*Math.PI/9,v=sections[k]
-    const tight=k===2 || k===3 || k===8 || k===9
-    return rim(a,v,r+(tight ? -.009 : .004*Math.cos(5*a+v*8)+.005*Math.sin(7*a-v*4)))
-  }
-  for(let j=0;j<18;j++){
-    const light=Math.round(20*Math.sin((j+.5)*Math.PI/9))*0x010101
-    for(let k=0;k<sections.length-1;k++){
-      const belt=k===2 || k===8
-      const color=belt ? 0x70472e : (k===0 || k===10) ? 0x636448 : j===13 ? 0x50533d : 0x838367
-      m.quad(ring(j,k),ring(j+1,k),ring(j+1,k+1),ring(j,k+1),color+light)
-    }
-    for(const k of [0,sections.length-1]){
-      const mid=rim(0,sections[k],0)
-      const [a,b]=k===0 ? [j+1,j] : [j,j+1]
-      m.planarTriangle(mid,ring(a,k),ring(b,k),0xb7ab86,1)
-    }
+// Вращаем намотку и щёки вокруг местной оси Z. Светлая метка видна с обеих сторон.
+export function mountCableReel(tree:Group,material:Material){
+  const reel=new Group(), m=new Batch(), enamel=0xcc823d, mark=0xffe6a3
+  reel.position.set(right,reelAxle[1],rear)
+  drum(m,2,0,0,0,.156,.32,0x292a25)
+  for(let i=-3;i<=3;i++){
+    drum(m,2,0,0,i*.046,.186,.043,0x302a22)
+    drum(m,2,0,0,i*.046,reelRadius,.026,i===-2 ? 0x84603d : 0x483a2d)
   }
   for(const s of [-1,1]){
-    const v=s*(length+.002)
-    const spiral=(i:number)=>rim(i*Math.PI/5,v,.025+.002816*i)
-    for(let i=0;i<40;i++)m.beam(spiral(i),spiral(i+1),.005,0x514f3e)
-    m.beam(rim(0,v,0),[x+.076,3.244+s*.022,z+s*.669],.019,iron)
-    drum(m,2,u,h+.028*v,z+v+s*.029,.032,.069,rust,iron)
-  }
-  for(const v of [-.429,.393]){
-    m.box(u+.118,h-.048+.028*v,z+v,.029,.081,.071,0xa8a591)
-    m.box(u+.136,h-.048+.028*v,z+v,.01,.043,.045,0x452e22)
-    m.beam([u+.132,h-.071,z+v],[u+.104,h-.203,z+v+.018],.022,0x684732)
-  }
-  m.beam([u+.061,h-.128,z-length],[u+.061,h-.102,z+length],.012,0x51513c)
-}
-
-// Две поперечные шторы. Спереди ремни затянуты, сзади виден край опущенного полотна.
-function shadeRoll(m:Batch,cloth:Batch,face:-1|1){
-  const center=z+.653*face, r=.092, count=16
-  const ends=[-1.228,1.228] as const
-  const strips=[ends[0],-1.13,-.942,-.648,-.597,-.305,.136,.452,.627,.681,.955,1.13,ends[1]]
-  const height=(u:number)=>3.08-u*.037+.004*Math.cos(u*5+face)
-  const point=(u:number,a:number,rr:number):XYZ=>[x+u,height(u)+rr*Math.cos(a),center+rr*Math.sin(a)]
-  const ring=(j:number,k:number)=>{
-    const u=strips[k], a=2*Math.PI*j/count
-    const cinch=face===1 && [3,4,8,9].includes(k)
-    return point(u,a,r+(cinch ? -.006 : .005*Math.cos(4*a+u*3)+.004*Math.sin(7*a-u*5)))
-  }
-  for(let j=0;j<count;j++){
-    const lighting=Math.round(17*Math.cos(2*Math.PI*(j+.5)/count))*0x010101
-    for(let k=0;k<strips.length-1;k++){
-      const belt=face===1 && (k===3 || k===8)
-      const tint=belt ? 0x684d38 : (j===3||j===4||k===0||k===11) ? 0x6a654c : 0x7d7a5a
-      m.quad(ring(j,k),ring(j+1,k),ring(j+1,k+1),ring(j,k+1),tint+lighting)
+    const face=s*.174
+    const at=(i:number,r:number):XYZ=>[r*Math.cos(i*Math.PI/10),r*Math.sin(i*Math.PI/10),face]
+    for(let i=0;i<20;i++){
+      m.beam(at(i,.227),at(i+1,.227),.024,i===3 || i===4 ? mark : i===12 ? rust : enamel)
+      if(i%4===0)m.beam(at(i,.054),at(i,.226),.021,i===4 ? mark : enamel)
     }
-    const last=strips.length-1
-    m.planarTriangle(point(ends[0],0,0),ring(j+1,0),ring(j,0),0x9b9471,1)
-    m.planarTriangle(point(ends[1],0,0),ring(j,last),ring(j+1,last),0xa39a79,1)
+    drum(m,2,0,0,face,.077,.034,rust,enamel)
   }
-  for(const s of [-1,1]){
-    const end=s*1.231
-    const spiral=(i:number)=>point(end,i*Math.PI/6,.014+.00186*i)
-    for(let i=0;i<39;i++)m.beam(spiral(i),spiral(i+1),.0035,0x53523d)
-    const wheel=point(end,0,0), pivot=x+s*1.262
-    drum(m,0,pivot,wheel[1],center,.025,.072,rust,iron)
-    m.beam([pivot,wheel[1],center],[pivot,height(end)+.174,z+.669*face],.021,iron)
-  }
-  for(const u of [-.622,.654])if(face===1){
-    const knot=point(u,1.8,r)
-    m.box(...knot,.038,.049,.021,0x9b9781)
-    m.beam(knot,[knot[0]+.019,knot[1]-.053,knot[2]-.006],.011,0x695035)
-  }
-  if(face===1)return
-
-  // Направляющие держат поперечину со шторой; защёлки ловят её на нижней раме.
-  for(const s of [-1,1]){
-    const u=s*1.193, v=center-.06
-    m.beam([x+u,height(u)-.06,v],[x+u,.936,v],.005,0x9b997d)
-    m.box(x+u,.937,v,.058,.049,.043,rust)
-    m.beam([x+u,.96,v],[x+u,.962,rear+.049],.014,iron)
-    const y=height(u)-.409
-    m.box(x+u,y,v,.062,.038,.049,grey)
-    m.box(x+u,y-.022,v,.071,.016,.056,0x93917c)
-  }
-
-  // Отпущена только шестая часть: ткань свисает от касательной заднего рулона.
-  const cols=18, rows=5, drop=(3.03-.91)/6
-  const tail=(i:number,j:number):XYZ=>{
-    const u=(2*i/cols-1)*1.193, t=j/rows
-    const p=point(u,-2.14,r+.002)
-    const wave=Math.sin(u*19+.6*t)+.43*Math.sin(u*44-t)
-    return [p[0]-t*u*.018,p[1]-t*(drop+.013*Math.cos(4*u)),
-      p[2]+t*(.014+.008*wave+.004*Math.sin(t*5+u))]
-  }
-  for(let i=0;i<cols;i++)for(let j=0;j<rows;j++){
-    const a=tail(i,j),b=tail(i+1,j),c=tail(i+1,j+1),d=tail(i,j+1)
-    const shade=Math.round((a[2]-b[2])*460)*0x010101
-    cloth.quad(a,b,c,d,0x797456+shade)
-    cloth.quad(d,c,b,a,0x68694f+shade)
-    if(i===0 || i===9)cloth.beam(a,d,.006,0x4d4836)
-    if(i===cols-1)cloth.beam(b,c,.006,0x4d4836)
-    if(j===rows-1)cloth.beam(d,c,.012,0x57534a)
-  }
+  m.attach(reel,material)
+  tree.add(reel)
+  return (payout:number)=>{reel.rotation.z=payout/reelRadius}
 }
 
-// Боковой край приподнят у входа и подобран шнуром. Складки расходятся от узла.
-function tiedCurtain(m:Batch){
-  const cols=18,rows=12
-  const p=(i:number,j:number):XYZ=>{
-    const t=i/cols,v=j/rows
-    const fold=Math.sin(25*t+1.1*v)+.45*Math.sin(43*t-v*3)
-    const drop=v*(1.988-1.356*t**2.21)
-    const gather=.22*Math.sin(v*Math.PI/2)*t
-    return [left+.058-.095*v+fold*(.008+.041*v),3.29-drop-.034*Math.sin(6.28*t)-v*.021*fold,
-      rear+.077+1.178*t-gather+.027*v*fold]
+function powerDrop(m:Batch){
+  const [dx,h,dz]=treeInlet, y=reelAxle[1], cable=0x4c3726,amber=0xc38a43
+  const guide:XYZ=[x+dx,h,z+dz]
+  m.box(right,3.166,rear,.39,.048,.49,iron)
+  for(const s of [-1,1]){
+    const foot=rear+s*.221
+    for(const dir of [-1,1])m.beam([right+dir*.16,3.173,foot],[right,y,foot],.028,iron)
+    drum(m,2,right,y,foot,.052,.059,grey,iron)
+    drum(m,2,right,y,foot+s*.035,.024,.021,iron,0xd0b680)
   }
-  for(let i=0;i<cols;i++)for(let j=0;j<rows;j++){
-    const a=p(i,j),b=p(i+1,j),c=p(i+1,j+1),d=p(i,j+1)
-    const shade=Math.round((a[0]-b[0])*226)*0x010101
-    const patch=i>=3 && i<=6 && j>=7 && j<10
-    m.quad(a,b,c,d,(patch ? 0x857754 : 0x60654f)+shade)
-    m.quad(d,c,b,a,(patch ? 0x938569 : 0x787858)+shade)
-    if(i===0 || i===10 || (patch&&i===3))m.beam(a,d,.009,0x443d33)
-    if(i===cols-1)m.beam(b,c,.015,0x484739)
-    if(j===rows-1 || j===0 || (patch&&j===7))m.beam(c,d,.011,0x4d483b)
+  // Ввод сверху, отвод от неподвижной оси по внутренней стороне стойки.
+  m.box(...guide,.112,.076,.086,iron)
+  wire(m,[guide,[right,h,rear+.224],[right,y,rear+.224]],.016,grey)
+  m.beam(guide,[right-.096,y+.155,rear+.083],.031,0x302a22)
+  const run=rear+.107
+  wire(m,[[right,y,rear+.25],[right-.126,y-.032,rear+.27],[right-.162,3.32,rear+.29],
+    [right-.159,3.132,rear+.266],[right-.123,3.027,run],
+    [right-.123,2.88,run],[right-.123,1.14,run],[right-.104,.902,run+.099],
+    [right-.081,.763,z-.291],[right-.081,.596,z-.229],[right-.129,.53,z-.229],
+    [x+1.062,.53,z-.229]],.031,cable)
+  // Хомут на кромке площадки удерживает провод в месте перегиба.
+  m.box(right-.159,3.136,rear+.256,.083,.08,.096,iron)
+  m.box(right-.159,3.136,rear+.307,.068,.035,.012,amber)
+  for(const y of [2.876,2.195,1.151]){
+    m.box(right-.064,y,rear+.051,.192,.044,.177,iron)
+    m.box(right-.123,y,run+.031,.069,.043,.018,amber)
   }
-  for(let j=0;j<=rows;j+=4){
-    const knot=p(0,j)
-    m.beam(knot,[left,knot[1]+.029,rear],.011,rope)
-    m.box(left,knot[1],rear,.111,.058,.099,0x665342)
+  drum(m,0,x+1.107,.53,z-.229,.083,.086,iron,amber)
+  drum(m,0,x+1.153,.53,z-.229,.049,.051,rust,cable)
+}
+
+// Одно большое полотнище. Семь встречных складок по глубине и три
+// по длине. На кромках соседние слои соединены перегибами.
+function drapedCover(m:Batch,cloth:Batch){
+  const back=6,frontEdge=back+16,cols=frontEdge+2,turn=8,rows=20,passes=3,pleats=7
+  const layers=passes*pleats
+  // От настила до верха катушки плюс запас на подгибку.
+  const floorDrop=treeInlet[1]+frameHeight+.038
+  const length=(yardTree.width+2*floorDrop)/passes
+  const breadth=(yardTree.depth+2*floorDrop)/pleats
+  function point(i:number,j:number,k:number):XYZ{
+    const t=Math.min(1,Math.max(0,(i-back)/(frontEdge-back))), f=k/(layers-1)
+    const lip=Math.max(0,i-frontEdge)/2
+    const tail=Math.max(0,1-i/back)
+    const fold=Math.floor(k/pleats)
+    // Сзади подтянуто дальше по крыше, сбоку осталось меньше свободной ткани.
+    const reach=1.54-.46*t-.113*fold+.075*Math.sin(t*7+fold)
+    const wave=(s:number)=>Math.sin(21*t+2*s)+.47*Math.sin(36*t-4*s+.6)
+    // Угол ложится поверх хомута задней стойки.
+    const edge=z+(t-.5)*breadth+.052*lip-.013*fold*t-.036*(1-tail)*Math.max(0,1-6*t)
+    const frontDrop=lip*(.24+.048*fold)
+    // У заднего угла полотно сползло через перекладину. Веер складок
+    // начинается на стойке и расходится к косой свободной кромке.
+    const rearDrop=tail*(1.67-.095*fold)
+    const wrap=tail*(.044+.018*f)
+    if(j<=turn){
+      const a=1-j/turn
+      const curl=Math.max(0,1-j/2)
+      const sag=4*t*(1-t)*a
+      const crease=Math.sin(15*a+1.6*tail)+.5*Math.sin(26*a-tail)
+      return [left+reach*a-.032*curl+.042*lip*a+tail*(.153-.135*a+.027*crease),
+        backHeight+.056+.126*f-.04*reach*a-.105*sag+.023*wave(a)+.033*curl
+          -frontDrop*(.52+1.32*a+.29*Math.sin(7*a+.48*fold))
+          -rearDrop*(1-.55*a+.207*Math.sin(5.35*a+.28*fold)+.036*crease),
+        edge+.018*Math.sin(Math.PI*t)*a+.018*lip*Math.sin(10*a)-wrap+.013*tail*crease]
+    }
+    const s=(j-turn-1)/(rows-turn-1)
+    const fall=length-reach+.26-.35*fold-.83*t*t+.145*Math.sin(6*t+fold*.86)
+      +.10*Math.sin(10*t+.8*fold)-.14*tail
+    const ripple=wave(s+lip*.37+.58*s*s)
+    const gather=.20*s*t*t+.11*Math.sin(Math.PI*s)*t+.041*s*Math.sin(7*t)
+    return [left-.049-.041*f+(.008+.007*s)*ripple+tail*(.211-.148*s),
+      backHeight+.011+.056*f-s*fall-.039*s*ripple-frontDrop*(1-.38*s)-rearDrop*(1-.85*s),
+      edge-gather+.026*s*t*ripple-.024*fold*s*t-.057*s*Math.sin(3*t)-wrap]
   }
-  const corner=p(cols,rows)
-  const pin:XYZ=[left,3.221,front]
-  wire(m,[corner,pin,[left+.041,3.211,front],[left+.046,2.781,front-.022]],.011,rope)
-  m.box(...corner,.075,.05,.083,rope)
+
+  type Grid=XYZ[][]
+  let prev:Grid|undefined
+  const grids:Grid[]=[]
+  for(let k=0;k<layers;k++){
+    const grid=Array.from({length:rows+1},(_,j)=>Array.from({length:cols+1},(_,i)=>point(i,j,k)))
+    grids.push(grid)
+    const outer=k===layers-1, fold=Math.floor(k/pleats)
+    for(let j=0;j<rows;j++)for(let i=0;i<cols;i++){
+      const a=grid[j][i],b=grid[j][i+1],c=grid[j+1][i+1],d=grid[j+1][i]
+      const patch=outer && i>=back+4 && i<back+8 && j>=14 && j<16
+      const hem=outer && (j===0 || j===rows-1 || i===0 || i===cols-1)
+      const stripe=i===1 || i===back+2 || i===cols-4
+      const base=hem ? 0x59553f : patch ? 0xa57e52 : stripe ? 0xa09670 : [0x63654d,0x939072,0x7d805e][fold]
+      const light=i<back ? (d[2]-a[2])*1120 : j<=turn ? (a[1]-b[1])*178+8 : (b[0]-a[0])*785
+      const shade=Math.round(Math.max(-24,Math.min(26,light)))*0x010101
+      cloth.quad(a,b,c,d,base+shade)
+      if(k%pleats!==pleats-1)continue
+      if(i===0)cloth.beam(a,d,.008,0x514c38)
+      if(i===cols-1 || (outer && i===back+9))cloth.beam(b,c,.009,0x514c38)
+      if(j===0 || j===rows-1)cloth.beam(j===0 ? a : d,j===0 ? b : c,.012,0x494835)
+    }
+    if(prev && k%pleats){
+      const i=k%2 ? cols : 0
+      for(let j=0;j<rows;j++)cloth.quad(prev[j][i],prev[j+1][i],grid[j+1][i],grid[j][i],0x686348)
+    }
+    prev=grid
+  }
+  for(let fold=1;fold<passes;fold++){
+    const j=fold%2 ? rows : 0
+    for(let p=0;p<pleats;p++){
+      const a=grids[fold*pleats-1-p][j],b=grids[fold*pleats+p][j]
+      for(let i=0;i<cols;i++)cloth.quad(a[i],a[i+1],b[i+1],b[i],p%2 ? 0x575640 : 0x736d50)
+    }
+  }
+  for(const i of [back,frontEdge]){
+    const corner=grids[layers-1][1][i],bar:XYZ=[corner[0],backHeight-.036*(corner[0]-left),i===back ? rear : front]
+    m.box(...bar,.072,.066,.048,rust)
+    const knot:XYZ=[corner[0],corner[1]+.016,bar[2]+(i===back ? -.081 : .09)]
+    wire(m,[corner,knot,[bar[0]-.045,bar[1]-.039,bar[2]], [bar[0]+.043,bar[1]-.039,bar[2]],corner],.012,rope)
+    m.box(...knot,.064,.043,.039,0xb19963)
+    m.box(...corner,.065,.037,.06,0xb19963)
+  }
 }

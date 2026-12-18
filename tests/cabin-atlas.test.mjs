@@ -11,8 +11,9 @@ test('Атлас вагончика включается в чанк и деко
   assert.match(cabin,/const\s+(\w+)\s*=\s*new ImageLoader\(\)\s*const\s+\[surfaces,paper(?:,\w+)*\]\s*=\s*await Promise\.all\(\[\s*\1\.loadAsync\(atlasUrl\),\s*\1\.loadAsync\(paperUrl\)/,
     'Оба обязательных изображения загружаются до создания текстур')
   assert.ok(cabin.includes('new Texture(image)'),'Текстура получает загруженное изображение')
-  assert.match(scene,/use\(yardAssets \?\?= Promise\.all\(\[loadCabinAtlas\(\),loadGarage\(\),loadCabinModel\(\)\]\)\)/)
-  assert.match(scene,/buildShaft\(cabinImage,garage,room\)/)
+  const compact = scene.replace(/\s+/g,'')
+  assert.match(compact,/use\(\(?yardAssets\?\?=Promise\.all\(\[loadCabinAtlas\(\),loadGarage\(\),loadCabinModel\(\)\]\)\)\)?/)
+  assert.match(compact,/buildShaft\(cabinImage,garage,room\)/)
   assert.match(source('shaft/architecture.ts'),/yardMaterials\(mats\.lighting,cabin\.material\.map!,paper,model\.clockPortrait,model\.bookPortrait\)/)
   const garage=source('shaft/garage.ts')
   assert.ok(garage.includes("from './layers/bookPortrait.jpg?inline'"))

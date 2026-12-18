@@ -23,7 +23,7 @@ const sides: ReadonlyArray<readonly [string | null, string | null, string, numbe
   [null, 'some kerosene', '#a18660'],
   [null, 'super bru', '#697a75', .5625],
   [null, 'unbreakable ver. 1.3.0', '#7f8064'],
-  [null, null, '#9d8e6e'],
+  [null, null, '#9d8e6e', .5],
 ]
 
 export const vinyl: VinylRecord[] = sides.map(([artist,title,colour,sleeveCropY], index) => {

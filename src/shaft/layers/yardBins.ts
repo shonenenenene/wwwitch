@@ -59,7 +59,7 @@ function wheelieBin({metal:m,posters}:Kit,x:number,z:number,faded:boolean){
   }
 }
 
-function broom(m:Batch,x:number,z:number){
+export function broom(m:Batch,x:number,z:number){
   // Потёртая трубка, прорезиненный хват и петля для подвеса.
   const pole=(y:number):XYZ=>[x-.118+.08*y,y,z-.026-.199*y]
   m.beam(pole(.207),pole(1.303),.018,steel)
@@ -87,6 +87,22 @@ function broom(m:Batch,x:number,z:number){
   }
   m.beam(pole(.219),pole(.294),.041,iron)
   m.beam(pole(.264),pole(.28),.043,steel)
+  // Tangled synthetic filaments, two turns of salvaged copper and a chipped handle grip.
+  for(let i=0;i<17;i++){
+    const sx=(i-8)*.017, y=.12+((i*13)%7)*.006
+    const base:XYZ=[x-.106+sx,.006+((i*7)%4)*.004,z+.008+.009*Math.sin(i*3)]
+    const bend:XYZ=[a+sx*.76,y,b+.032+.006*Math.cos(i)]
+    m.beam(base,bend,.004, fibre[i%4])
+    m.beam(bend,[a+sx*.32,.224,b+.014],.0035,fibre[(i+2)%4])
+  }
+  for(const height of [.148,.19]){
+    const [cx,cy,cz]=pole(height),w=.141-height*.45
+    const loop:XYZ[]=[[cx-w,cy,cz-.032],[cx+w,cy+.006,cz-.03],[cx+w,cy+.009,cz+.035],
+      [cx-w,cy+.004,cz+.035],[cx-w,cy,cz-.032]]
+    for(let i=1;i<loop.length;i++)m.beam(loop[i-1],loop[i],.004,0xa77b49)
+  }
+  for(const y of [.64,.666,.688,.714,.738])m.beam(pole(y),pole(y+.012),.023,0x596168)
+  for(const y of [1.177,1.215,1.251])m.beam(pole(y),pole(y+.008),.025,0x6c4838)
 }
 
 function dustpan(m:Batch,x:number,z:number){
@@ -123,6 +139,6 @@ export function yardBins(kit:Kit){
     kit.metal.rotatedY(x,z,yaw,()=>kit.posters.rotatedY(x,z,yaw,()=>wheelieBin(kit,x,z,i===1)))
   }
   const [x,z]=yardProps.sweeper
-  broom(kit.metal,x,z)
+  // The removable brush is mounted by yardLitter; only the dustpan is fixed.
   dustpan(kit.metal,x,z)
 }

@@ -5,7 +5,7 @@ import { deckHeight, starterFloor, starterHeight } from '../src/shaft/starter.ts
 
 const layer=()=>import('../src/shaft/layers/yardLitter.ts')
 
-test('a repeating quiet/fall/ground cycle staggers the sparse wrappers',async()=>{
+test('a repeating fall/ground cycle staggers ten wrappers across the island',async()=>{
   const {falloutAt,fallout,falloutPeriod}=await layer()
   const snapshots=[]
   for(let i=0;i<fallout.length;i++){
@@ -25,7 +25,7 @@ test('a repeating quiet/fall/ground cycle staggers the sparse wrappers',async()=
     snapshots.push(cfg.delay)
   }
   assert.equal(new Set(snapshots).size,fallout.length)
-  assert.ok(falloutPeriod>22 && fallout.length<5)
+  assert.ok(falloutPeriod>=28 && fallout.length===10)
 })
 
 test('wind tugs only the free end of tied cloth and leaves the reduced-motion mesh steady',async()=>{
@@ -47,7 +47,7 @@ test('wind tugs only the free end of tied cloth and leaves the reduced-motion me
   assert.notDeepEqual(moving,still)
   update(7.7,true)
   assert.deepEqual(Array.from(p.array),still)
-  assert.ok(p.count<=540 && mesh.geometry.index.count<=4050)
+  assert.ok(p.count<=720 && mesh.geometry.index.count<=5760)
   mesh.geometry.dispose(); m.dispose()
 })
 

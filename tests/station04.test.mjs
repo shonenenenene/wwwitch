@@ -15,9 +15,13 @@ test('крыльцо, лифт и путевые подсказки исполь
   }
 })
 
-test('на один порыв приходится четыре лёгких обрывка, а между сериями воздух пуст', async()=>{
+test('за двором проходит ограниченный дождь обрывков, между волнами в воздухе тихо', async()=>{
   const {fallout,falloutPeriod,falloutAt}=await import('../src/shaft/layers/yardLitter.ts')
-  assert.equal(fallout.length,4)
+  assert.ok(fallout.length>=8 && fallout.length<=12)
+  const peaks=Array.from({length:falloutPeriod*4},(_,j)=>
+    fallout.filter(d=>j/4>=d.delay && j/4<d.delay+d.fall).length)
+  assert.ok(Math.max(...peaks)>=2 && Math.max(...peaks)<=4)
+  assert.ok(peaks.slice(-12).every(n=>n===0))
   const p=[0,0,0]
   assert.ok(fallout.some((_,i)=>falloutAt(i,15,p) && p[1]>1.4))
   for(let i=0;i<fallout.length;i++) assert.equal(falloutAt(i,falloutPeriod-1,p),false)

@@ -5,10 +5,11 @@ import { yardWind } from '../src/shaft/layers/yardWind.ts'
 import { frameHeight } from '../src/shaft/layers/treeWheels.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { Box3, DoubleSide, Group, MeshBasicMaterial, Raycaster, Vector3 } from 'three'
+import { Box3, DoubleSide, Group, MeshBasicMaterial, Raycaster, Triangle, Vector3 } from 'three'
 import { Batch } from '../src/shaft/batch.ts'
 import { yardTree, seatPivot, yardProps, pivotPoint } from '../src/shaft/repairYard.ts'
 import { yardBonsai } from '../src/shaft/layers/yardBonsai.ts'
+import { mountCableReel } from '../src/shaft/layers/treeShelter.ts'
 import { droneView, flightDuration, landingDuration } from '../src/intro/flight.ts'
 
 const { x, z, width, depth } = yardTree
@@ -24,12 +25,19 @@ kit.foliage.attach(tree,mat)
 
 kit.photos.attach(planter,mat)
 kit.posters.attach(planter,mat)
+mountCableReel(planter,mat)
+planter.updateMatrixWorld(true)
 
-test('Лоток и ограждение помещаются в габариты, половину верха закрывает брезент',()=>{
+test('Лоток и ограждение помещаются в габариты, брезент натянут до середины крыши',()=>{
   const {min,max}=new Box3().setFromObject(planter)
-  assert.ok(min.y>=-.01 && max.y>3 && max.y<3.7)
-  assert.ok(min.x>=x-width/2-.01 && max.x<=x+width/2+.01)
-  assert.ok(min.z>=z-depth/2-.01 && max.z<=z+depth/2+.01)
+  assert.ok(min.y>=-.01 && max.y>3.7 && max.y<3.8)
+  // Верхний барабан свешивается за угол, колея и нижняя рама остались прежними.
+  assert.ok(min.x>=x-width/2-.01 && max.x<=x+width/2+.14)
+  assert.ok(min.z>=z-depth/2-.17 && max.z<=z+depth/2+.01)
+  const frame=planter.children[0].geometry.attributes.position
+  for(let i=0;i<frame.count;i++)if(frame.getY(i)<3.14){
+    assert.ok(Math.abs(frame.getX(i)-x)<=width/2+.01 && Math.abs(frame.getZ(i)-z)<=depth/2+.01)
+  }
   const hit=(u,v,h,dx,dy,dz)=>new Raycaster(new Vector3(x+u,h,z+v), new Vector3(dx,dy,dz))
     .intersectObject(planter)[0]?.point
   let covered=0
@@ -37,8 +45,8 @@ test('Лоток и ограждение помещаются в габарит�
     const p=hit((i-9.5)*.12,0,4,0,-1,0)
     if(p?.y>2.9)covered++
   }
-  assert.ok(covered>=8 && covered<=12)
-  assert.ok(hit(-2,-.33,2.52,1,0,0)?.x<x-1.18,'Сбоку снова есть подвязанное полотно')
+  assert.ok(covered>=9 && covered<=11)
+  assert.ok(hit(-2,-.33,2.52,1,0,0)?.x<x-1.18,'Свободный край свисает сбоку')
   assert.equal(hit(0,2,1.4,0,0,-1),undefined)
   assert.ok(hit(.54,0,2,0,-1,0).y>.55)
 })
@@ -58,37 +66,54 @@ test('Светлая потёртость остаётся на коре, но �
   assert.ok(lightest-darkest>.13 && lightest<.52,'Пятно читается, но не такое белое, как бумага')
 })
 
-test('Передний, задний и верхний центральный рулоны на месте, продольных на боках нет',()=>{
-  const up=new Vector3(0,1,0)
-  const liftRay=(u,v,target)=>new Raycaster(new Vector3(x+u,2.86,z+v),up,0,.25).intersectObject(target)[0]
-  for(const side of [-1,1]) {
-    for(const u of [-.8,-.25,.25,.78]) assert.ok(liftRay(u,side*.653,planter),'Штора держится вдоль перекладины')
-    assert.equal(liftRay(side*1.24,.12,planter.children[0]),undefined,'Боковых рулонов нет')
+test('У задней перекладины брезент заходит дальше, сторона с катушкой остаётся открытой',()=>{
+  const rig=planter.children[0], cloth=planter.children[1]
+  const probe=(target,u,y,v,dir,far)=>new Raycaster(new Vector3(x+u,y,z+v),new Vector3(...dir),0,far)
+    .intersectObject(target)[0]?.point
+  for(const s of [-1,1]){
+    for(const u of [.35,.58,.78]){
+      assert.equal(probe(planter,u,2.86,s*.653,[0,1,0],.25),undefined)
+    }
+    assert.equal(probe(rig,s*1.193,1.76,-1.2,[0,0,1],.52),undefined)
   }
   for(const v of [-.46,0,.46]){
-    const roofEdge=new Raycaster(new Vector3(x+.09,3.57,z+v),new Vector3(0,-1,0),0,.17)
-    assert.ok(roofEdge.intersectObject(planter.children[0]).length,'Центральный рулон снова на кромке крыши')
+    assert.equal(probe(planter,.35,3.57,v,[0,-1,0],.53),undefined)
+    assert.ok(probe(cloth,-1.12,3.57,v,[0,-1,0],.53))
   }
+  assert.ok(probe(cloth,.09,3.57,-.46,[0,-1,0],.53))
+  assert.equal(probe(cloth,.09,3.57,.46,[0,-1,0],.53),undefined)
+  assert.ok(probe(cloth,-.94,3.1,1.2,[0,0,-1],.54))
+  assert.equal(probe(cloth,0,2.71,1.4,[0,0,-1],1.4),undefined,'Спереди над кроной открыто')
 })
 
-test('У задней шторы выпущена шестая часть полотна, передняя целиком свернута',()=>{
-  const toward=(face,y)=>new Raycaster(new Vector3(x,y,z+1.4*face),new Vector3(0,0,-face),0,.83)
+test('У заднего угла брезент прикрывает часть спинки и сужается книзу',()=>{
+  const cloth=planter.children[1]
+  const covered=(u,h)=>new Raycaster(new Vector3(x+u,h,z-1.2),new Vector3(0,0,1),0,.53)
+    .intersectObject(cloth).length>0
+  for(const u of [-1.25,-1.05,-.85])assert.ok(covered(u,2.4))
+  assert.ok(covered(0,3.05))
+  assert.ok(covered(-.58,2.4))
+  assert.ok(covered(-.85,1.65))
+  assert.equal(covered(0,2.4),false)
+  assert.equal(covered(.35,3.05),false)
+})
+
+test('На вводе стоит катушка со щеками, от оси провод уходит по стойке в борт ванны',()=>{
+  const ray=(u,y,v,dir,far)=>new Raycaster(new Vector3(x+u,y,z+v),new Vector3(...dir),0,far)
     .intersectObject(planter)[0]?.point
-  assert.ok(toward(-1,2.71),'Часть заднего полотна находится под рулоном')
-  assert.equal(toward(-1,2.52),undefined,'Задняя штора не закрыта полностью')
-  assert.ok(toward(1,3.07),'Передний рулон установлен над надписью')
-  assert.equal(toward(1,2.71),undefined,'Передняя штора не свисает над входом')
-})
-
-test('Кровельный рулон имеет направляющие, приёмный упор и доступный натяжитель',()=>{
-  const rig=planter.children[0]
-  const probe=(u,y,v,dir,far)=>new Raycaster(new Vector3(x+u,y,z+v),new Vector3(...dir),0,far)
-    .intersectObject(rig)[0]?.point
-  assert.ok(probe(1.55,3.223,0,[-1,0,0],.30),'Приёмник идёт по свободной стороне крыши')
-  assert.ok(probe(1.373,1.96,-1.15,[0,0,1],.46),'Трос приходит на барабан у задней стойки')
-  for(const s of [-1,1]) {
-    assert.ok(probe(s*1.193,1.76,-1.2,[0,0,1],.52),'Направляющая задней шторы ведёт к нижней раме')
+  const reel=planter.children.at(-1)
+  assert.ok(Math.abs(reel.position.x-x-1.301)<1e-5 && Math.abs(reel.position.z-z+.669)<1e-5,
+    'Ось барабана расположена прямо над правой задней стойкой')
+  assert.ok(ray(1.163,3.9,-.499,[0,-1,0],.16))
+  for(const s of [-1,1]){
+    assert.ok(ray(1.528,3.476,-.669+.31*s,[0,0,-s],.16),'Обод катушки')
+    assert.ok(ray(1.301,3.456,-.669+.31*s,[0,0,-s],.13),'Ось')
   }
+  assert.ok(ray(1.541,3.456,-.669,[-1,0,0],.07),'Кабель между ободами')
+  for(const h of [1.32,1.96,2.58]){
+    assert.ok(ray(1.178,h,-1,[0,0,1],.49))
+  }
+  assert.ok(ray(1.34,.53,-.229,[-1,0,0],.19))
 })
 
 test('У хвои есть рельефные жилки с собственным UV без раздувания меша',()=>{
@@ -178,7 +203,23 @@ test('Кора и хвоя имеют собственные текстурны�
   }
   assert.ok(bark>200 && needles>800)
   const cloth=new Box3().setFromBufferAttribute(planter.children[1].geometry.attributes.position)
-  assert.ok(cloth.min.y>1.2 && cloth.min.y<1.4 && cloth.max.y>3.25)
+  assert.ok(cloth.min.y>.5 && cloth.min.y<.8 && cloth.max.y>3.35)
+})
+
+test('Развёрнутого полотна хватает на верх и все стороны до настила с учётом катушки',()=>{
+  const {index,attributes:{position}}=planter.children[1].geometry
+  const tri=new Triangle()
+  let area=0
+  // Полотно одностороннее в геометрии. Узкие швы и кромки не учитываем.
+  for(let i=0;i<index.count;i+=3){
+    tri.a.fromBufferAttribute(position,index.getX(i))
+    tri.b.fromBufferAttribute(position,index.getX(i+1))
+    tri.c.fromBufferAttribute(position,index.getX(i+2))
+    const face=tri.getArea()
+    if(face>.002)area+=face
+  }
+  const drop=new Box3().setFromObject(planter).max.y+frameHeight
+  assert.ok(area>=(width+2*drop)*(depth+2*drop))
 })
 
 test('Порывы общие у брезента и хвои, при уменьшении движения ткань замирает',()=>{

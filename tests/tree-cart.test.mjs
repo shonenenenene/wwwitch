@@ -6,7 +6,7 @@ import { spawn,step,neutral,reset } from '../src/shaft/motion.ts'
 import { nearby } from '../src/shaft/home.ts'
 import { homeX,islandRadius, deckHeight } from '../src/shaft/starter.ts'
 import { pivotPoint,seatPivot,yardTree } from '../src/shaft/repairYard.ts'
-import { cartFits, cartMovementEnabled, reachableItem, toggleCart } from '../src/shaft/treeCart.ts'
+import { cartFits, reachableItem, toggleCart } from '../src/shaft/treeCart.ts'
 
 const controls=neutral()
 function byTree(dx=0,dz=1.14,cartX=yardTree.x){
@@ -19,11 +19,10 @@ function walk(p,dx,dz,seconds){
   const input={...controls,forward:1,yaw:Math.atan2(-dx,-dz),run:true,jump:true}
   for(let i=0;i<seconds*120;i++)step(p,input,1/120)
 }
-test('При выключенном перемещении бонсай можно осмотреть, но нельзя сдвинуть тележку',()=>{
+test('Обычная ходьба без захвата не сдвигает тележку',()=>{
   const p=byTree()
   const parked={...p.cart}
   assert.equal(nearby(p.x,p.z,p.cart),'tree')
-  assert.equal(toggleCart(p),false)
   for(let i=0;i<60;i++)step(p,{...controls,forward:1,yaw:yardTree.yaw},1/120)
   const [,z]=pivotPoint(yardTree,p.x,p.z,true)
   assert.ok(z>yardTree.z+yardTree.depth/2+.21)
@@ -31,39 +30,36 @@ test('При выключенном перемещении бонсай можн
   assert.equal(nearby(p.x,p.z,p.cart),'tree')
 })
 
-test('Сенсорная сборка: рядом доступны и осмотр, и перемещение, затем отпускание',()=>{
+test('На ПК и телефоне рядом доступны осмотр, перемещение и отпускание',()=>{
   const p=byTree()
-  assert.equal(cartMovementEnabled(false),false,'Вне dev клавиша F по-прежнему скрыта')
-  const touch=cartMovementEnabled(true)
-  assert.equal(touch,true)
+  assert.equal(toggleCart({...p,grounded:false}),false)
   assert.notEqual(reachableItem(spawn()),'tree')
   assert.equal(reachableItem({...p,grounded:false}),null)
   assert.equal(reachableItem(p),'tree')
-  assert.equal(toggleCart(p,touch),true)
+  assert.equal(toggleCart(p),true)
   assert.equal(reachableItem(p),'rolling')
   const z=p.cart.z
   walk(p,0,-1,.6)
   assert.ok(p.cart.z<z-.1)
-  assert.equal(toggleCart(p,touch),false)
+  assert.equal(toggleCart(p),false)
   assert.equal(reachableItem(p),'tree')
-  assert.equal(toggleCart(p,false),false)
 })
 
 test('Тянуть можно только рядом, осмотр и граница перемещаются вместе с лотком',()=>{
   const p=byTree()
-  assert.equal(toggleCart(spawn(),true),false)
+  assert.equal(toggleCart(spawn()),false)
   assert.ok(cartFits(p.cart.x,p.cart.z,p.cart.yaw))
   const oldX=p.x,oldZ=p.z
   const radius=Math.hypot(p.x-p.cart.x,p.z-p.cart.z)
   assert.equal(nearby(p.x,p.z,p.cart),'tree')
-  assert.equal(toggleCart(p,true),true)
+  assert.equal(toggleCart(p),true)
   walk(p,0,-1,2.4)
   assert.ok(p.cart.z<yardTree.z-2.5 && p.cart.wheels.every(w=>Math.abs(w.roll)>0))
   assert.equal(p.y,deckHeight)
   assert.ok(Math.abs(Math.hypot(p.x-p.cart.x,p.z-p.cart.z)-radius)<1e-6)
   assert.ok(Math.abs(p.cart.yaw-yardTree.yaw)>.6)
   assert.ok(p.cart.z>p.z && Math.abs(p.cart.x-p.x)<.35)
-  assert.equal(toggleCart(p,true),false)
+  assert.equal(toggleCart(p),false)
   assert.equal(nearby(oldX,oldZ,p.cart),null)
   assert.equal(nearby(p.x,p.z,p.cart),'tree')
   const parked=p.cart.z
@@ -80,7 +76,7 @@ test('Ограждение целиком остаётся в круге ост�
   assert.equal(cartFits(homeX,-11),false)
   assert.equal(cartFits(homeX+11,0),false)
   const p=byTree()
-  toggleCart(p,true)
+  toggleCart(p)
   walk(p,0,-1,9)
   assert.ok(p.cart.z < yardTree.z-4)
   assert.equal(cartFits(p.cart.x,p.cart.z-.03,p.cart.yaw),false,'Раму остановили перила')
@@ -99,7 +95,7 @@ test('Лавка, дом, навесы, крыльцо и мастерская �
   }
   // Толкаем лоток от торца: со стороны таблички сам робот упирается в лавку раньше рамы.
   const p=byTree(-yardTree.width/2-.38,0,seatPivot.x)
-  assert.equal(toggleCart(p,true),true)
+  assert.equal(toggleCart(p),true)
   walk(p,0,1,2)
   assert.ok(p.cart.z>yardTree.z+.25 && p.cart.z<seatPivot.z-1.5)
   assert.ok(cartFits(p.cart.x,p.cart.z,p.cart.yaw))
@@ -114,7 +110,7 @@ test('Поворот колёс, положение рамы и касание �
   const update=mountCart(group,new MeshBasicMaterial())
   const wheels=group.children.filter(o=>o.isGroup)
   assert.equal(wheels.length,4)
-  toggleCart(p,true)
+  toggleCart(p)
   walk(p,0,-1,1.3)
   update(p.cart)
   const center=group.localToWorld(new Vector3(yardTree.x,0,yardTree.z))
@@ -131,7 +127,7 @@ test('Поворот колёс, положение рамы и касание �
 
 test('При повороте робот ведёт раму по дуге, при остановке рама не вращается',()=>{
   const p=byTree()
-  toggleCart(p,true)
+  toggleCart(p)
   walk(p,0,-1,2.34)
   const turn=p.cart.yaw
   walk(p,-1,0,1.9)
@@ -140,7 +136,7 @@ test('При повороте робот ведёт раму по дуге, пр
   const [u,v]=pivotPoint(p.cart,p.x,p.z,true)
   assert.ok(Math.abs(u-p.cart.x)<1e-6 && Math.abs(v-p.cart.z-1.14)<1e-6)
   assert.ok(new Set(p.cart.wheels.map(w=>w.roll.toFixed(2))).size>1)
-  toggleCart(p,true)
+  toggleCart(p)
   const parked=structuredClone(p.cart)
   for(let i=0;i<60;i++)step(p,{...controls,yaw:i*.06},1/120)
   assert.deepEqual(p.cart,parked)
@@ -158,12 +154,12 @@ test('У ступенек нельзя вытолкнуть раму на дор
     Object.assign(p.cart,{x:homeX+9*dx,z:9*dz,yaw:east ? Math.PI/2 : 0})
     p.x=p.cart.x-dx*1.14
     p.z=p.cart.z-dz*1.14
-    assert.ok(toggleCart(p,true))
+    assert.ok(toggleCart(p))
     walk(p,dx,dz,3)
     const limit=east ? p.cart.x-homeX : -p.cart.z
     assert.ok(limit>10 && limit+yardTree.depth/2<islandRadius)
     assert.equal(p.y,deckHeight)
-    assert.equal(toggleCart(p,true),false)
+    assert.equal(toggleCart(p),false)
     // Обойти неподвижную раму по свободной половине площадки.
     const input={...controls,forward:1,yaw:Math.atan2(-dx,-dz)}
     const heights=new Set()
