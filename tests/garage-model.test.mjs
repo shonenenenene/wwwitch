@@ -10,7 +10,9 @@ import { receiver, repairShedSite as shed, sideBenches } from '../src/shaft/repa
 test('Гараж из Sculta загружается в Three.js четырьмя материалами вместе с привязками света и проигрывателя', ()=>{
   assert.match(scene.userData.generator,/sculta/i)
   assert.deepEqual(scene.children.map(o=>o.name).sort(),['metal','photos','posters','stone'])
-  assert.ok(scene.userData.bulbs.length>=27)
+  const {bulbs}=scene.userData
+  assert.equal(bulbs.length,24) // only the two actual wire strands, no floating workbench markers
+  assert.ok(bulbs.every(([, ,z])=>Math.abs(z-1.39)>.05))
   const [u,,v]=scene.userData.dial
   assert.ok(Math.abs(u+shed.x-receiver.x+.137)<.001 && Math.abs(v+shed.z-receiver.z-.214)<.001)
   for(const {name,geometry} of scene.children){
@@ -76,7 +78,7 @@ test('Этикетка делает оборот за 1,8 с и замирает
   const posters=new MeshBasicMaterial(), garage=new Group()
   const face=new Mesh(scene.getObjectByName('posters').geometry,posters)
   garage.add(face)
-  const tick=garageLight(garage,scene.userData.bulbs,scene.userData.dial,posters)
+  const tick=garageLight(garage,scene.userData.bulbs,scene.userData.dial,posters,new MeshBasicMaterial())
   const shader={uniforms:{},vertexShader:'#include <uv_vertex>',fragmentShader:''}
   face.material.onBeforeCompile(shader)
   const spin=shader.uniforms.vinylSpin.value

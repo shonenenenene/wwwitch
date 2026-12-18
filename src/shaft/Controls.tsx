@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, type PointerEvent } from 'react'
 import { type Input } from './motion'
+import { turnInspection, type InspectionView } from './bonsaiInspection'
+import { pick, useLanguage } from '../i18n'
 import s from '../App.module.css'
 
 export function useMovement(input: Input, playing: boolean) {
@@ -51,6 +53,7 @@ function turn(input: Input, dx: number, dy: number, factor: number) {
 
 function SwimButtons({input}: {input: Input}) {
   // Кнопка-переключатель оставляет свободным второй палец для обзора.
+  const language=useLanguage()
   const [boost, setBoost] = useState(false)
   useEffect(() => () => {
     input.waterBoost = false
@@ -59,7 +62,7 @@ function SwimButtons({input}: {input: Input}) {
 
   return <>
     {[1, -1].map(direction =>
-      <button key={direction} className={s.jump} type="button" aria-label={direction > 0 ? 'Всплыть' : 'Погрузиться'}
+      <button key={direction} className={s.jump} type="button" aria-label={direction > 0 ? pick(language,'Всплыть','Ascend') : pick(language,'Погрузиться','Descend')}
         style={direction > 0 ? {transform: 'translateY(-78px)'} : undefined}
         onPointerDown={ev => {
           ev.currentTarget.setPointerCapture(ev.pointerId)
@@ -69,7 +72,7 @@ function SwimButtons({input}: {input: Input}) {
         {direction > 0 ? '↑' : '↓'}
       </button>
     )}
-    <button className={s.jump} type="button" aria-label="Полная тяга" aria-pressed={boost}
+    <button className={s.jump} type="button" aria-label={pick(language,'Полная тяга','Full thrust')} aria-pressed={boost}
       style={{
         right: 'calc(var(--edge) + 78px)', transform: 'translateY(-8px)', width: 52, height: 52,
         display: 'grid', placeItems: 'center', borderColor: boost ? 'var(--orange)' : undefined,
@@ -86,8 +89,69 @@ function SwimButtons({input}: {input: Input}) {
   </>
 }
 
+function ViewSurface({turnView,lockMouse,onTap}:{turnView:(dx:number,dy:number,factor:number)=>void;lockMouse?:()=>void;onTap?:(primaryMouse:boolean)=>void}) {
+  const view=useRef({id:-1,x:0,y:0,travel:0})
+  return <div className={s.look} data-view-surface="" onPointerDown={ev=>{
+    if(document.pointerLockElement || (!onTap&&ev.button!==0) || view.current.id!==-1)return
+    ev.currentTarget.setPointerCapture(ev.pointerId)
+    view.current={id:ev.pointerId,x:ev.clientX,y:ev.clientY,travel:0}
+    if(onTap&&ev.button!==0)ev.preventDefault()
+    if(ev.pointerType==='mouse')lockMouse?.()
+  }} onPointerMove={ev=>{
+    const v=view.current
+    if(v.id!==ev.pointerId || document.pointerLockElement)return
+    const dx=ev.clientX-v.x,dy=ev.clientY-v.y
+    v.travel+=Math.hypot(dx,dy)
+    turnView(dx,dy,.005)
+    v.x=ev.clientX; v.y=ev.clientY
+  }} onPointerUp={ev=>{if(view.current.id===ev.pointerId && view.current.travel<7)onTap?.(ev.pointerType==='mouse'&&ev.button===0)}}
+  onContextMenu={onTap?ev=>ev.preventDefault():undefined} onLostPointerCapture={ev=>{if(view.current.id===ev.pointerId)view.current.id=-1}}/>
+}
+
+export function InspectionLook({view,onExit,onSkipCaption}:{view:InspectionView;onExit:()=>void;onSkipCaption:()=>boolean}) {
+  useEffect(()=>{
+    let clickDistance:number|null=null
+    let clickButton=-1
+    const down=(ev:MouseEvent)=>{
+      if(document.pointerLockElement){clickDistance=0;clickButton=ev.button}
+    }
+    const up=(ev:MouseEvent)=>{
+      if(ev.button!==clickButton)return
+      const tap=document.pointerLockElement && clickDistance!==null && clickDistance<7
+      clickDistance=null;clickButton=-1
+      if(tap && !(ev.button===0 && onSkipCaption()))onExit()
+    }
+    const context=(e:MouseEvent)=>{if(document.pointerLockElement)e.preventDefault()}
+    const mouse=(ev:MouseEvent)=>{
+      if(document.pointerLockElement){
+        if(clickDistance!==null)clickDistance+=Math.hypot(ev.movementX,ev.movementY)
+        turnInspection(view,ev.movementX,ev.movementY,.0023)
+      }
+    }
+    const key=(ev:KeyboardEvent)=>{
+      if(ev.ctrlKey || ev.altKey || ev.metaKey || ev.defaultPrevented)return
+      const x=Number(ev.code==='ArrowRight')-Number(ev.code==='ArrowLeft')
+      const y=Number(ev.code==='ArrowDown')-Number(ev.code==='ArrowUp')
+      if(x||y){ev.preventDefault();turnInspection(view,x,y,.045)}
+    }
+    window.addEventListener('mousemove',mouse)
+    window.addEventListener('mousedown',down)
+    window.addEventListener('mouseup',up)
+    window.addEventListener('contextmenu',context)
+    window.addEventListener('keydown',key)
+    return ()=>{
+      window.removeEventListener('mousemove',mouse)
+      window.removeEventListener('mousedown',down)
+      window.removeEventListener('mouseup',up)
+      window.removeEventListener('contextmenu',context)
+      window.removeEventListener('keydown',key)
+    }
+  },[view,onExit,onSkipCaption])
+  return <ViewSurface onTap={primaryMouse=>{if(!primaryMouse||!onSkipCaption())onExit()}} turnView={(dx,dy,factor)=>turnInspection(view,dx,dy,factor)}/>
+}
+
 export function Controls({ input, touch, swimming=false, lockMouse }: { input: Input; touch: boolean; swimming?: boolean; lockMouse: () => void }) {
-  const view = useRef({ id: -1, x: 0, y: 0 })
+  const language=useLanguage()
   const pad = useRef({ id: -1, x: 0, y: 0 })
 
   useEffect(() => {
@@ -106,20 +170,9 @@ export function Controls({ input, touch, swimming=false, lockMouse }: { input: I
   }
 
   return <>
-    <div className={s.look} onPointerDown={ev => {
-      if (document.pointerLockElement) return
-      ev.currentTarget.setPointerCapture(ev.pointerId)
-      view.current = { id: ev.pointerId, x: ev.clientX, y: ev.clientY }
-      if (ev.pointerType === 'mouse' && ev.button === 0) lockMouse()
-    }} onPointerMove={ev => {
-      const v = view.current
-      if (v.id !== ev.pointerId || document.pointerLockElement) return
-      turn(input, ev.clientX - v.x, ev.clientY - v.y, .005)
-      v.x = ev.clientX
-      v.y = ev.clientY
-    }} onLostPointerCapture={() => { view.current.id = -1 }} />
+    <ViewSurface turnView={(dx,dy,factor)=>turn(input,dx,dy,factor)} lockMouse={lockMouse}/>
     {touch && <>
-      <div className={s.pad} aria-label="Движение" onPointerDown={ev => {
+      <div className={s.pad} aria-label={pick(language,'Движение','Move')} onPointerDown={ev => {
         ev.currentTarget.setPointerCapture(ev.pointerId)
         const r = ev.currentTarget.getBoundingClientRect()
         pad.current = { id: ev.pointerId, x: r.x + r.width / 2, y: r.y + r.height / 2 }
@@ -130,7 +183,7 @@ export function Controls({ input, touch, swimming=false, lockMouse }: { input: I
         input.run = false
         ev.currentTarget.removeAttribute('style')
       }} />
-      {swimming ? <SwimButtons input={input}/> : <button className={s.jump} onPointerDown={() => { input.jump = true }} aria-label="Прыгнуть">↑</button>}
+      {swimming ? <SwimButtons input={input}/> : <button className={s.jump} onPointerDown={() => { input.jump = true }} aria-label={pick(language,'Прыгнуть','Jump')}>↑</button>}
     </>}
   </>
 }

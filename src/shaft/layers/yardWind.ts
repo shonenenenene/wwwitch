@@ -139,7 +139,7 @@ export function yardWind(metal:Batch,wireMaterial:Material,foliage:Material,canv
   }
 
   const point:XYZ=[0,0,0]
-  return {wires,update(t:number,reduced:boolean,cart?:Pivot) {
+  return {wires,gridSpans:spans,update(t:number,reduced:boolean,cart?:Pivot) {
     const power=reduced ? 0 : breeze(t)
     const payout=lead.update(cart,power*Math.sin(t*1.81))
     if(reduced && gust.value===0)return payout

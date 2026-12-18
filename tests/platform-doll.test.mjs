@@ -29,22 +29,11 @@ test('the seated porcelain doll is a detailed, floor-supported single draw', asy
   material.dispose()
 })
 
-test('the doll greets exactly once, only from the same level and nearby', async () => {
-  const { createPlatformDollEncounter, platformDollCaptionSeconds, platformDollGreeting } =
-    await import('../src/shaft/platformDollEncounter.ts').catch(error => {
-      assert.notEqual(error.code, 'ERR_MODULE_NOT_FOUND', 'the greeting gate is not built yet')
-      throw error
-    })
-  const enter = createPlatformDollEncounter()
-  const site = { x: 7, y: -7.61, z: -11 }
-  assert.equal(enter({ ...site, x: site.x - 3.01 }, site), false)
-  assert.equal(enter({ ...site, y: site.y + 2.8 }, site), false)
-  assert.equal(enter({ ...site, y: site.y - 1 }, site), false)
-  assert.equal(enter({ ...site, x: site.x - 2.1, y: site.y + .08 }, site), true)
-  assert.equal(enter(site, site), false)
-  assert.equal(createPlatformDollEncounter()(site, site), true)
+test('the radio preserves the original greeting and leaves a readable subtitle', async () => {
+  const {platformDollCaptionSeconds,platformDollGreeting,platformRadioDelay}=await import('../src/shaft/platformDollEncounter.ts')
   assert.equal(platformDollGreeting, 'Hello, good hunter.')
   assert.ok(platformDollCaptionSeconds >= 3)
+  assert.ok(platformRadioDelay>=1.75&&platformRadioDelay<=1.95)
 })
 test('the newly synthesized service voice is a small, normalized mono cue with quiet edges', async () => {
   const { readFile } = await import('node:fs/promises')
@@ -61,4 +50,14 @@ test('the newly synthesized service voice is a small, normalized mono cue with q
   assert.ok(samples.some(value=>Math.abs(value)>.42*32768))
   assert.ok(samples.subarray(0,120).every(value=>Math.abs(value)<.05*32768))
   assert.ok(samples.subarray(samples.length-120).every(value=>Math.abs(value)<.005*32768))
+})
+
+test('radio voice is audible from the restoring switch and pans from the real speaker',async()=>{
+  const {radioVoiceMix}=await import('../src/shaft/platformDollVoice.ts')
+  const near=radioVoiceMix(0,.2)
+  const atSwitch=radioVoiceMix(3.2,3.8)
+  const left=radioVoiceMix(-3.2,3.8)
+  assert.ok(atSwitch.level>1.55 && atSwitch.level<near.level)
+  assert.ok(near.level>2 && near.level<=2.25)
+  assert.ok(atSwitch.pan>.25 && atSwitch.pan===-left.pan)
 })

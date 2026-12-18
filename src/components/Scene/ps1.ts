@@ -10,7 +10,7 @@ export type PS1MaterialOptions = {
 
 export function lightingUniforms() {
   return {
-    climate: { value: new Vector4(1, 0, 0, 0) }, seconds: { value: 0 },
+    climate: { value: new Vector4(1, 0, 0, 0) }, seconds: { value: 0 }, yardVoltage:{value:1}, homeLight:{value:1},
     overcast: { value: weatherMap() },
     arc:{value:new Vector4(0,0,0,0)},
     lamps:{value:Array.from({length:maxLights},()=>new Vector4(0,0,0,0))}, lampCount:{value:0},

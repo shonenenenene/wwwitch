@@ -10,7 +10,7 @@ type UV = [number, number]
 type Patch = (u:number,v:number)=>UV
 const origin:Transform=p=>p
 const ink=0x241e23, velvet=0x56232c, brass=0x96816c, gold=0xc8ac82, ivory=0xe5d6bf
-const bisque=0xd6bca6, glaze=0xead8c4
+const bisque=0xd6bca6
 const wool=0x827979, claret=0xb16263, ribbonRed=0x913e4e, flax=0xefe3cf
 const up = new Vector3(0,1,0), light = new Vector3(-.38,.67,.59).normalize()
 const rotate=(x=0,y=0,z=0)=>new Quaternion().setFromEuler(new Euler(x,y,z))

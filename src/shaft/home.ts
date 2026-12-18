@@ -43,6 +43,24 @@ export const homeWalls = [
   ...diningChairs,
 ]
 
+const cabinWalls=homeWalls.slice(0,8)
+export function clearCabinReach(x:number,z:number,toX:number,toZ:number){
+  // Segment against the same shell and open door that constrain the robot.
+  return !cabinWalls.some(([wx,wz,w,d])=>{
+    const dx=toX-x,dz=toZ-z,u=x-homeX-wx,v=z-homeZ-wz
+    let start=.001,end=.995
+    if(Math.abs(dx)>1e-8){
+      const a=(-w*.5-u)/dx,b=(w*.5-u)/dx
+      start=Math.max(start,Math.min(a,b));end=Math.min(end,Math.max(a,b))
+    }else if(Math.abs(u)>w*.5)return false
+    if(Math.abs(dz)>1e-8){
+      const a=(-d*.5-v)/dz,b=(d*.5-v)/dz
+      start=Math.max(start,Math.min(a,b));end=Math.min(end,Math.max(a,b))
+    }else if(Math.abs(v)>d*.5)return false
+    return start<=end
+  })
+}
+
 // Высота ног с учётом камеры на 1,7 м, покачивания и светильников.
 export function jumpLimit(x: number, z: number) {
   if (underCover(x + homeX,z)) return .32
@@ -57,7 +75,7 @@ export function nearby(x: number, z: number, cart?:TreeCart) {
   if(cart?.held)return 'rolling'
   const local = x-homeX, localZ = z-homeZ
   if (localZ > front && localZ < back && Math.abs(local) < half) {
-    return Math.hypot(local-desk.x,localZ-desk.z)<2.84 ? 'desk' : null
+    return Math.hypot(local-desk.x,localZ-desk.z)<3.08 ? 'desk' : null
   }
   return yardInteraction(x,z,cart)
 }

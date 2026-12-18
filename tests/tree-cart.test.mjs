@@ -177,3 +177,15 @@ test('У ступенек нельзя вытолкнуть раму на дор
     }
   }
 })
+
+
+test('inspection and rolling share the earlier reach from the actual long edge',()=>{
+  const p=byTree(0,1.72)
+  assert.ok(p.grounded)
+  assert.equal(reachableItem(p),'tree')
+  assert.equal(toggleCart(p),true)
+  assert.equal(toggleCart(p),false)
+  assert.notEqual(reachableItem(byTree(0,2.1)),'tree')
+  assert.equal(toggleCart(byTree(0,2.1)),false)
+  assert.equal(toggleCart({...byTree(0,1.72),grounded:false}),false)
+})

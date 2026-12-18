@@ -4,6 +4,7 @@ import { PerspectiveCamera } from 'three'
 import { Soundscape } from '../src/shaft/audio.ts'
 import { lift, liftPose } from '../src/shaft/route.ts'
 import { weather } from '../src/shaft/journey.ts'
+import { cabinetSparkPoint } from '../src/shaft/gridFaultAudio.ts'
 
 const setup=t=>{
   const nodes=[]
@@ -47,6 +48,108 @@ const setup=t=>{
   }
   return {ctx,nodes,sound,camera,at}
 }
+
+test('the objective chime is an audible dry HUD signal with headroom and honors mute',t=>{
+  const {sound,nodes}=setup(t)
+  sound.toggle(true)
+  let before=nodes.length
+  sound.objectiveCue()
+  const voices=nodes.slice(before).filter(n=>n.kind==='osc')
+  assert.equal(voices.length,3)
+  assert.ok(voices.every(n=>n.output.output===sound.master),'not attenuated by environmental effects')
+  const peaks=voices.map(n=>Math.max(...n.output.gain.ramps.map(([gain])=>gain)))
+  assert.ok(peaks.every(gain=>gain>.20 && gain*.27<.105))
+  assert.ok(voices.every((n,i)=>i===0||n.started[0]>=voices[i-1].stopped),'peaks do not overlap')
+  sound.toggle(false)
+  before=nodes.length
+  sound.objectiveCue()
+  assert.equal(nodes.length,before)
+  sound.close()
+})
+
+test('the prepared recording plays from the local buffer without layering the synthetic fallback',t=>{
+  const {sound,nodes}=setup(t)
+  sound.toggle(true)
+  const fixture={duration:2.795}
+  sound.recordedGridArc=fixture
+  const before=nodes.length
+  sound.gridRestore()
+  const shots=nodes.slice(before).filter(n=>n.kind==='buffer')
+  assert.equal(shots.length,1)
+  assert.equal(shots[0].buffer,fixture)
+  assert.deepEqual(shots[0].started,[0,0,2.795])
+  sound.close()
+})
+
+test('feeder diagnosis triggers two short field excerpts, tracks the camera and drops tails on mute',t=>{
+  const {sound,nodes,camera}=setup(t);sound.toggle(true)
+  const recording={duration:2.795};sound.recordedGridArc=recording
+  camera.position.set(13,13,35);camera.rotation.y=0
+  let before=nodes.length
+  sound.updateGridFault(camera,.90,true,.90)
+  const once=nodes.slice(before).filter(n=>n.kind==='buffer')
+  assert.equal(once.length,1);assert.equal(once[0].buffer,recording)
+  assert.ok(once[0].started[2]<.50)
+  const pan=nodes.slice(before).find(n=>n.kind==='pan').pan,panA=pan.value
+  before=nodes.length;camera.rotation.y=Math.PI;sound.updateGridFault(camera,.92,true,.92)
+  assert.equal(nodes.length,before)
+  const panB=pan.value
+  assert.ok(Math.abs(panA)>.02 && panA*panB<0)
+  sound.updateGridFault(camera,2.28,true,2.28)
+  const later=nodes.slice(before).filter(n=>n.kind==='buffer')
+  assert.equal(later.length,1);assert.equal(later[0].buffer,recording)
+  assert.notEqual(later[0].started[1],once[0].started[1])
+  sound.toggle(false);before=nodes.length
+  assert.ok(once[0].stopped>0&&later[0].stopped>0)
+  sound.updateGridFault(camera,2.3,true,2.30);assert.equal(nodes.length,before)
+  sound.close()
+})
+
+test('walk-up plays the dedicated cabinet sample before interaction; clearing the fault kills the tail',t=>{
+  const {sound,nodes,camera}=setup(t);sound.toggle(true)
+  sound.recordedGridArc={duration:2.795}
+  const cabinet={duration:1.12};sound.recordedCabinetSpark=cabinet
+  const [x,y,z]=cabinetSparkPoint;camera.position.set(x-4,y,z)
+  const before=nodes.length
+  sound.updateGridFault(camera,1,true,null)
+  const shots=nodes.slice(before).filter(n=>n.kind==='buffer')
+  assert.equal(shots.length,1);assert.equal(shots[0].buffer,cabinet)
+  assert.deepEqual(shots[0].started,[0,0,.28])
+  sound.updateGridFault(camera,1.05,false,null)
+  assert.ok(shots[0].stopped>0)
+  assert.equal(nodes.slice(before).filter(n=>n.kind==='buffer').length,1)
+  sound.close()
+})
+
+test('gantry and home clicks use two distinct short cuts from the original field recording',t=>{
+  const {sound,nodes,camera}=setup(t);sound.toggle(true)
+  const recording={duration:2.795};sound.recordedGridArc=recording
+  camera.position.set(17,4,-13);camera.rotation.y=0
+  let before=nodes.length
+  sound.gridJunction(camera,{kind:'gantry',x:20,y:7,z:-11})
+  const first=nodes.slice(before).find(n=>n.kind==='buffer')
+  assert.ok(first&&first.buffer===recording&&first.started[2]<.34)
+  before=nodes.length;sound.gridJunction(camera,{kind:'cabin',x:25,y:5,z:2})
+  const second=nodes.slice(before).find(n=>n.kind==='buffer')
+  assert.ok(second&&second.buffer===recording&&second.started[2]<.34)
+  assert.notEqual(first.started[1],second.started[1])
+  sound.toggle(false);before=nodes.length;sound.gridJunction(camera,{kind:'cabin',x:25,y:5,z:2});assert.equal(nodes.length,before)
+  sound.close()
+})
+
+test('reclosing the yard grid makes one bounded burst, reset while muted is silent',t=>{
+  const {sound,nodes}=setup(t)
+  sound.gridRestore();assert.equal(nodes.length,1)
+  sound.toggle(true);const before=nodes.length
+  sound.gridRestore()
+  const transient=nodes.slice(before).filter(n=>n.kind==='buffer')
+  assert.ok(transient.length>=8&&transient.length<=12)
+  assert.ok(transient.some(n=>n.started[0]>=2.55),'load makes a final sound when power reaches the trailer')
+  assert.ok(transient.every(n=>n.started[2]>0 && n.started[0]+n.started[2]<=2.8 && typeof n.onended==='function'))
+  sound.toggle(false);const after=nodes.length
+  sound.gridRestore();assert.equal(nodes.length,after)
+  sound.close()
+})
 
 test('Под водой слышны механический фон и редкий пространственный удар, над водой их нет',t=>{
   const {sound,nodes,at,camera}=setup(t)
@@ -236,5 +339,27 @@ test('sound follows the closest press and height affects distance',t=>{
   camera.position.y=-180; at(2,{underwater:1}); assert.ok(amp()<near*.85)
   camera.position.set(4,-48,-645); at(2,{underwater:1}); assert.ok(amp()>near*.95)
   assert.ok(sound.darkZone.machineryPan.pan.value>.4)
+  sound.close()
+})
+
+test('objective update sounds like a brief three-part signal with no late attacks',t=>{
+  const {sound,nodes}=setup(t)
+  sound.objectiveCue();assert.equal(nodes.length,1)
+  sound.toggle(true);const before=nodes.length
+  sound.objectiveCue()
+  const voices=nodes.slice(before).filter(n=>n.kind==='osc')
+  assert.equal(voices.length,3)
+  assert.ok(voices[0].frequency.ramps[0][0]<voices[1].frequency.ramps[0][0])
+  assert.ok(voices[1].frequency.ramps[0][0]<voices[2].frequency.ramps[0][0])
+  assert.ok(voices[2].stopped<.5)
+  for(const voice of voices){
+    const events=voice.output.gain.ramps
+    assert.ok(events[1][1]>voice.started[0]&&events[1][1]<voice.stopped)
+    assert.equal(events.at(-1)[1],voice.stopped)
+    voice.onended()
+    assert.ok(voice.disconnected&&voice.output.disconnected)
+  }
+  sound.toggle(false);const after=nodes.length;sound.objectiveCue()
+  assert.equal(nodes.length,after)
   sound.close()
 })

@@ -2,16 +2,19 @@ import { Group, LineSegments, Mesh, MeshBasicMaterial, Points, Texture, type Buf
 import { Batch, type XYZ } from './batch'
 import { dust, lights, makeSky } from './air'
 import { makeMaterials, yardMaterials } from './materials'
-import { drain, smooth, stairTop, end, lift, waterfall, sections, routeAt } from './route'
+import { drain, smooth, stairTop, end, lift, waterfall, sections, routeAt, finalLantern } from './route'
 import type { Weather } from './journey'
 import { waterFeatures } from './water'
+import { createGridRelay, createGridCorona } from './layers/gridPower'
 import { yardWind } from './layers/yardWind'
 import { yardLitter } from './layers/yardLitter'
 import { mountServiceLanding } from './layers/serviceLanding'
 import { serviceMaxZ } from './serviceWalk'
+import { mountTowerLantern } from './layers/serviceLantern'
 import { yardLight } from './layers/yardLight'
 import { lineInMist } from './layers/lineInMist'
 import { courtyard } from './layers/courtyard'
+import { archFinish, archVoltage, practicalLens } from './layers/yardPracticals'
 import { upperTransfer } from './layers/upperTransfer'
 import { sectorSigns } from './sectorSigns'
 import { homeX, homeZ, deckHeight } from './starter'
@@ -19,13 +22,14 @@ import type { Garage } from './garage'
 import { mountCart } from './layers/treeWheels'
 import { mountCableReel } from './layers/treeShelter'
 import type { TreeCart } from './treeCart'
-import { yardBonsai } from './layers/yardBonsai'
+import { yardBonsai, mountSpecimenBus } from './layers/yardBonsai'
 import { diagnosticCart } from './layers/rearYardProps'
 import { mountScarf, salvageBench } from './layers/salvageBench'
 import { cartTools, looseTools } from './layers/looseTools'
 import { livedInYard, teaBreak } from './layers/yardDetails'
 import { cartPivot, repairShedSite, seatPivot, yardTree, pivotPoint, type Pivot } from './repairYard'
 import { garageLight } from './layers/garageLight'
+import { yardTaskFinish } from './layers/taskLights'
 import type { VinylRecord } from './vinyl'
 import type { RecordMotion } from './turntable'
 import { serviceCourt } from './layers/serviceCourt'
@@ -54,6 +58,7 @@ export type Kit = {
   white: XYZ[]
   red: XYZ[]
   amber: XYZ[]
+  lampGlass?: Batch
   stencil: Batch
 }
 
@@ -133,7 +138,8 @@ export function buildShaft(atlas: CabinAtlas, model: Garage, room: BufferGeometr
   const line=lineInMist()
   // Keep the island and pylon visible from the full-width service level.
   const starterNear=Math.min(-30, -serviceMaxZ - 3)
-  const courtyardZone=zone(starterNear, 76, 0, kit=>courtyard(kit,line))
+  const archBus={value:0}, archGlass=new Batch(), benchGlass=new Batch()
+  const courtyardZone=zone(starterNear, 76, 0, kit=>courtyard(kit,line),archFinish(mats.stone,archBus),archFinish(mats.plain,archBus))
   courtyardZone.add(line.mesh(mats.lighting))
   const serviceLanding=mountServiceLanding(courtyardZone,mats.plain,mats.porcelain)
   let serviceLamp=false
@@ -141,8 +147,14 @@ export function buildShaft(atlas: CabinAtlas, model: Garage, room: BufferGeometr
   const island=new Group()
   island.position.y=deckHeight
   root.add(island)
-  island.add(yardLight())
-  const transfer = zone(starterNear, lift.exit + 1, 0, upperTransfer, mats.castConcrete)
+  const floorShading=yardLight();island.add(floorShading.mesh)
+  const grid=createGridRelay()
+  const transfer = zone(starterNear, lift.exit + 1, 0, kit=>upperTransfer({...kit,lampGlass:archGlass}),mats.castConcrete)
+  const archFinishGlass=mats.plain.clone()
+  archFinishGlass.vertexColors=false
+  archFinishGlass.onBeforeCompile=mats.plain.onBeforeCompile
+  archFinishGlass.customProgramCacheKey=mats.plain.customProgramCacheKey.bind(mats.plain)
+  archGlass.attach(transfer,archFinishGlass)
   transfer.add(...sectorSigns(mats.lighting))
   // Собираем мастерскую, лавку и тележку в собственных осях. Тот же поворот у коллизий.
   function place(pivot: Pivot, build: (kit: Kit) => void) {
@@ -163,7 +175,7 @@ export function buildShaft(atlas: CabinAtlas, model: Garage, room: BufferGeometr
     new Mesh(photos,yard.photos),new Mesh(posters,yard.posters))
   island.add(garage)
   zones.push({group:garage,near:starterNear,far:lift.exit+1})
-  const updateGarage=garageLight(garage,model.bulbs,model.dial,yard.posters)
+  const updateGarage=garageLight(garage,model.bulbs,model.dial,yard.posters,mats.plain)
   place(cartPivot, kit => {
     diagnosticCart(kit)
     cartTools(kit)
@@ -171,24 +183,33 @@ export function buildShaft(atlas: CabinAtlas, model: Garage, room: BufferGeometr
   const cloth=new Batch()
   const tree=place(yardTree,kit=>yardBonsai(kit,cloth))
   cloth.attach(tree,mats.canvas)
+  const specimenPower=mountSpecimenBus(tree,mats.plain)
   const moveTree=mountCart(tree,mats.plain)
   const turnReel=mountCableReel(tree,mats.plain)
   const tail=new Batch()
   const bench=place(seatPivot, kit => {
-    salvageBench(kit,tail)
+    salvageBench({...kit,lampGlass:benchGlass},tail)
     teaBreak(kit)
   })
   const updateScarf=mountScarf(bench,tail,mats.plain)
   const fittings=new Batch()
   const wind=yardWind(fittings,mats.plain,mats.leaves,mats.canvas)
+  const localLenses=new Batch(),lensFinish=mats.plain.clone()
+  const taskFinish=yardTaskFinish(mats.plain)
+  lensFinish.onBeforeCompile=mats.plain.onBeforeCompile
+  lensFinish.customProgramCacheKey=mats.plain.customProgramCacheKey.bind(mats.plain)
   const court=zone(starterNear, lift.exit + 1, 0, kit => {
+    kit.lampGlass=localLenses
     livedInYard(kit)
     looseTools(kit)
     serviceCourt(kit)
-  })
+  },mats.stone,taskFinish)
   fittings.attach(court,mats.plain)
+  localLenses.attach(court,lensFinish)
+  benchGlass.attach(bench,lensFinish)
   const litter=yardLitter(mats.plain)
-  court.add(wind.wires,litter.mesh)
+  const corona=createGridCorona(wind.gridSpans)
+  court.add(wind.wires,litter.mesh,corona.root)
   island.add(court)
   const home = zone(starterNear, 76, 0, () => {})
   island.add(home)
@@ -220,6 +241,7 @@ export function buildShaft(atlas: CabinAtlas, model: Garage, room: BufferGeometr
     skyline(kit,monuments)
   })
   monuments.attach(sunrise,mats.castConcrete)
+  const returnLight=mountTowerLantern(sunrise,finalLantern,mats.plain)
   zone(779,end+50,2,dawnDam,mats.damConcrete,mats.damSteel).name = 'DawnDam'
 
   const sky = makeSky(mats.lighting), motes = dust(mats.lighting)
@@ -232,28 +254,44 @@ export function buildShaft(atlas: CabinAtlas, model: Garage, room: BufferGeometr
     root,
     updateBroom: litter.broomFrame,
     setServiceLamp(on:boolean) { serviceLamp=on },
+    setGridPower: grid.set,
+    setFeederFocus: corona.setFocus,
+    takeGridJunctions: corona.takeJunctions,
     ripple: water.ripple,
     recordLighting: mats.lighting,
     flareCollision,
     update(time: number, height: number, reduced: boolean, w: Weather, cut: boolean, record:VinylRecord|null=null, cart?:TreeCart, motion?: RecordMotion, machineTime=time) {
       const { s } = w
       const shaftUnlit = w.descent===1 && s>=lift.exit && s<drain
-      updateCar(w)
+      const supply=grid.sample(machineTime),voltage=supply.voltage
+      mats.lighting.yardVoltage.value=voltage
+      const houseLight=reduced?voltage:supply.light
+      mats.lighting.homeLight.value=houseLight
+      updateCar(w,voltage)
       for (const z of zones) z.group.visible = z.near <= s && s <= z.far
       island.visible=home.visible || court.visible
       if(courtyardZone.visible) serviceLanding.update(time,reduced,serviceLamp)
+      if(sunrise.visible) returnLight.update(time,reduced,true)
       if(home.visible || garage.visible){
         const now=new Date()
         if(home.visible)clock.update(time,reduced,now)
         if(garage.visible)wallClock(now)
       }
       if(court.visible) {
+        corona.update(machineTime,reduced,supply,height,grid.age)
+        archBus.value=archVoltage(grid.age,voltage)
+        const al=archBus.value
+        archFinishGlass.color.setRGB(.026+1.1*al,.032+.75*al,.026+.36*al)
+        floorShading.setPower(houseLight)
+        lensFinish.color.setScalar(practicalLens(houseLight))
+        specimenPower(voltage)
+        clock.mesh.visible=voltage>.5
         moveTree(cart)
         updateScarf(time,reduced)
         const payout=wind.update(time,reduced,cart)
         turnReel(payout)
         litter.update(time,reduced)
-        updateGarage(time,reduced,record,motion)
+        updateGarage(time,reduced,record,motion,voltage,houseLight)
       }
       const { lighting } = mats
       lighting.seconds.value = time
@@ -273,6 +311,7 @@ export function buildShaft(atlas: CabinAtlas, model: Garage, room: BufferGeometr
         beacon.material.uniforms.height.value = height
         beacon.material.uniforms.clock.value = reduced ? 0 : time
         beacon.material.uniforms.garden.value = w.garden
+        beacon.material.uniforms.yardVoltage.value = voltage
       }
       return arc.update(s,time,height,shaftUnlit && !reduced)
     },

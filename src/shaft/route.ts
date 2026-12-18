@@ -91,6 +91,10 @@ export function routeAt(s: number, liftProgress = s < lift.center ? 0 : 1) {
   }
 }
 
+// Centred on the lookout, about 5.5 m short of its end rail.
+const lanternS=end+2.3, lookout=routeAt(lanternS)
+export const finalLantern={x:lookout.x,y:lookout.y,z:-lanternS,yaw:Math.PI/2}
+
 export const checkpoints = [0, lift.center, 124, 191, 289, 353, 419, 479, 548, 607, 702, 805, 892, 902, 934, 971]
 
 // x, z, ширина, глубина и необязательный угол поворота во дворе.

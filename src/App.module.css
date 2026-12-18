@@ -207,6 +207,18 @@
   min-height: 48px;
   white-space: nowrap;
 }
+.broomActions { display: flex; gap: 4px }
+.interact .broomRelease {
+  position: relative; display: grid; justify-items: start; gap: 4px; padding-block: 6px;
+  touch-action: none; user-select: none; -webkit-touch-callout: none;
+}
+.broomPressLabel { display: flex; align-items: center; gap: 8px }
+.interact .broomRelease small { opacity: .76; font-size: .73em; text-transform: none }
+.broomRelease::after {
+  content: ''; pointer-events: none; position: absolute; inset: auto 0 0; height: 2px;
+  background: var(--ui-amber); transform-origin: left center; transform: scaleX(var(--broom-charge,0));
+}
+.broomActions button { touch-action: manipulation; min-width: 46px; justify-content: center }
 .interact kbd { font: inherit; color: var(--orange); border: 1px solid; padding: 3px 7px }
 @media (pointer: coarse) {
   .interact .cartAction {
@@ -415,6 +427,16 @@ button.darkHint { pointer-events:auto; min-height:44px }
   .darkPanel[data-touch=true] { bottom:90px; width:min(44vw,335px) }
 }
 
+.pauseActions button { min-height: 44px }
+.lanternShade {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  background: #000;
+  opacity: 0;
+  pointer-events: none;
+}
+
 .dollCaption {
   position: absolute;
   z-index: 4;
@@ -431,4 +453,159 @@ button.darkHint { pointer-events:auto; min-height:44px }
   border: 1px solid #a692745c;
   padding: .5em .9em;
   pointer-events: none;
+}
+
+/* Robot optical interface: marks stay thin enough to leave the object itself legible. */
+.app {
+  --ui-amber: #efa369;
+  --ui-ink: #ffdab7;
+  --ui-line: color-mix(in srgb, var(--ui-amber) 66%, transparent);
+  --ui-surface: #16130ff2;
+}
+.scanFrame {
+  position: absolute;
+  left: 0; top: 0;
+  pointer-events: none;
+  border: 1px solid var(--ui-line);
+  box-shadow: 0 0 0 1px #15110c39;
+  color: var(--ui-amber);
+  opacity: 0;
+  transition: opacity .13s ease-out;
+}
+.scanFrame[data-tracking=true] {
+  transition: opacity .13s ease-out, transform .085s ease-out, width .085s ease-out, height .085s ease-out;
+}
+.scanFrame[data-visible=true] { opacity: var(--scan-strength, .53) }
+.scanFrame[hidden], .app[data-action-ready=true] .scanFrame { display: none }
+@media (prefers-reduced-motion: reduce) { .scanFrame, .scanFrame[data-tracking=true] { transition: none } }
+.scanFrame::before {
+  content: attr(data-scan-id); position: absolute; right: 2px; top: 2px;
+  font: 600 8px/1 var(--mono); font-variant-numeric: tabular-nums;
+  letter-spacing: .06em; text-shadow: 0 1px 2px #100a07, 0 0 3px #100a07;
+  pointer-events: none;
+}
+.scanFrame::after {
+  content: ''; position: absolute; right: -1px; bottom: -1px;
+  width: 7px; height: 7px; border: solid currentColor; border-width: 0 1px 1px 0;
+}
+.hud { align-items: flex-start; pointer-events: none }
+.hud > :first-child { min-width: 0; max-width: min(57vw, 38ch) }
+.hud .sector { color: var(--ui-amber); font-size: .79em; letter-spacing: .13em }
+.hud .sector i { background: currentColor; width: 5px; height: 5px }
+.hud .tools { align-items: flex-start; pointer-events: auto }
+.hud .tools button, .header button, .footer button { color: var(--ui-ink) }
+.goal, .subgoal {
+  position: static; pointer-events: none;
+  border-left: 1px solid var(--ui-line); padding-left: .72em;
+  line-height: 1.38; text-shadow: 0 1px 3px #000,0 1px 8px #000;
+}
+.goal { color: var(--ui-ink); margin-top: .65em; font-size: clamp(11px,.88vw,15px); letter-spacing: .07em }
+.subgoal { padding-top: .22em; font-size: clamp(10px,.8vw,13px); text-transform: none; color: #f1ddd0; letter-spacing: .015em }
+.subgoal:empty { display: none }
+.crosshair { width: 3px; height: 3px; border-radius: 0; background: var(--ui-ink); opacity: .8 }
+.interact { max-width: calc(100vw - 20px); justify-content: center; align-items: stretch }
+.interact button, .liftPanel, .darkHint, .treeBack, .secondary {
+  color: var(--ui-ink); border: 1px solid var(--ui-line); background: var(--ui-surface);
+}
+.interact button {
+  min-height: 44px; padding: 7px 13px; gap: .75em; line-height: 1.22;
+  font: 500 clamp(11px,.92vw,14px)/1.25 var(--mono); white-space: normal;
+  text-align: left; letter-spacing: .045em; touch-action: manipulation;
+}
+.interact button:hover, .interact button:focus-visible, .liftPanel button:hover,
+.secondary:hover, .treeBack:hover, .darkHint:is(button):hover {
+  color: #ffdfc5; background: #35251bf5; border-color: var(--ui-amber);
+}
+.interact kbd, .liftPanel kbd {
+  flex: none; min-width: 1.75em; text-align: center;
+  font: inherit; color: var(--ui-amber); border: 1px solid var(--ui-line); padding: .18em .34em;
+}
+.interact small { font-size: .85em; white-space: nowrap }
+.liftPanel button + button { border-left-color: var(--ui-line) }
+.jump, .pad { border-color: var(--ui-line); color: var(--ui-ink) }
+.pad::before { background: var(--ui-amber); opacity: .53 }
+.dollCaption {
+  width: max-content; max-width: min(57ch, calc(100% - 32px)); padding: .66em 1em;
+  border: 0; border-left: 2px solid var(--ui-amber); background: var(--ui-surface);
+  color: #ffe4cd; font: 500 clamp(13px,1.05vw,17px)/1.52 var(--mono);
+  text-align: left; letter-spacing: 0; text-transform: none; text-wrap: pretty;
+  bottom: max(4%, calc(env(safe-area-inset-bottom) + 12px));
+}
+.primary { background: var(--ui-amber); clip-path: none }
+@media (pointer:coarse) {
+  .interact .cartAction { color: var(--ui-ink); border-color: var(--ui-line) }
+  .interact button:active, .interact .cartAction:active { color: #17120f; background: var(--ui-amber) }
+}
+@media (pointer:coarse) and (orientation:portrait) {
+  .dollCaption { bottom: max(calc(21% + 62px), calc(214px + env(safe-area-inset-bottom))) }
+}
+@media (max-height:530px) and (orientation:landscape) {
+  .dollCaption { max-width: min(62vw,57ch); font-size: 12px; bottom: 8px }
+}
+
+.headerMenu { display: flex; align-items: center; gap: clamp(14px, 3vw, 46px); }
+.language { display: flex; align-items: center; flex-shrink: 0; gap: 2px; }
+.header .language button {
+  position: relative; display: grid; place-items: center; width: 40px;
+  min-height: 44px; padding: 0; font: inherit; letter-spacing: .07em;
+}
+.header .language button::after {
+  content: ''; position: absolute; inset: 9px 2px; border: 1px solid transparent; pointer-events: none;
+}
+.header .language button[aria-pressed=true] { color: var(--orange); }
+.header .language button[aria-pressed=true]::after { border-color: var(--ui-line, var(--orange)); }
+@media (max-width: 430px) {
+  .headerMenu { gap: 8px; }
+  .headerMenu nav { gap: 9px; }
+  .headerMenu nav svg { width: .87em; }
+  .header .language button { width: 36px; }
+}
+
+.missionNote {
+  position: relative; isolation: isolate; width: fit-content; max-width: 100%;
+  --mission-beat: .98s;
+}
+.missionWarning {
+  display: none;
+  color: var(--ui-amber); font-weight: 800; text-align: center; opacity: 0;
+  text-shadow: 0 0 6px #efa36966, 0 1px 3px #100a07;
+}
+.missionSweep {
+  position: absolute; z-index: -1; inset: .08em -5px -.13em -1px;
+  background: linear-gradient(90deg, #b45d204a, #a9521726 76%, transparent);
+  border-left: 1px solid var(--ui-amber);
+  border-bottom: 1px solid color-mix(in srgb, var(--ui-amber) 48%, transparent);
+  transform-origin: left center; opacity: 0;
+}
+.missionCopy { position: relative }
+.missionNote[data-mission-updating] .missionWarning {
+  display: inline; margin-inline-end: .36em;
+  animation: missionAttention var(--mission-beat) ease-out both;
+}
+.missionNote[data-mission-updating] .missionSweep { animation: missionSweep var(--mission-beat) cubic-bezier(.19,.83,.3,1) both }
+.missionNote[data-mission-updating] .missionCopy { animation: missionCopy var(--mission-beat) cubic-bezier(.19,.83,.3,1) both }
+@keyframes missionAttention {
+  0% { opacity: 0 }
+  13%, 64% { opacity: 1 }
+  100% { opacity: 0 }
+}
+@keyframes missionSweep {
+  0% { opacity: 0; transform: scaleX(.05) }
+  27%, 56% { opacity: .9; transform: scaleX(1) }
+  100% { opacity: 0; transform: scaleX(.06) }
+}
+@keyframes missionCopy {
+  0% { color: #f8c393 }
+  43% { color: #ffd7b3 }
+  100% { color: inherit }
+}
+@media (prefers-reduced-motion: reduce) {
+  /* The global guard disables animation; retain only a stationary opacity cue. */
+  .missionNote[data-mission-updating] .missionWarning,
+  .missionNote[data-mission-updating] .missionSweep { animation: missionStill .82s linear both !important }
+  .missionNote[data-mission-updating] .missionCopy { animation: none }
+}
+@keyframes missionStill {
+  0%, 62% { opacity: .85 }
+  100% { opacity: 0 }
 }

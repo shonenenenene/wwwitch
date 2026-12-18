@@ -22,6 +22,12 @@ const levels=[
 const arms=[[14,20.8],[30,19.7],[46,15.3]] as const
 const pendant=(side:number,[y,reach]:readonly number[]):XYZ=>[cx+side*reach,y-3.6,cz]
 export const towerFeeds=[pendant(-1,arms[0]),pendant(1,arms[0])].map(towerWorld)
+// The rider-facing edge of each feeder's mounting flange. Both the top of
+// the insulator and exposed end of the feeder can show a fault discharge.
+export const towerFeedBrackets=[-1,1].map(side=>{
+  const [y,reach]=arms[0]
+  return towerWorld([cx+side*reach,y+.26,cz-.43])
+})
 
 function lattice(m:Batch) {
   const corner=(level:number,i:number):XYZ=>{

@@ -40,6 +40,34 @@ test('Внизу лифта берём девять светочей, первы
   assert.ok(g.hasFlare)
 })
 
+
+test('looking away hides the flare pickup and rejects E, then facing the bag permits it',()=>{
+  const g=createDarkGear()
+  const p=at(flareBag.s-1.6,flareBag.x)
+  assert.equal(p.x,flareBag.x)
+  stepDarkGear(g,.016,p,{yaw:Math.PI,pitch:0,take:true})
+  assert.equal(g.equipped,false)
+  assert.doesNotMatch(g.prompt,/^E ·/)
+  stepDarkGear(g,.016,p,{yaw:0,pitch:-.42,take:true})
+  assert.equal(g.equipped,true)
+})
+test('a grounded flare can only be picked up while it is visible in front of the player',()=>{
+  const g=equip(),p=at(102)
+  g.remaining=0
+  g.hasFlare=g.lit=false
+  g.lights=[{
+    x:p.x,y:p.y+.035,z:p.z-1.18,vx:0,vy:0,vz:0,age:1,rest:true,roll:0,yaw:0,spin:0,
+  }]
+  stepDarkGear(g,.016,p,{yaw:Math.PI,pitch:-.6,take:true})
+  assert.equal(g.lights.length,1)
+  assert.doesNotMatch(g.prompt,/^E ·/)
+  stepDarkGear(g,.016,p,{yaw:0,pitch:-.88,take:true},false,()=>({t:.51,nx:1,ny:0,nz:0,push:0}))
+  assert.equal(g.lights.length,1,'a solid wall blocks the light pickup')
+  stepDarkGear(g,.016,p,{yaw:0,pitch:-.88,take:true})
+  assert.equal(g.lights.length,0)
+  assert.equal(g.remaining,1)
+})
+
 test('Тихий бросок остаётся у ног, сила непрерывна, дальность не зависит от кадров',()=>{
   const distances=[]
   for(const time of [0,.5,1.2]){

@@ -1,3 +1,4 @@
+import type { Material } from 'three'
 import type { Batch, XYZ } from '../batch.ts'
 import { furniture } from '../home.ts'
 import type { Sheet } from './prints.ts'
@@ -47,6 +48,21 @@ function keyboard(){
 export const keys=keyboard()
 
 // Экран остаётся привязан к общему рабочему столу, включая имя из профиля.
+export function applyMonitorPower(material:Material, voltage:{value:number}){
+  const grade=material.onBeforeCompile
+  material.customProgramCacheKey=()=> 'ps1-cabin-monitor'
+  material.onBeforeCompile=(shader,renderer)=>{
+    grade(shader,renderer)
+    shader.uniforms.yardVoltage=voltage
+    shader.fragmentShader='uniform float yardVoltage;\n'+shader.fragmentShader.replace(
+      '#include <map_fragment>',`#include <map_fragment>
+      // An unpowered LCD reflects the room; there is no image underneath.
+      float sheen=1.-smoothstep(.0,.68,abs(vMapUv.y-.35*vMapUv.x-.63));
+      vec3 darkGlass=vec3(.0019,.0026,.0032)+sheen*vec3(.0012,.0014,.0016);
+      diffuseColor.rgb = mix(darkGlass,diffuseColor.rgb,yardVoltage);`)
+  }
+}
+
 export function desktopGlass(screen:Batch){
   const l=computerX-.392, r=computerX+.392, z=-1.75
   screen.quad([l,1.06,z],[r,1.06,z],[r,1.508,z],[l,1.508,z],0xe9e9d8)

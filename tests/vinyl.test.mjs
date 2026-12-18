@@ -177,7 +177,10 @@ test('Микшер: громче у колонок, слышно у лифта, 
   const ducked=outdoor.gain.value
   assert.ok(ducked>.15 && ducked<.35)
   assert.ok(outdoor.gain.tau>=.18,'Окружение не должно переключаться рывком')
-  assert.equal(sound.yard.substation.input.output.output,outdoor)
+  const transformerRoutes=sound.yard.substation.input.outputs
+  const reachesOutdoor=node=>node===outdoor || node?.outputs?.some(reachesOutdoor)
+  assert.ok(transformerRoutes.length>=3 && transformerRoutes.every(reachesOutdoor),
+    'Все источники гула сохраняют общий фейдер окружения')
   assert.equal(sound.yard.rustle.input.output.output,outdoor)
   assert.equal(sound.drone.output,outdoor)
   assert.equal(sound.motor.amp.output,master)

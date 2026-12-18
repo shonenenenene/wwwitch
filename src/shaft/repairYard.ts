@@ -68,7 +68,7 @@ export const propWalls = [
   [...yardProps.diagnostics,cartPivot.yaw],
   yardProps.barrel, yardProps.boxes,
   yardProps.board, yardProps.cabinet, yardProps.tyres,
-  ...wasteBins, yardProps.sweeper,
+  ...wasteBins,
   [...yardProps.compressor,machineYaw.compressor],
   [...yardProps.auger,machineYaw.auger],
 ]
@@ -103,10 +103,10 @@ export function yardInteraction(x:number,z:number,tree:Pivot=yardTree) {
   const [u,v] = pivotPoint(shed,x,z,true)
   // Подсказка появляется уже в проходе гаража, но не снаружи и не у верстака.
   if (u<shed.x+1.4 && v>shedFront+.13 && v<shed.z+.82 &&
-    Math.hypot(u-receiver.x,v-receiver.z)<1.58) return 'radio'
+    Math.hypot(u-receiver.x,(v-receiver.z)*.84)<1.58) return 'radio'
   const [tx,tz]=pivotPoint(tree,x,z,true)
   const dx=Math.max(0,Math.abs(tx-tree.x)-yardTree.width/2)
   const dz=Math.max(0,Math.abs(tz-tree.z)-yardTree.depth/2)
-  if (Math.hypot(dx,dz)<.59) return 'tree'
+  if (Math.hypot(dx,dz)<1.24) return 'tree'
   return null
 }

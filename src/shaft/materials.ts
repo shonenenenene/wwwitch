@@ -11,8 +11,10 @@ import { garagePrints } from './layers/garagePrints'
 import { randomSequence } from './random'
 import { station04 } from './station04'
 import { shaftConcretePixels } from './shaftConcrete'
+import { applyMonitorPower } from './cabin/electronics'
 import { applyDawnDamMist } from './layers/dawnDamMist'
 import porcelainUrl from './layers/porcelain.jpg?inline'
+import { dollMouthShader } from './layers/dollPorcelain'
 
 function surface(size: number) {
   const canvas = document.createElement('canvas')
@@ -211,6 +213,7 @@ export function makeMaterials() {
   porcelain.customProgramCacheKey = () => 'ps1-porcelain'
   porcelain.onBeforeCompile = (shader,renderer) => {
     compilePorcelain(shader,renderer)
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>',`#include <common>\n${dollMouthShader}`)
     shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>',`
       vec3 texel = texture2D(map,vMapUv).rgb;
       if(vMapUv.y>.5 && vMapUv.x>.5){
@@ -219,6 +222,7 @@ export function makeMaterials() {
       }else if(vMapUv.x>.75){
         texel = vec3(.14+1.24*sqrt(texel.r));
       }
+      texel *= dollMouthShade(vMapUv);
       diffuseColor.rgb *= texel;
     `)
   }
@@ -239,8 +243,10 @@ export function makeMaterials() {
   applyDawnDamMist(damConcrete)
   const damSteel = material(lighting)
   applyDawnDamMist(damSteel)
+  const terminal=material(lighting,screen)
+  applyMonitorPower(terminal,lighting.yardVoltage)
   return {
-    lighting, leaves, canvas, porcelain, terminal: material(lighting, screen), plain: material(lighting), stone: material(lighting, concreteSurface(), true),
+    lighting, leaves, canvas, porcelain, terminal, plain: material(lighting), stone: material(lighting, concreteSurface(), true),
     shaftConcrete: material(lighting,shaftSurface,true),
     castConcrete, damConcrete, damSteel,
     numbers: [station04, '02', '03'].map(n => stencil(lighting, n)),

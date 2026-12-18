@@ -36,12 +36,12 @@ test('Утраченное имя не печатается, двукратна�
     assert.equal(item.picture, item.id === '04')
     if(item.id !== '04') assert.equal(item.discArt,undefined)
   }
-  assert.deepEqual(recordRows(vinyl[2]), ['dj uber eat', 'Без подписи'])
-  assert.deepEqual(recordRows(vinyl[5]), ['Без подписи', 'some kerosene'])
-  assert.deepEqual(recordRows(vinyl[8]), ['Без подписи'])
-  assert.equal(recordText(vinyl[2]),'dj uber eat · Без подписи')
-  assert.equal(recordText(vinyl[5]),'Без подписи · some kerosene')
-  assert.equal(recordText(vinyl[8]),'Без подписи')
+  assert.deepEqual(recordRows(vinyl[2]), ['dj uber eat', 'Неизвестно'])
+  assert.deepEqual(recordRows(vinyl[5]), ['Неизвестен', 'some kerosene'])
+  assert.deepEqual(recordRows(vinyl[8]), ['Неизвестен', 'Неизвестно'])
+  assert.equal(recordText(vinyl[2]),'dj uber eat · Неизвестно')
+  assert.equal(recordText(vinyl[5]),'Неизвестен · some kerosene')
+  assert.equal(recordText(vinyl[8]),'Неизвестен · Неизвестно')
 })
 
 

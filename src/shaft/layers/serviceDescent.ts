@@ -1,6 +1,6 @@
 import type { Batch, XYZ } from '../batch.ts'
 import { deckHeight } from '../starter.ts'
-import { descent, descentPoint, gateLeaf, landing, landZ, serviceGateEnds, stairYaw } from '../serviceWalk.ts'
+import { apron, apronPortal, apronRailInset, descent, descentPoint, footEnd, landing, landZ, serviceGateEnds, servicePoint, sillEnd, stairYaw } from '../serviceWalk.ts'
 import { buildServiceApron } from './serviceApron.ts'
 export { descent, descentPoint, serviceGateEnds } from '../serviceWalk.ts'
 const {bottom,run,treads,half}=descent
@@ -10,11 +10,23 @@ const yellow=0xb88b48, rust=0x8b5237
 const pitch=run/treads, rise=(deckHeight-bottom)/treads, cast=4
 const rail=half-.024
 
-// The diagonal joint with the island is covered by a cast sill. The plates
-// across the straight edge sit above the concrete and carry the first posts.
+function joinPlate(batch:Batch,rim:readonly (readonly [number,number])[],level:number,depth:number,topColor:number,edgeColor:number,tile:number){
+  const vertex=(i:number,h:number):XYZ=>[landing+rim[i][0],level+h,landZ-rim[i][1]]
+  const top=(i:number)=>vertex(i,0),base=(i:number)=>vertex(i,-depth)
+  batch.planarTriangle(top(0),top(1),top(2),topColor,tile)
+  batch.planarTriangle(top(0),top(2),top(3),topColor,tile)
+  for(let i=0;i<4;i++){
+    const j=(i+1)%4
+    batch.quad(top(j),top(i),base(i),base(j),edgeColor)
+  }
+  batch.quad(base(3),base(2),base(1),base(0),edgeColor)
+}
+
+// The cast sill butts against the slab's actual concrete chord without running beneath it.
 function upperLanding(m:Batch,stone:Batch) {
-  const pad=2.85
-  stone.box(landing,deckHeight-.376,landZ-run-pad/2,2*half+.15,.76,pad,0x939d92,3)
+  const side=half+.065
+  joinPlate(stone,[[-side,run],[side,run],[side,sillEnd(side)],[-side,sillEnd(-side)]],
+    deckHeight,.76,0x939d92,0x6a756c,3)
   const fit=(v:number,u:number,h:number,w:number,l:number,t:number,tint:number)=>
     m.box(landing+v,deckHeight+h,landZ-run-u,w,t,l,tint)
   fit(0,.29,.012,half*2,.57,.018,iron)
@@ -29,7 +41,7 @@ function upperLanding(m:Batch,stone:Batch) {
     for(let i=0;i<7;i++)fit(s*(.154+i*.083),.33,.028,.032,.195,.004,0x202929)
   }
   for(let k=0;k<11;k++){
-    const v=(k-5)*.123
+    const v=(k-5)*half*.152
     fit(v,.119,.03,.082,.069,.008,k%4===0 ? 0x99805b : yellow)
   }
 }
@@ -68,34 +80,16 @@ function flight(m:Batch,stone:Batch) {
     for(const dy of [.088,.304])for(const dx of [-.051,.051])
       m.box(x+dx,y-dy,joint+.039,.029,.029,.023,zinc)
   }
-  // End plate at the foot of the stairs.
-  m.box(landing,bottom-.011,landZ+.159,2*half+.02,.08,.51,steel)
-  for(const s of [-1,1])for(const v of [.25,.63])
-    m.box(landing+s*v,bottom+.033,landZ+.316,.04,.013,.04,iron)
+  // Level gusset at the foot, trimmed to the leading edge of the service deck.
+  const side=half+.04
+  joinPlate(m,[[-side,footEnd(-side)],[side,footEnd(side)],[side,0],[-side,0]],
+    bottom,.18,0x768077,iron,2)
+  for(const s of [-1,1])for(const v of [half*.33,half-.13])
+    m.box(landing+s*v,bottom+.005,landZ-footEnd(s*v)-.105,.04,.013,.04,iron)
 }
 
 export function serviceDescent({metal:m,stone=m}:{metal:Batch;stone?:Batch}){
   buildServiceApron(m)
-  const [a,b]=serviceGateEnds
-  const dx=b[0]-a[0],dz=b[1]-a[1], span=Math.hypot(dx,dz)
-  const gate=(u:number,y:number,d=0):XYZ=>[
-    a[0]+u*dx+d*-dz/span,deckHeight+y,a[1]+u*dz+d*dx/span,
-  ]
-  const swung=(u:number,h:number):XYZ=>[
-    gateLeaf.hinge[0]+gateLeaf.run[0]*u,deckHeight+h,gateLeaf.hinge[1]+gateLeaf.run[1]*u,
-  ]
-  for(const u of [.035,.965]){
-    m.beam(gate(u,.06),gate(u,1.14),.042,iron)
-    for(const y of [.23,.83])m.box(...gate(u,y),.13,.09,.13,steel)
-  }
-  const leafEnd=gateLeaf.length
-  for(const h of [.12,.54,1.08])m.beam(swung(0,h),swung(leafEnd,h),.034,h>.8 ? zinc : iron)
-  for(let i=0;i<=11;i++){
-    const u=i/11*leafEnd
-    m.beam(swung(u,.12),swung(u,1.08),i===0||i===11?.033:.018,steel)
-  }
-  m.box(...swung(leafEnd-.04,.55),.09,.08,.07,rust)
-
   const yAt=(u:number)=>bottom+u/run*(deckHeight-bottom)
   const build=()=>{
     upperLanding(m,stone)
@@ -117,11 +111,18 @@ export function serviceDescent({metal:m,stone=m}:{metal:Batch;stone?:Batch}){
       m.beam(p(u,.217),p(u,.25),.049,rust)
       m.beam(p(u,.90),p(u,.987),.044,i%5===0?yellow:grime)
     }
+    // Bridge the flat foot plate from each stair string to the existing apron post.
+    const bottomRail=(h:number)=>servicePoint(side>0?apronPortal.hi:apronPortal.lo,h,apron.front+apronRailInset)
+    m.beam(bottomRail(.14),p(0,.14),.046,iron)
+    m.beam(bottomRail(.52),p(0,.52),.023,grime)
+    m.beam(bottomRail(1.04),p(0,.99),.040,steel)
     // Worn safety paint flanks the change from poured steps to open grating.
     for(const u of [0,run-pitch*cast,run-.43])m.beam(p(u,.99),p(u+.43,.99),.044,yellow)
   }
-  for(const [u,v] of [[0,rail],[1,-rail]]){
-    m.beam(gate(u,.99),descentPoint(run,deckHeight+.99,v),.036,steel)
-    m.beam(gate(u,.52),descentPoint(run,deckHeight+.52,v),.022,grime)
+  // Use the island's existing rail end posts; the passage has no leaf or hinges.
+  for(const [i,v] of [[0,rail],[1,-rail]]){
+    const [x,z]=serviceGateEnds[i]
+    m.beam([x,deckHeight+.98,z],descentPoint(run,deckHeight+.99,v),.036,steel)
+    m.beam([x,deckHeight+.48,z],descentPoint(run,deckHeight+.52,v),.022,grime)
   }
 }

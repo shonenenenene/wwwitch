@@ -1,3 +1,4 @@
+import { BoxGeometry, Mesh, MeshBasicMaterial, type Group, type Material } from 'three'
 import type { Kit } from '../architecture'
 import type { Batch, XYZ } from '../batch'
 import { bonsai } from '../bonsai.ts'
@@ -78,7 +79,6 @@ function controlPanel(m:Batch,posters:Batch){
   m.box(u,.414,z+.547,.249,.266,.144,0x3e4946)
   m.box(u,.451,z+.621,.22,.137,.011,iron)
   posters.patch([u,.451,z+.629],[.206,0,0],[0,.123,0],print.gauge)
-  m.beam([u,.397,z+.633],[u+.028,.486,z+.633],.00225,0x2a2520)
   drum(m,2,u,.397,z+.634,.009,.007,zinc,iron)
   for(const s of [-1,1])m.box(u+s*.107,.532,z+.622,.014,.014,.008,zinc)
   const buttons=[0x4f896c,0xcfab61,0xaf4934]
@@ -95,6 +95,23 @@ function controlPanel(m:Batch,posters:Batch){
 }
 
 // Кассета с повторяющимися шестигранными вкладышами и круглыми каналами для раствора.
+export function mountSpecimenBus(tree:Group,finish:Material){
+  // Meter rests on its mechanical stop with no current. Keep the former working reading.
+  const length=Math.hypot(.028,.089), u=x+.479
+  const body=new BoxGeometry(.0045,length,.0036)
+  body.translate(0,length/2,0)
+  const needle=new Mesh(body,new MeshBasicMaterial({color:0x29251f}))
+  needle.name='FLORA-11 ammeter';needle.position.set(u,.397,z+.634)
+  const lamp=new Mesh(new BoxGeometry(.028,.018,.009),new MeshBasicMaterial({color:0x9debb1,toneMapped:false}))
+  lamp.name='FLORA-11 bus pilot';lamp.position.set(u-.077,.51,z+.634)
+  // Low-power task strip under the opaque ridge, not an emissive tree.
+  const mount=new Mesh(new BoxGeometry(.50,.034,.077),finish)
+  mount.position.set(x,3.126,z+.04)
+  const strip=new Mesh(new BoxGeometry(.452,.012,.048),new MeshBasicMaterial({color:0xe9dbab,toneMapped:false}))
+  strip.position.y=-.021;mount.add(strip);tree.add(needle,lamp,mount)
+  return (v:number)=>{needle.rotation.z=.69+(-Math.atan2(.028,.089)-.69)*v;lamp.visible=strip.visible=v>.45}
+}
+
 function substrate(m:Batch){
   const rand=randomSequence(504)
   const colors=[0xb2c6bb,0x869e98,0xa0b9b1,0x92aba4,0xc4d2c2]

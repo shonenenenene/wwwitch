@@ -40,7 +40,6 @@ function roof({metal:m,photos}:Assembly, lights:XYZ[]) {
     }
     m.cable(cable,.014,dark)
   }
-  for(const dx of [-.54,0,.54])lights.push([x+dx,2.343,z+1.39])
 }
 
 function toolWall({metal:m,photos,posters}:Assembly) {

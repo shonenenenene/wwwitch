@@ -2,23 +2,46 @@ import {
   AdditiveBlending, SphereGeometry, MeshBasicMaterial, Vector2, BufferGeometry, CanvasTexture, Float32BufferAttribute, Mesh, Points, PointsMaterial,
   type Group,
 } from 'three'
-import type { XYZ } from '../batch'
+import { facadeLamps, practicalLens } from './yardPracticals.ts'
+import { Batch, type XYZ } from '../batch.ts'
 import { benchDust } from './benchDust.ts'
 import { print } from './garagePrints.ts'
 import { recordDisplay } from './recordPrint.ts'
 import type { RecordMotion } from '../turntable.ts'
 import { deckMechanism, woofer, wooferZ } from './turntable.ts'
 import type { VinylRecord } from '../vinyl.ts'
+import { dark, iron, steel, wire } from './machinery.ts'
+import { garageTaskLights, garageWorktops, lightVector, practicalHousing, taskConeAt, taskLightGLSL } from './taskLights.ts'
 
 // Лампы остаются в системе координат мастерской при её повороте.
 // Свет считаем только на четырёх материалах гаража, без дополнительных проходов теней.
-export function garageLight(garage:Group,bulbs:XYZ[],indicator:XYZ,posters:MeshBasicMaterial) {
+export function garageLight(garage:Group,bulbs:XYZ[],indicator:XYZ,posters:MeshBasicMaterial,finish:MeshBasicMaterial) {
+  const hardware=new Batch(),glass=new Batch()
+  const [main,side]=garageTaskLights
+  const [bench,press]=garageWorktops
+  const [x,y,z]=main.at,[u,h,v]=side.at
+  practicalHousing(hardware,glass,main,1.58,.36)
+  practicalHousing(hardware,glass,side,.82,.258,true)
+  for(const s of [-1,1]){
+    hardware.box(x+s*.63,y+.198,z,.15,.043,.194,steel)
+    hardware.beam([x+s*.63,y+.198,z],[x+s*.63,2.582,z+.112],.027,iron)
+    hardware.box(-1.91,h+.194,v+s*.29,.065,.187,.075,steel)
+    hardware.beam([-1.9,h+.209,v+s*.29],[u,h+.13,v+s*.29],.026,iron)
+  }
+  wire(hardware,[[x+.947,y+.165,z],[x+1.037,2.584,z],[1.84,2.585,z],[1.92,2.515,1.94]],.011)
+  wire(hardware,[[u+.03,h+.17,v-.571],[u-.472,h+.216,v-.571],[-1.88,h+.259,v-.71],
+    [-1.88,2.41,1.97],[-1.879,2.291,1.97]],.009,dark)
+  hardware.box(-1.88,2.228,1.97,.112,.171,.143,iron)
+  hardware.attach(garage,finish)
+  const lens=finish.clone()
+  lens.onBeforeCompile=finish.onBeforeCompile
+  lens.customProgramCacheKey=finish.customProgramCacheKey.bind(finish)
   const mechanism=deckMechanism()
   const spin={value:new Vector2(1,0)}
   const display=recordDisplay(posters.map)
   const [l,t,r,b]=print.vinyl
   let phase=0, last:number|undefined
-  const strands={value:new Vector2(1,1)}
+  const strands={value:new Vector2(1,1)}, bus={value:1}
   for(const item of garage.children) {
     if(!(item instanceof Mesh)) continue
     const base:MeshBasicMaterial=item.material
@@ -27,7 +50,7 @@ export function garageLight(garage:Group,bulbs:XYZ[],indicator:XYZ,posters:MeshB
     mat.customProgramCacheKey=()=>moving ? 'ps1-workshop-deck' : base===posters ? 'ps1-workshop-vinyl' : 'ps1-workshop'
     mat.onBeforeCompile=(shader,renderer)=>{
       base.onBeforeCompile(shader,renderer)
-      shader.uniforms.strands=strands
+      shader.uniforms.strands=strands;shader.uniforms.bayVoltage=bus
       // Отдельная маска привода на металле: шарнир и диффузоры, без копий в GLB.
       if(moving){
         shader.uniforms.armPose=mechanism.armPose
@@ -59,39 +82,46 @@ export function garageLight(garage:Group,bulbs:XYZ[],indicator:XYZ,posters:MeshB
            }
          ` : ''}
          vBay=transformed;`)
-      shader.fragmentShader='uniform vec2 strands; varying vec3 vBay;\n'+shader.fragmentShader.replace(
+      shader.fragmentShader='uniform vec2 strands; uniform float bayVoltage; varying vec3 vBay;\n'+taskLightGLSL+shader.fragmentShader.replace(
         '#include <colorspace_fragment>',
         `#include <colorspace_fragment>
         {
         vec3 q=vBay;
         float inside=(1.-smoothstep(2.04,2.18,max(abs(q.z),abs(q.x))))*(1.-smoothstep(2.78,2.86,q.y+.11*q.z));
-        float work=length((q-vec3(0.,1.77,1.56))*vec3(.69,.81,.98));
-        float sideLight=length((vec3(abs(q.x),q.yz)-vec3(1.65,1.96,-.24))*vec3(1.,.75,.65));
+        float work=${taskConeAt(main,'q')}*practicalFace(q,${lightVector(main.at)}-q)*
+          worktopShade(q,${lightVector(main.at)},${lightVector(bench.center)},${lightVector(bench.half)});
+        float sideLight=${taskConeAt(side,'q')}*practicalFace(q,${lightVector(side.at)}-q)*
+          worktopShade(q,${lightVector(side.at)},${lightVector(press.center)},${lightVector(press.half)});
         float edge=min(2.08-abs(q.x),2.09-q.z);
         float contact=min(edge,q.y);
         float shade=.68+.32*smoothstep(-.06,.32,contact);
         float floorAo=smoothstep(.03,.34,q.y);
         shade*=mix(.45+.55*smoothstep(.13,.96,edge),1.,floorAo);
-        float amber=1.18/(1.+1.55*work*work)+.61/(1.+1.48*sideLight*sideLight);
-        amber*=.78+.22*mix(strands.x,strands.y,smoothstep(-1.6,.6,q.z));
         float value=dot(gl_FragColor.rgb,vec3(.2126,.7152,.0722));
-        vec3 metal=mix(vec3(value),gl_FragColor.rgb,.64);
-        vec3 lamp=metal*(vec3(.47,.52,.52)+amber*vec3(.82,.59,.32))*shade;
-        gl_FragColor.rgb=mix(mix(gl_FragColor.rgb,metal,.51),lamp,inside);
-        if(q.y>2.21 && q.z>-2. && q.z<1. && value>.55){
-          gl_FragColor.rgb*=q.z<0. ? strands.x : strands.y;
-        }
-        float backLight=max(0.,1.-length((q-vec3(.095,2.28,2.42))*vec3(.7,.74,2.)));
-        gl_FragColor.rgb+=vec3(.29,.191,.081)*backLight*backLight;
+        vec3 metal=mix(vec3(value),gl_FragColor.rgb,.76);
+        vec3 ambient=metal*mix(vec3(.26,.31,.32),vec3(.42,.47,.48),bayVoltage)*shade;
+        vec3 key=bayVoltage*(metal+.11)*(work*vec3(1.63,1.31,.86)+sideLight*vec3(1.08,1.03,.86));
+        gl_FragColor.rgb=mix(mix(gl_FragColor.rgb,metal,.51),ambient+key,inside);
+        // Keep the salvage string subdued; the two hooded fixtures supply task light.
+        float stringLamp=max(1.-smoothstep(.07,.135,abs(q.z+1.77)),1.-smoothstep(.07,.135,abs(q.z-.70)));
+        stringLamp*=smoothstep(2.27,2.46,q.y)*smoothstep(.38,.66,value);
+        gl_FragColor.rgb*=mix(1.,.35+.32*bayVoltage*mix(strands.x,strands.y,step(0.,q.z)),stringLamp);
+        float backLight=practicalCone(q,vec3(.095,2.271,2.467),vec2(0.,.14),vec2(.31,.1),vec2(.52,.38),2.65)*
+          smoothstep(2.13,2.32,q.z);
+        gl_FragColor.rgb+=vec3(.33,.222,.102)*backLight*bayVoltage;
         if(q.z < -2.18){
-          float bulb = length((q-vec3(-1.78,2.18,-2.41))*vec3(1.7,1.,2.));
-          float warm = 1.-smoothstep(.04,.89,bulb);
-          gl_FragColor.rgb+=vec3(1.,.72,.38)*(.19*warm*warm+.24*(1.-smoothstep(.03,.16,bulb)));
+          vec3 a=q-${lightVector(facadeLamps[0])}, b=q-${lightVector(facadeLamps[1])};
+          vec3 da=abs(a)/vec3(.199,.027,.075), db=abs(b)/vec3(.055,.090,.035);
+          float lamp=1.-smoothstep(.98,1.08,min(max(da.x,max(da.y,da.z)),max(db.x,max(db.y,db.z))));
+          float spill=1.-smoothstep(.035,1.,min(length((a+vec3(0.,.32,0.))*vec3(1.55,.97,2.3)),length((b+vec3(0.,.23,0.))*vec3(1.73,1.23,2.5))));
+          gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(.14,.155,.14),lamp*(1.-bayVoltage)*.85);
+          gl_FragColor.rgb+=vec3(1.,.70,.34)*bayVoltage*(.31*spill*spill+.43*lamp);
         }
         }`)
     }
     item.material=mat
   }
+  glass.attach(garage,lens)
   const canvas=document.createElement('canvas')
   canvas.width=canvas.height=64
   const c=canvas.getContext('2d')!
@@ -107,7 +137,7 @@ export function garageLight(garage:Group,bulbs:XYZ[],indicator:XYZ,posters:MeshB
   const colors=new Float32BufferAttribute(new Float32Array(bulbs.length*3).fill(1),3)
   geometry.setAttribute('color',colors)
   const points=new Points(geometry,new PointsMaterial({
-    vertexColors:true,map:new CanvasTexture(canvas),size:.31,transparent:true,opacity:.48,
+    vertexColors:true,map:new CanvasTexture(canvas),size:.15,transparent:true,opacity:.16,
     depthWrite:false,blending:AdditiveBlending,toneMapped:false,
   }))
   const dust=benchDust()
@@ -116,12 +146,14 @@ export function garageLight(garage:Group,bulbs:XYZ[],indicator:XYZ,posters:MeshB
   dial.visible=false
   garage.add(points,dust,dial)
 
-  return (time:number,reduced:boolean,record:VinylRecord|null,motion?:RecordMotion)=>{
+  return (time:number,reduced:boolean,record:VinylRecord|null,motion?:RecordMotion,volts=1,lampLevel=volts)=>{
+    bus.value=lampLevel;points.visible=lampLevel>.03;points.material.opacity=.25*lampLevel
+    lens.color.setScalar(practicalLens(lampLevel))
     display(mechanism.update(time,reduced,record,motion))
     const playing=record!==null
-    dust.visible=!reduced
+    dust.visible=!reduced&&volts>.3
     dust.material.uniforms.seconds.value=time
-    dial.visible=playing
+    dial.visible=playing&&volts>.8
     if(playing && !reduced){
       // 33⅓ об/мин, без скачка при выходе из паузы.
       phase=(phase+Math.max(0,time-(last??time))*Math.PI*2/1.8)%(Math.PI*2)

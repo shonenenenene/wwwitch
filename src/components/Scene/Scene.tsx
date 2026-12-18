@@ -3,10 +3,11 @@ import { use, useEffect, useLayoutEffect, useRef, type RefObject } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { PerspectiveCamera, type BufferGeometry } from 'three';
 import { buildShaft } from '@/shaft/architecture';
-import { createBonsaiInspection, type TreeInspection } from '@/shaft/bonsaiInspection';
+import { createBonsaiInspection, type InspectionView, type TreeInspection } from '@/shaft/bonsaiInspection';
 import { loadCabinAtlas, loadCabinModel, type CabinAtlas } from '@/shaft/cabin';
 import { loadGarage, type Garage } from '@/shaft/garage';
-import { droneView, flightDuration, landingDuration } from '@/intro/flight';
+import { droneView, landingDuration, lifeTarget, placeAtDeployment } from '@/intro/flight';
+import { createDeploymentMist } from '@/intro/deploymentMist';
 import {
   advanceTour,
   duration,
@@ -16,10 +17,15 @@ import {
   type Mode,
 } from '@/shaft/tour';
 import { starterHeight } from '@/shaft/starter';
-import { checkpoints, drain, end, layerAt, lift, smooth, waterfall } from '@/shaft/route';
+import { checkpoints, drain, layerAt, lift, smooth, waterfall } from '@/shaft/route';
 import { yardAction } from '@/shaft/yardActions';
-import { dollSite, serviceFloorHeight } from '@/shaft/serviceWalk';
-import { createPlatformDollEncounter } from '@/shaft/platformDollEncounter';
+import { stepBroom } from '@/shaft/yardSweeping';
+import { aimedYardAction } from '@/shaft/robotScanner';
+import { questYardAction, type IntroQuest } from '@/shaft/introQuest';
+import { gridRestoreView } from '@/shaft/gridRestoreView';
+import { createFeederLook, createServiceLanternLook, gridReturn } from '@/shaft/introCameraCue';
+import { diagnosisSeconds, restoreSeconds } from '@/shaft/introQuest';
+import { dollRadioSite, serviceFloorHeight } from '@/shaft/serviceWalk';
 import { stepInWater, waterTransition, weather, type Weather } from '@/shaft/journey';
 import { reset, step, liftPanel, type Input, type Player } from '@/shaft/motion';
 import type { Soundscape } from '@/shaft/audio';
@@ -30,6 +36,7 @@ import type { DarkHud, DarkInput } from '@/shaft/DarkPanel';
 import type { VinylRecord } from '@/shaft/vinyl';
 import { createRecordFlight, type RecordPicker } from './recordFlight';
 import styles from './Scene.module.css';
+import { ScannerFeed } from './ScannerFeed';
 
 const manualFrames = import.meta.env.DEV && location.search === '?test';
 
@@ -38,6 +45,12 @@ type Props = {
   slider: RefObject<HTMLInputElement | null>;
   tour: { time: number; source: 'play' | 'tour'; seek: boolean };
   onFinish: () => void;
+  onLanternFrame: (dt: number) => boolean;
+  quest: IntroQuest;
+  gridShade: RefObject<HTMLDivElement | null>;
+  scanFrame: RefObject<HTMLDivElement | null>;
+  onQuestChange: () => void;
+  onMissionFrame: (dt:number) => void;
   hidden: boolean;
   input: Input;
   player: Player;
@@ -49,6 +62,8 @@ type Props = {
   record: VinylRecord | null;
   picker?: RecordPicker;
   treeInspection: TreeInspection;
+  inspectionSubject: 'tree'|'lantern';
+  treeView: InspectionView;
   onTreeReturned: () => void;
   onPickerArrival: (mask: number) => void;
   onPickerFlipSettled: (turn: number) => void;
@@ -56,8 +71,9 @@ type Props = {
   reduced: boolean;
   onLayer: (index: number) => void;
   onNearby: (item: ReturnType<typeof yardAction>) => void;
-  onDollGreeting: () => void;
   onReady: () => void;
+  deploymentShade: RefObject<HTMLDivElement | null>;
+  lifeTracker: RefObject<HTMLDivElement | null>;
   found: boolean;
   onFound: () => void;
   onLanded: () => void;
@@ -77,19 +93,27 @@ function Shaft({
   record,
   picker,
   treeInspection,
+  inspectionSubject,
+  treeView,
   onTreeReturned,
   onPickerArrival,
   onPickerFlipSettled,
   onEject,
   onLayer,
   onNearby,
-  onDollGreeting,
   onFinish,
+  onLanternFrame,
+  quest,
+  gridShade,
+  onQuestChange,
+  onMissionFrame,
   tour,
   slider,
   hidden,
   onReady,
   onError,
+  deploymentShade,
+  lifeTracker,
   found,
   onFound,
   onLanded,
@@ -99,19 +123,25 @@ function Shaft({
 }: Props & { cabinImage: CabinAtlas; garage: Garage; room: BufferGeometry }) {
   const { scene, gl, size, setDpr, camera, clock, advance } = useThree();
   const shaft = useRef<ReturnType<typeof buildShaft> | null>(null);
+  const deploymentMist = useRef<ReturnType<typeof createDeploymentMist> | null>(null);
   const records = useRef<ReturnType<typeof createRecordFlight> | null>(null);
   const darkVisual = useRef<ReturnType<typeof createDarkGearVisual> | null>(null);
   const lastDarkHud = useRef('');
   const arrived = useRef(0);
   const bonsaiLookRef = useRef<ReturnType<typeof createBonsaiInspection> | null>(null);
   const bonsaiLook = (bonsaiLookRef.current ??= createBonsaiInspection());
+  const lanternLookRef=useRef<ReturnType<typeof createServiceLanternLook>|null>(null);
+  const lanternLook=(lanternLookRef.current??=createServiceLanternLook());
+  const feederLook=useRef<ReturnType<typeof createFeederLook>|null>(null);
+  feederLook.current??=createFeederLook();
   const flight = useRef(0);
   const landing = useRef(0);
+  useLayoutEffect(() => {
+    if (mode === 'title') { flight.current = 0; landing.current = 0; }
+  }, [mode]);
   const lastLayer = useRef(-1);
   const lastLift = useRef<ReturnType<typeof liftPanel>>(null);
   const lastItem = useRef<ReturnType<typeof yardAction>>(null);
-  const dollEncounter = useRef<ReturnType<typeof createPlatformDollEncounter> | null>(null);
-  dollEncounter.current ??= createPlatformDollEncounter();
   const time = useRef(0);
   const previous = useRef<Weather | undefined>(undefined);
   const ready = useRef(false);
@@ -150,11 +180,16 @@ function Shaft({
         recordSide: record?.side ?? null,
         previewSide: picker?.side04 ?? null,
         treeInspection,
-        treeFraming: bonsaiLook.amount,
+        treeFraming: inspectionSubject==='lantern'?lanternLook.amount:bonsaiLook.amount,
+        inspectionSubject,
+        treeView: {...treeView},
+        renderedLook: camera.getWorldDirection(camera.position.clone()).toArray(),
         fov: (camera as PerspectiveCamera).fov,
         eye: camera.position.toArray(),
+        heading: [input.yaw, input.pitch],
         player: tour.source === 'play' ? player : undefined,
-        nearby: mode === 'play' ? yardAction(player) : null,
+        nearby: mode === 'play' ? aimedYardAction(questYardAction(quest,player),player,input) : null,
+        quest: {phase:quest.phase, powered:quest.powered, objective:quest.objective, caption:quest.caption, treeExitLocked:quest.treeExitLocked, diagnosisAge:quest.diagnosisAge, restorationAge:quest.restorationAge},
         panel: document.querySelector('dialog[open] h2')?.textContent,
         tour: tour.time,
         lift: previous.current?.descent,
@@ -192,7 +227,11 @@ function Shaft({
     record,
     picker,
     treeInspection,
+    inspectionSubject,
+    treeView,
     bonsaiLook,
+    lanternLook,
+    quest,
   ]);
 
   useLayoutEffect(() => {
@@ -206,12 +245,16 @@ function Shaft({
     records.current = sleeves;
     const tools = createDarkGearVisual(world.recordLighting);
     darkVisual.current = tools;
-    scene.add(world.root, sleeves.root, tools.root);
+    const mist = createDeploymentMist();
+    deploymentMist.current = mist;
+    scene.add(world.root, sleeves.root, tools.root, mist.mesh);
     const canvas = gl.domElement;
     canvas.addEventListener('webglcontextlost', onError);
     return () => {
       canvas.removeEventListener('webglcontextlost', onError);
-      scene.remove(world.root, sleeves.root, tools.root);
+      scene.remove(world.root, sleeves.root, tools.root, mist.mesh);
+      deploymentMist.current = null;
+      mist.dispose();
       records.current = null;
       darkVisual.current = null;
       sleeves.dispose();
@@ -222,30 +265,58 @@ function Shaft({
 
   useFrame(({ camera, size }, delta) => {
     if (!(camera instanceof PerspectiveCamera)) return;
-    if (mode !== 'play') bonsaiLook.reset();
+    if (mode !== 'play') {bonsaiLook.reset();lanternLook.reset();}
     if (mode !== 'play' && records.current?.inFlight)
       records.current.update(camera, 0, undefined, true, record);
     if ((!picker || mode !== 'play') && arrived.current) {
       arrived.current = 0;
       onPickerArrival(0);
     }
-    if (hidden || mode === 'pause') return;
+    if (mode !== 'landing' || hidden) deploymentMist.current?.frame(0,0);
+    if (hidden || mode === 'pause') {
+      if(gridShade.current)gridShade.current.style.opacity='0';
+      return;
+    }
     const world = shaft.current;
     if (!world) return;
     const dt = Math.min(delta, 0.1);
     time.current += dt;
+    const restoreCue=mode==='play' && quest.takeRestoreCue();
+    const restoring=mode==='play' && quest.phase==='restoring';
+    const diagnosing=mode==='play' && quest.phase==='diagnosing';
+    const restoreAge=quest.restorationAge, diagnoseAge=quest.diagnosisAge;
+    world.setFeederFocus(diagnosing?diagnoseAge:null);
+    const gridCut=restoring?gridReturn(restoreAge,restoreSeconds,reduced):null;
+    if(gridShade.current){
+      const opacity=String(gridCut?.shade??0);
+      if(gridShade.current.style.opacity!==opacity)gridShade.current.style.opacity=opacity;
+    }
+    const gridView=gridRestoreView(gridCut?.picture==='trailer',reduced,size.width/size.height,restoreAge);
+    world.setGridPower(usesTourCamera(mode,tour.source) || quest.gridLive,restoreCue);
+    if(restoreCue) { sound.prepareRadio(); sound.gridRestore(); }
+    if(mode==='play'){
+      onMissionFrame(dt);
+      if(quest.frame(player,dt)) onQuestChange();
+      input.gridPowered=quest.powered;
+      player.serviceLamp=quest.lamp;
+    }
     if (mode === 'title' || mode === 'landing') {
-      if (mode === 'title') landing.current = 0;
-      const scanned = found || reduced || flight.current >= flightDuration;
-      if (!scanned) flight.current = Math.min(flightDuration, flight.current + dt);
-      else if (mode === 'landing')
-        landing.current = Math.min(landingDuration, landing.current + dt);
+      if (mode === 'title') { if (!reduced) flight.current += dt; }
+      else landing.current = Math.min(landingDuration, landing.current + dt);
       const view = droneView(
         flight.current,
         size.width <= size.height,
-        reduced || found,
+        reduced,
         landing.current
       );
+      if (deploymentShade.current) deploymentShade.current.style.opacity = String(view.blackout);
+      if (mode === 'landing') deploymentMist.current?.frame(landing.current,view.mist);
+      if (mode === 'title' && lifeTracker.current) {
+        const distance=Math.hypot(view.x-lifeTarget.x,view.y-lifeTarget.y,view.z-lifeTarget.z);
+        const pixels=Math.round(size.height*1.35/(distance*Math.tan(view.fov*Math.PI/360))/2)*2+'px';
+        if (lifeTracker.current.style.getPropertyValue('--scan-size') !== pixels)
+          lifeTracker.current.style.setProperty('--scan-size',pixels);
+      }
       camera.position.set(view.x, view.y, view.z);
       camera.rotation.set(view.pitch, view.yaw, 0, 'YXZ');
       if (view.fov !== camera.fov) {
@@ -281,8 +352,12 @@ function Shaft({
       return;
     }
     let fell = false;
+    const lanternTransit = mode === 'play' && onLanternFrame(dt);
     if (
       mode === 'play' &&
+      !lanternTransit &&
+      !restoring &&
+      !diagnosing &&
       !gear.engulf &&
       !picker &&
       treeInspection === 'outside' &&
@@ -302,6 +377,7 @@ function Shaft({
         )
           fell = true;
       }
+      if (fell && player.checkpoint === 0) placeAtDeployment(player,input);
       const landed = !wasGrounded && player.grounded;
       if (
         !fell &&
@@ -312,17 +388,20 @@ function Shaft({
         sound.step(landed, splash);
         if (splash && !reduced) shaft.current?.ripple(player.x, player.z, landed);
       }
-      if (-player.z >= end && player.grounded) onFinish();
-      const panel = liftPanel(player);
+      stepBroom(player.broom,dt,player.cart);
+      const panel = liftPanel(player,quest.powered);
       if (panel !== lastLift.current) {
         lastLift.current = panel;
         onLiftPanel(panel);
       }
-      const item = yardAction(player);
+      const item = aimedYardAction(questYardAction(quest,player),player,input);
       if (item !== lastItem.current) {
         lastItem.current = item;
         onNearby(item);
       }
+    } else if ((restoring || diagnosing) && lastItem.current !== null) {
+      lastItem.current = null;
+      onNearby(null);
     }
     if (mode === 'play') {
       if (
@@ -380,12 +459,15 @@ function Shaft({
       camera.rotation.x += sway.pitch;
       camera.rotation.z += sway.roll;
     }
-    const fov =
+    const observerFov =
       mode === 'play'
-        ? bonsaiLook.frame(camera, dt, treeInspection === 'looking', reduced, player.cart, 74)
+        ? inspectionSubject==='lantern'
+          ? lanternLook.frame(camera,dt,treeInspection==='looking',reduced,74,treeView)
+          : bonsaiLook.frame(camera, dt, treeInspection === 'looking', reduced, player.cart, 74, treeView)
         : 74;
-    if (mode === 'play' && treeInspection === 'returning' && !bonsaiLook.amount) onTreeReturned();
-    if (camera.fov !== fov) {
+    const fov=gridView?.fov ?? observerFov;
+    if (mode === 'play' && treeInspection === 'returning' && !(inspectionSubject==='lantern'?lanternLook.amount:bonsaiLook.amount)) onTreeReturned();
+    if ((!diagnosing || reduced) && camera.fov !== fov) {
       camera.fov = fov;
       camera.updateProjectionMatrix();
     }
@@ -451,7 +533,7 @@ function Shaft({
     const cart = mode === 'play' ? player.cart : undefined;
     const activeRecord = mode === 'play' && !fell && layer === 0 ? record : null;
     if (record && !activeRecord) onEject();
-    sound.update(atmosphere, openingGate, camera, time.current, activeRecord, cart);
+    sound.update(atmosphere, openingGate, camera, time.current, activeRecord, cart, mode==='play' && player.serviceLamp);
     sound.updateDarkZone(
       inShaft || (atmosphere.water > 0.02 && s < waterfall.lip)
         ? {
@@ -473,13 +555,11 @@ function Shaft({
     }
     previous.current = atmosphere;
     tour.seek = false;
-    const yardPlay = mode === 'play' && layer === 0 && !picker && treeInspection === 'outside';
+    const yardPlay = mode === 'play' && layer === 0 && !picker && !restoring && treeInspection === 'outside';
     world.updateBroom(player.broom, camera, time.current, yardPlay, reduced);
     world.setServiceLamp(player.serviceLamp);
-    if (yardPlay && dollEncounter.current?.(player, dollSite)) {
-      onDollGreeting();
-      sound.dollGreeting(camera, dollSite);
-    }
+    sound.updateGridFault(camera,time.current,mode==='play' && layer===0 && !quest.gridLive,diagnosing?diagnoseAge:null);
+    if (mode==='play' && quest.takeRadioCue()) sound.radioGreeting(camera,dollRadioSite);
     const spark = world.update(
       reduced ? 0 : time.current,
       gl.domElement.height,
@@ -492,6 +572,16 @@ function Shaft({
       machineTime
     );
     if (inShaft && spark) sound.darkCue('arc', spark);
+    for (const cue of world.takeGridJunctions()) sound.gridJunction(camera,cue);
+    // Override only the rendered camera: the robot, spatial audio and input
+    // heading remain at the switch. Pausing above freezes this shot and the feed.
+    if (gridView) {
+      camera.position.set(...gridView.eye);
+      camera.lookAt(...gridView.target);
+    } else if(diagnosing && !reduced){
+      const focusFov=feederLook.current?.(camera,diagnoseAge,diagnosisSeconds,observerFov)??observerFov;
+      if(camera.fov!==focusFov){camera.fov=focusFov;camera.updateProjectionMatrix();}
+    }
   });
   return null;
 }
@@ -537,7 +627,9 @@ function TexturedScene(props: Props) {
       gl={{ antialias: false, alpha: false, powerPreference: 'high-performance' }}
       flat
     >
-      <Shaft {...props} cabinImage={cabinImage} garage={garage} room={room} />ё{' '}
+      <Shaft {...props} cabinImage={cabinImage} garage={garage} room={room} />
+      {props.mode === 'play' && !props.hidden && !props.picker && props.treeInspection === 'outside' &&
+        <ScannerFeed node={props.scanFrame} player={props.player} quest={props.quest} gear={props.gear} reduced={props.reduced}/>}
     </Canvas>
   );
 }

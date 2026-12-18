@@ -70,10 +70,11 @@ test('low banks and raised wisps share one mesh and freeze in reduced motion',as
   const group=new Group()
   const landing=mountServiceLanding(group)
   const mist=group.getObjectByName('Under-pylon ground mist')
-  const {position,extent}=mist.geometry.attributes
+  const {position,shape}=mist.geometry.attributes
   const heights=Array.from({length:position.count/4},(_,i)=>position.getY(i*4)-descent.bottom)
   assert.ok(heights.some(y=>y<.4) && heights.some(y=>y>.7))
-  assert.equal(extent.count,position.count)
+  assert.equal(shape.count,position.count)
+  assert.equal(shape.itemSize,4)
   landing.update(3,false,false)
   assert.equal(mist.material.uniforms.clock.value,3)
   landing.update(4,true,true)

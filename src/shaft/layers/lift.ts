@@ -170,7 +170,9 @@ export function mountLiftCar(parent:Group, metal:Material, lens:Material) {
   leaf.attach(panel,metal)
   marker.box(1.685,2.6,.19,.171,.071,.017,0xff9f41)
   marker.attach(indicator,lens)
-  const updateConsole=mountLiftConsole(car)
+  const instruments=new Group();instruments.name='Lift electrical instruments';car.add(instruments)
+  lamps.name='Lift powered ceiling glass'
+  const updateConsole=mountLiftConsole(instruments)
   car.name='TransferCar'
   car.add(lamps)
   parent.add(car)
@@ -182,10 +184,12 @@ export function mountLiftCar(parent:Group, metal:Material, lens:Material) {
     car.add(mesh)
     return {mesh,pointer,sign,exit}
   }))
-  return ({descent,gate,entryOpen,s}:Weather)=>{
+  return ({descent,gate,entryOpen,s}:Weather,voltage=1)=>{
+    const energized=voltage>.5 || descent>.001
+    instruments.visible=energized
     car.position.y=lift.bottom*descent
-    updateConsole?.(descent,s)
-    lamps.visible=s<lift.exit+3
+    if(energized)updateConsole?.(descent,s)
+    lamps.visible=energized&&s<lift.exit+3
     for(const {mesh,pointer,sign,exit} of doors){
       const amount=exit ? gate : entryOpen
       mesh.position.x=sign*(half+.01)*amount

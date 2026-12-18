@@ -39,7 +39,7 @@ function pathSlab(stone:Batch,x:number,z:number,w:number,d:number,angle:number,t
   stone.planarTriangle(a,c,e,tint,3.8)
 }
 
-function frontSteps({metal,stone}:Kit) {
+function frontSteps({metal,stone,lampGlass=metal}:Kit) {
   const b=metal.box.bind(metal)
   // Крыльцо и вещи у двери запечены в вагончик (models/cabin/entry.ts).
   // Нитка питания от угла вагона к фонарю и далее к мастерской.
@@ -51,7 +51,7 @@ function frontSteps({metal,stone}:Kit) {
   for(let i=1;i<cable.length;i++)metal.beam(cable[i-1],cable[i],.017,iron)
   for (const u of [homeX-3.98,homeX+3.99]) {
     b(u,2.247,doorZ-.154,.232,.134,.139,iron)
-    b(u,2.178,doorZ-.189,.171,.098,.103,warm)
+    lampGlass.box(u,2.178,doorZ-.189,.171,.098,.103,warm)
   }
   for(const [x,z,a] of [[24.96,-1.784,.014],[24.86,-2.698,-.061],[24.68,-3.62,-.019],
     [24.82,-4.55,.058],[24.96,-5.51,.031],[24.985,-6.47,0]]) {
@@ -71,7 +71,7 @@ function supplies({metal}:Kit) {
   for(let i=0;i<3;i++)metal.beam([23.335+i*.134,.025,rear+.49],[23.53+i*.124,1.86-i*.147,rear+.113],.035,iron)
 }
 
-function porchLamp({metal}:Kit) {
+function porchLamp({metal,lampGlass=metal}:Kit) {
   const x=homeX+1.23,z=doorZ-.37,b=metal.box.bind(metal)
   // Переноска на ящике аккумулятора: резиновые пятки, замки и складная скоба.
   b(x,.056,z,.304,.072,.236,iron)
@@ -95,7 +95,7 @@ function porchLamp({metal}:Kit) {
   // Сквозь металлическую решётку виден утопленный ребристый рассеиватель.
   b(x,.167,z-.106,.221,.124,.019,iron)
   b(x,.167,z-.115,.194,.095,.011,0xbba77b)
-  for(let i=-2;i<=2;i++)b(x,.167+i*.017,z-.121,.186,.012,.005,0xefd39a)
+  for(let i=-2;i<=2;i++)lampGlass.box(x,.167+i*.017,z-.121,.186,.012,.005,0xefd39a)
   for(const s of [-1,1])b(x,.167+s*.053,z-.126,.214,.011,.029,zinc)
   for(let i=-2;i<=2;i++)b(x+i*.038,.167,z-.137,.006,.107,.008,iron)
 }

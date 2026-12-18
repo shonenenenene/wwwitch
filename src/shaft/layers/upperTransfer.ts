@@ -1,3 +1,4 @@
+import { archLamps } from './yardPracticals.ts'
 import type { Kit } from '../architecture'
 import { homeX, spineZ } from '../starter.ts'
 
@@ -8,7 +9,7 @@ export const transferFrames = [
 ] as const
 
 // Precast transfer portals descend well below the deck, framing a district rather than a wall.
-export function upperTransfer({ stone, metal }: Pick<Kit, 'stone' | 'metal'>) {
+export function upperTransfer({ stone, metal, lampGlass=metal }: Pick<Kit, 'stone' | 'metal' | 'lampGlass'>) {
   const patina = 0x778477, pier = 0x637169, soot = 0x4c5d54, oxide = 0x766e5c
   for (const {x,z,half,soffit,reach,width} of transferFrames) {
     for (const side of [-1,1]) {
@@ -48,9 +49,9 @@ export function upperTransfer({ stone, metal }: Pick<Kit, 'stone' | 'metal'>) {
   stone.box(homeX+.13,5.7,cz,9.82,1.04,2.24,patina,4.5)
   stone.box(homeX+.13,6.39,cz-.55,10.2,.34,2.84,pier,6)
   metal.box(homeX+.13,5.1,cz-.73,9.31,.21,.23,soot)
-  for (const x of [homeX-1.87,homeX+2.04]) {
+  for (const [x,y,z] of archLamps) {
     metal.box(x,5.09,cz+.5,1.08,.14,.29,soot)
-    metal.box(x,4.99,cz+.48,.87,.086,.14,0xc0ad81)
+    lampGlass.box(x,y,z,.87,.086,.14,0xffe6ac)
   }
 
   // A louvred extraction box beyond the rail faces the player across the gap.

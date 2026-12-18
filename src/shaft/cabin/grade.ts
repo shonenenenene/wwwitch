@@ -2,6 +2,8 @@ import type { Material } from 'three'
 import { applyPS1Material, shaftMist, type lightingUniforms } from '../../components/Scene/ps1.ts'
 import { homeX, homeZ } from '../starter.ts'
 import { cabin } from '../home.ts'
+import { computerX } from './electronics.ts'
+import { deckHeight } from '../starter.ts'
 
 const varyings = 'varying vec3 vCabinWorld; varying float vOutside;\n'
 
@@ -28,7 +30,7 @@ export function applyCabinGrade(material: Material, lighting: ReturnType<typeof 
        vOutside = (abs(position.x) > ${cabin.half} || position.z < ${cabin.front}
           || position.z > ${cabin.back} || position.y > ${cabin.height}) ? 1. : 0.;`,
     )
-    shader.fragmentShader = varyings + 'uniform vec4 climate; uniform float seconds;\n' +
+    shader.fragmentShader = varyings + 'uniform vec4 climate; uniform float seconds, yardVoltage, homeLight;\n' +
       shaftMist + shader.fragmentShader.replace(
         '#include <colorspace_fragment>',
         `#include <colorspace_fragment>
@@ -38,19 +40,27 @@ export function applyCabinGrade(material: Material, lighting: ReturnType<typeof 
          vec3 siding = mix(vec3(value),base,.33)*vec3(.82,.89,.825)+vec3(.04,.044,.043);
          vec3 steel = vec3(.133,.178,.196)+value*vec3(.65,.75,.86);
          siding = mix(siding,steel,smoothstep(.07,.27,base.b-base.r));
+         // Daylight from the doorway remains. The practicals and their baked bounce do not.
+         float daylight=.21+.13*(1.-smoothstep(.2,2.1,abs(vCabinWorld.x-${homeX.toFixed(2)})));
+         room=mix(room*vec3(daylight*.84,daylight,daylight*1.07),room,homeLight);
          vec3 surfaceColor = mix(room,siding,vOutside);
          vec3 local = vCabinWorld - vec3(${homeX.toFixed(2)},0.,${homeZ});
          // Из холодного двора свет сквозь оконные проёмы кажется теплее.
          float yard = smoothstep(.1,2.4,${homeZ + cabin.front}-cameraPosition.z);
-         surfaceColor += vec3(.19,.109,.029) * yard * (1.-vOutside) * smoothstep(0.,.54,value);
+         surfaceColor += vec3(.19,.109,.029) * yard * homeLight * (1.-vOutside) * smoothstep(0.,.54,value);
          vec2 facade = vec2(abs(local.x),local.y);
          float light = max(0.,1.-length((facade-vec2(3.99,2.11))*vec2(.8,.69)));
          light += max(0.,1.-length((facade-vec2(0.,2.14))*vec2(.66,.62)));
          float front = 1.-smoothstep(.17,.5,abs(local.z-(${cabin.front})));
-         surfaceColor += vec3(.38,.206,.065)*light*light*front*vOutside;
-         float rear = 1.-smoothstep(.15,.43,abs(local.z-${cabin.back}));
-         float bench = max(0.,1.-length((facade-vec2(0.,2.01))*vec2(.52,.7)));
-         surfaceColor += vec3(.58,.335,.131)*bench*bench*rear*vOutside;
+         surfaceColor += vec3(.38,.206,.065)*light*light*front*vOutside*homeLight;
+         float sideLens=(1.-smoothstep(.04,.17,abs(abs(local.x)-4.62)))*(1.-smoothstep(.03,.17,abs(local.y-2.96)))*(1.-smoothstep(.13,.25,abs(local.z-.55)));
+         surfaceColor*=1.-.81*(1.-homeLight)*sideLens;
+         // The small standby lamps are baked into the GLB and follow the same bus.
+         vec3 monitorLED=abs(local-vec3(${computerX+.315},${deckHeight+1.04},-1.762));
+         vec3 towerLED=abs(local-vec3(-3.166,${deckHeight+.947},-1.601));
+         float standby=(1.-step(.017,max(monitorLED.x,max(monitorLED.y,monitorLED.z))))
+             +(1.-step(.017,max(towerLED.x,max(towerLED.y,towerLED.z))));
+         surfaceColor*=1.-.78*standby*(1.-yardVoltage);
          vec3 ray = vCabinWorld - cameraPosition;
          float dist = max(length(ray),.001);
          if (dist > 3.) {

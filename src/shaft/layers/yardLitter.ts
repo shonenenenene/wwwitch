@@ -142,7 +142,7 @@ export function yardLitter(material:Material) {
     return {holder,x,z}
   })
   const rig=yardBroomRuntime(material,fallout.length+scraps.length+looseProps.length)
-  mesh.add(rig.brush)
+  mesh.add(rig.brush,rig.hand)
   const center:XYZ=[0,0,0]
   let wasStill=false,lastRevision=-1,lastQuietCycle=-1
   const collapsed=new Uint8Array(slots)

@@ -41,8 +41,12 @@ test('Playable route: ride, lamp barrier, one drifting shadow, glass disposal tu
   keys.forward=-1
   while(-p.z>flareBag.s)frame()
   keys.forward=0
+  const bagDX=flareBag.x-p.x,bagDZ=-flareBag.s-p.z
+  keys.yaw=Math.atan2(-bagDX,-bagDZ)
+  keys.pitch=Math.atan2(lift.bottom+flareBag.height+.15-p.y-1.7,Math.hypot(bagDX,bagDZ))
   frame({take:true})
   assert.ok(gear.equipped && gear.hasFlare)
+  keys.pitch=0
   go(92)
   frame({release:true})
   for(let i=0;i<25;i++)frame()

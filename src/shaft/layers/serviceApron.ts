@@ -1,12 +1,12 @@
 import type { Batch, XYZ } from '../batch.ts'
-import { apron, apronPortal, descent, landing, landZ, panelSite } from '../serviceWalk.ts'
+import { apron, apronPortal, apronRailInset, apronX, apronZ, descent, panelSite } from '../serviceWalk.ts'
 import { towerYaw } from './transmissionTower.ts'
 
 const raw=0x5b625a, dark=0x333d39, rim=0x7d8171, rust=0x79614b, stripe=0xa39363
 export function buildServiceApron(m:Batch){
   const y=descent.bottom
-  m.rotatedY(landing,landZ,towerYaw,()=>{
-    const p=(a:number,h:number,b:number):XYZ=>[landing+a,y+h,landZ+b]
+  m.rotatedY(apronX,apronZ,towerYaw,()=>{
+    const p=(a:number,h:number,b:number):XYZ=>[apronX+a,y+h,apronZ+b]
     const box=(v:number,h:number,d:number,w:number,t:number,l:number,col:number)=>m.box(...p(v,h,d),w,t,l,col)
     const {right,left,front,back}=apron
     // A continuous structural load deck, raised traffic plates, bolted underframe.
@@ -16,7 +16,7 @@ export function buildServiceApron(m:Batch){
     for(let i=0;i<nx;i++)for(let j=0;j<nz;j++){
       const v=right+(i+.5)*tile,d=front+(j+.5)*seam
       const color=[raw,0x535e58,0x59645b,0x515b54][(i*7+j*j+3*j)%4]
-      box(v,-.036,d,tile-.018,.072,seam-.018,color)
+      box(v,-.036,d-(j===0?.0045:0),tile-.018,.072,seam-(j===0?.009:.018),color)
       for(const q of [-1,1])for(const a of [-1,1])
         box(v+a*(tile*.5-.088),.006,d+q*(seam*.5-.082),.058,.012,.051,0x434a43)
     }
@@ -35,7 +35,7 @@ export function buildServiceApron(m:Batch){
         m.beam(p(a,h,b),p(c,h,d),r,color)
       m.beam(p(a,-.28,b),p(c,-.28,d),.104,dark)
     }
-    const e=.055,b=front+e,a=right+e,c=left-e,d=back-e
+    const e=apronRailInset,b=front+e,a=right+e,c=left-e,d=back-e
     edge(a,b,apronPortal.lo,b);edge(apronPortal.hi,b,c,b)
     edge(c,b,c,d);edge(c,d,a,d);edge(a,d,a,b)
     for(const u of [.05,.31,.57,.83]){

@@ -143,7 +143,7 @@ test('Вместо столярки стоят компрессор и бур, �
   }
 })
 
-test('За вагончиком справа от шин стоят два синих бака с крышками, рядом метёлка и совок',()=>{
+test('За вагончиком справа от шин стоят два синих бака с крышками, рядом только съёмный веник',()=>{
   const yard=details(serviceCourt)
   const [tx,,tw]=yardProps.tyres
   const bins=propWalls.filter(([x,z])=>x>tx+tw/2 && x<29 && z>4 && z<4.8)
@@ -167,7 +167,7 @@ test('За вагончиком справа от шин стоят два си�
   const broom=cast([x-.04,.065,z+.6],[0,0,-1],yard)
   assert.ok(broom && Math.abs(broom.z-z)<.1,'Щетина метёлки')
   const pan=cast([x+.04,.3,z+.19],[0,-1,0],yard)
-  assert.ok(pan && pan.y>0 && pan.y<.05,'Лоток совка на земле')
+  assert.ok(!pan || pan.y<=0,'Лоток совка остался на земле')
 })
 
 test('Маркировка сортировки занимает один участок стенки без наложений',()=>{
@@ -188,17 +188,19 @@ test('Маркировка сортировки занимает один уча
   }
 })
 
-test('У совка широкий лоток и длинная ручка отдельно от метлы',()=>{
-  const yard=details(serviceCourt)
-  const [x,z]=yardProps.sweeper
-  yard.add(yardBroomRuntime(new MeshBasicMaterial(),0).brush); yard.updateMatrixWorld(true)
+test('Сорговый веник: короткая связка стеблей, широкий веер, одна текстурированная модель',()=>{
+  const rig=yardBroomRuntime(new MeshBasicMaterial(),0)
+  assert.equal(rig.brush.children.length,1)
+  const {geometry,material}=rig.brush.children[0]
+  geometry.computeBoundingBox()
+  const size=geometry.boundingBox.getSize(new Vector3())
+  assert.ok(size.x>=.25 && size.x<=.34 && size.y>=.77 && size.y<=.96 && size.z<.1)
+  assert.ok(material.map && material.map.image.width>=64 && material.map.image.width<=128)
+  assert.ok(geometry.index.count/3<3500)
+  const yard=details(serviceCourt), [x,z]=yardProps.sweeper
   for(const dx of [-.15,.15]){
     const tray=cast([x+.05+dx,.26,z+.18],[0,-1,0],yard)
-    assert.ok(tray && tray.y>.005 && tray.y<.05)
-  }
-  for(const dx of [-.095,.105]){
-    const pole=cast([x+dx,.75,z+.5],[0,0,-1],yard)
-    assert.ok(pole && Math.abs(z-pole.z)<.25,'На высоте 75 см нет рукояти')
+    assert.ok(!tray || tray.y<=0)
   }
 })
 

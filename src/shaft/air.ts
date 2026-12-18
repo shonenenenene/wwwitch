@@ -8,7 +8,7 @@ import { randomSequence } from './random.ts'
 import type { XYZ } from './batch'
 import { cabin } from './home.ts'
 import { repairShedSite as shop } from './repairYard.ts'
-import { homeX, homeZ } from './starter.ts'
+import { homeX, homeZ, transformer, lift } from './starter.ts'
 import { shaftMist, type lightingUniforms } from '../components/Scene/ps1.ts'
 
 export function makeSky(lighting: ReturnType<typeof lightingUniforms>) {
@@ -95,9 +95,9 @@ export function lights(positions: XYZ[], red: boolean, amber: XYZ[] = []) {
   // Для янтарных линз атрибут задаёт пик яркости; ноль оставляет обычный огонь шахты.
   geometry.setAttribute('amber', new Float32BufferAttribute(new Float32Array(points.length).fill(.57,positions.length), 1))
   const material = new ShaderMaterial({
-    uniforms: { height: { value: 500 }, clock: { value: 0 }, red: { value: red }, garden: { value: 1 } },
+    uniforms: { height: { value: 500 }, clock: { value: 0 }, yardVoltage: { value: 1 }, red: { value: red }, garden: { value: 1 } },
     vertexShader: `
-      uniform float height, clock, garden;
+      uniform float height, clock, garden, yardVoltage;
       uniform bool red;
       attribute float amber;
       varying float power, scatter;
@@ -121,7 +121,15 @@ export function lights(positions: XYZ[], red: boolean, amber: XYZ[] = []) {
                   *(1.-smoothstep(160.,224.,range));
           gl_PointSize = clamp(height*(2.45/max(range,1.)+.075*scatter),10.,180.);
           tint = mix(vec3(1.,.34,.04),vec3(1.,.46,.16),scatter);
-        } else if(red) power *= .17 + .83*smoothstep(-.12,.24,sin(position.z*14.+clock*2.7));
+          // The nearest three service lamps signal a local fault. The distant grid stays live.
+          if(distance(position.xz,vec2(${transformer.x},${transformer.z}))<22.){
+            tint=mix(vec3(1.,.014,.006),tint,yardVoltage);
+            power=mix(garden*(.13+.84*smoothstep(-.26,.55,sin(clock*3.1+.4))),power,yardVoltage);
+          }
+        } else if(red) {
+          power *= .17 + .83*smoothstep(-.12,.24,sin(position.z*14.+clock*2.7));
+          if(abs(position.x)<.01 && abs(position.z-(${(-lift.entry+.41).toFixed(2)}))<.035) power*=yardVoltage;
+        }
       }
     `,
     fragmentShader: `

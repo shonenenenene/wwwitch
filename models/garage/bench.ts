@@ -108,11 +108,7 @@ export function workbench(kit:Assembly) {
     }
   }
 
-  // Muted work light, kept separate from the route beacons.
-  for (const s of [-1,1]) metal.beam([x+s*.632,2.664,z],[x+s*.632,2.462,z],.024,iron)
-  box(x,2.458,z,1.665,.118,.37,iron)
-  box(x,2.395,z-.056,1.411,.075,.293,0xffdc99)
-  metal.quad([x-.705,2.36,z-.21],[x-.705,2.43,z-.21],[x+.705,2.43,z-.21],[x+.705,2.36,z-.21],0xffdea5)
+  // Powered fixtures are modeled at runtime with separate lit lenses.
 }
 
 

@@ -1,18 +1,21 @@
-import { CanvasTexture, Mesh, MeshBasicMaterial, PlaneGeometry, SRGBColorSpace } from 'three'
+import { CanvasTexture, Group, Mesh, MeshBasicMaterial, PlaneGeometry, SRGBColorSpace } from 'three'
 import { cabin } from '../home.ts'
 import { homeX, homeZ } from '../starter.ts'
 import { randomSequence } from '../random.ts'
+import { yardWorkLight } from './taskLights.ts'
 import { covers, pivotPoint, propWalls, repairShedSite as shed, shedFront, seatArmOffset, seatPivot, yardProps } from '../repairYard.ts'
 
 // Статичные пятна света и контактные тени на настиле. Одна плоскость только на верхнем ярусе.
 export function yardLight() {
   const size=512, span=24
-  const canvas=document.createElement('canvas')
-  canvas.width=canvas.height=size
-  const ctx=canvas.getContext('2d')!
-  ctx.translate(size/2,size/2)
-  ctx.scale(size/span,size/span)
-  ctx.translate(-homeX,0)
+  const surface=()=>{
+    const canvas=document.createElement('canvas');canvas.width=canvas.height=size
+    const ctx=canvas.getContext('2d')!
+    ctx.translate(size/2,size/2);ctx.scale(size/span,size/span);ctx.translate(-homeX,0)
+    return {canvas,ctx}
+  }
+  const shadowMap=surface(),spillMap=surface()
+  const ctx=shadowMap.ctx,lit=spillMap.ctx
   const shadow=(x:number,z:number,w:number,d:number,yaw=0,alpha=.092) => {
     ctx.save()
     ctx.translate(x,z)
@@ -56,34 +59,44 @@ export function yardLight() {
     }
   }
   const glow=(x:number,z:number,w:number,d:number,alpha:number) => {
-    ctx.save()
-    ctx.translate(x,z)
-    ctx.scale(w,d)
-    const gradient=ctx.createRadialGradient(0,0,0,0,0,1)
+    lit.save()
+    lit.translate(x,z)
+    lit.scale(w,d)
+    const gradient=lit.createRadialGradient(0,0,0,0,0,1)
     gradient.addColorStop(0,`rgba(255,186,98,${alpha})`)
     gradient.addColorStop(.6,`rgba(215,145,67,${alpha*.34})`)
     gradient.addColorStop(1,'rgba(215,145,67,0)')
-    ctx.fillStyle=gradient
-    ctx.fillRect(-1,-1,2,2)
-    ctx.restore()
+    lit.fillStyle=gradient
+    lit.fillRect(-1,-1,2,2)
+    lit.restore()
   }
   const front=homeZ+cabin.front
   glow(homeX,front-1.6,1.68,2.1,.24)
-  glow(homeX,5,2.06,1.92,.23)
+  const task=yardWorkLight, h=task.at[1];
+  glow(task.at[0]+task.aim[0]*h,task.at[2]+task.aim[1]*h,
+    task.aperture[0]+task.spread[0]*h,task.aperture[1]+task.spread[1]*h,.22)
   glow(17.65,4.44,2.35,1.41,.12)
   const [u,v]=pivotPoint(seatPivot,seatPivot.x-seatArmOffset,seatPivot.z+.56)
-  glow(u,v,1.31,1.09,.29)
+  glow(u,v,1.47,1.34,.42)
   glow(yardProps.board[0]+.47,yardProps.board[1],1.45,2.32,.19)
   for(const sign of [-1,1]) {
-    glow(homeX+sign*3.99,front-.53,1.46,1.74,.19)
+    glow(homeX+sign*3.99,front-.64,1.56,1.94,.37)
     const [x,z]=pivotPoint(shed,shed.x+sign*1.57,shedFront-.49)
-    glow(x,z,1.49,1.65,.1)
+    glow(x,z,1.65,1.90,.34)
   }
-  const map=new CanvasTexture(canvas)
-  map.colorSpace=SRGBColorSpace
-  const plane=new Mesh(new PlaneGeometry(span,span),
-    new MeshBasicMaterial({map,transparent:true,depthWrite:false,toneMapped:false}))
-  plane.rotation.x=-Math.PI/2
-  plane.position.set(homeX,.016,0)
-  return plane
+  const ground=new Group()
+  const layer=(canvas:HTMLCanvasElement,name:string,order:number)=>{
+    const map=new CanvasTexture(canvas);map.colorSpace=SRGBColorSpace
+    const plane=new Mesh(new PlaneGeometry(span,span),
+      new MeshBasicMaterial({map,transparent:true,depthWrite:false,toneMapped:false}))
+    plane.rotation.x=-Math.PI/2;plane.position.set(homeX,.016+order*.001,0)
+    plane.name=name;plane.renderOrder=order;ground.add(plane)
+    return plane
+  }
+  layer(shadowMap.canvas,'Yard contact shadows',0)
+  const spill=layer(spillMap.canvas,'Yard lamp spill',1)
+  // Bake both once; fade only the warm light as each load starts to draw power.
+  return {mesh:ground,setPower(voltage:number){
+    spill.visible=voltage>.002;spill.material.opacity=voltage
+  }}
 }

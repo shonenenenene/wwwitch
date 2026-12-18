@@ -1,6 +1,7 @@
 import { clamp, drain, lift, routeAt, smooth } from './route.ts'
 import { kitTable, landingEnd } from './liftLanding.ts'
 import type { FlareCollision } from './flareCollision.ts'
+import { facesInteractionPoint, type InteractionAim } from './interactionAim.ts'
 
 export const flareBag=kitTable
 export const flareGate=48
@@ -192,17 +193,26 @@ function fly(g:DarkGear,l:Light,dt:number,collision?:FlareCollision){
   }
 }
 
-function nearby(g:DarkGear,p:Traveller){
-  return g.lights.findIndex(l=>l.rest && Math.hypot(p.x-l.x,p.z-l.z,p.y-l.y)<1.9)
+function nearby(g:DarkGear,p:Traveller,aim?:InteractionAim,collision?:FlareCollision){
+  return g.lights.findIndex(l=>{
+    if(!l.rest || Math.hypot(p.x-l.x,p.z-l.z,p.y-l.y)>=1.9)return false
+    if(!aim)return true
+    if(!facesInteractionPoint(p,aim,l.x,l.y+.08,l.z,.43))return false
+    if(!collision || -p.z<landingEnd)return true
+    const eye={x:p.x,y:p.y+1.7,z:p.z}
+    const hit=collision(eye,l.x-eye.x,l.y+.08-eye.y,l.z-eye.z)
+    return !hit || hit.t>=.95
+  })
 }
 
-function hint(g:DarkGear,p:Traveller){
+function hint(g:DarkGear,p:Traveller,inBagRange:boolean,pickup:boolean){
   if(g.requiresFlare){
     if(g.nearBag)return 'E · Взять 9 светочей'
+    if(inBagRange)return ''
     return -p.z>flareBag.s ? 'Сумка со светочами позади' : 'Справа на столе · сумка со светочами'
   }
   if(!g.equipped || g.charge || g.swing || g.drawDelay)return ''
-  if(g.remaining<capacity && nearby(g,p)>=0)return 'E · Подобрать светоч'
+  if(g.remaining<capacity && pickup)return 'E · Подобрать светоч'
   if(g.nearBag && g.remaining<capacity){
     return g.refills ? 'E · Пополнить до 9 · осталось пополнений — '+g.refills : 'Сумка пуста'
   }
@@ -280,7 +290,9 @@ export function stepDarkGear(g:DarkGear,dt:number,p:Traveller,input:Action,fell=
     g.engulf=t>=recoverAt ? 0 : t
     return restart
   }
-  g.nearBag=Math.hypot(s-flareBag.s,p.x-flareBag.x)<3.2 && Math.abs(p.y-lift.bottom)<1.9
+  const aim=input.yaw===undefined?undefined:{yaw:input.yaw,pitch:input.pitch??0}
+  const inBagRange=Math.abs(p.x)<lift.width*.47 && Math.hypot(s-flareBag.s,p.x-flareBag.x)<3.42 && Math.abs(p.y-lift.bottom)<1.9
+  g.nearBag=inBagRange && (!aim || facesInteractionPoint(p,aim,flareBag.x,lift.bottom+flareBag.height+.15,-flareBag.s))
   g.requiresFlare=!g.equipped && s>=lift.exit && s<flareGate+2
 
   // Брошенный огонь проверяется первым: попадание в последний кадр спасает.
@@ -291,10 +303,12 @@ export function stepDarkGear(g:DarkGear,dt:number,p:Traveller,input:Action,fell=
     g.prompt=''
     return false
   }
-  if(input.take && !fell && !g.swing && !g.charge && !g.drawDelay && g.remaining<capacity){
-    const index=nearby(g,p)
-    if(index>=0){
-      g.lights.splice(index,1)
+  const canTake=!g.swing && !g.charge && !g.drawDelay && g.remaining<capacity
+  let pickup=canTake ? nearby(g,p,aim,collision) : -1
+  if(input.take && !fell && canTake){
+    if(pickup>=0){
+      g.lights.splice(pickup,1)
+      pickup=-1
       if(!g.remaining){
         // Поднятый с пола светоч уже горит.
         g.hasFlare=g.lit=g.recovered=true
@@ -312,6 +326,6 @@ export function stepDarkGear(g:DarkGear,dt:number,p:Traveller,input:Action,fell=
     g.sincePickup+=dt
     hand(g,dt,p,input,fell,collision)
   }
-  g.prompt=hint(g,p)
+  g.prompt=hint(g,p,inBagRange,pickup>=0)
   return false
 }

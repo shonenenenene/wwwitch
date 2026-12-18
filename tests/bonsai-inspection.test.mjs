@@ -55,7 +55,57 @@ test('сокращённое движение делает осмотр и во�
 
 test('осмотр дерева не открывает старую модалку',()=>{
   const read=(name)=>readFileSync(new URL('../src/'+name,import.meta.url),'utf8')
-  assert.match(read('App.tsx'),/target === 'tree'[\s\S]{1,250}setTreeInspection\('looking'\)/)
+  assert.match(read('App.tsx'),/target === 'tree'[\s\S]{1,530}setTreeInspection\('looking'\)/)
   assert.doesNotMatch(read('Sheet.tsx'),/page === 'tree'|<Bonsai/)
-  assert.match(read('App.tsx'),/aria-label="Выйти из осмотра"/)
+  assert.match(read('App.tsx'),/if\(quest\.treeExitLocked\)return/)
+  assert.match(read('App.tsx'),/<InspectionLook view=\{treeView\} onExit=\{returnFromTree\}/)
+  assert.doesNotMatch(read('App.tsx'),/className=\{s\.treeBack\}/)
+})
+
+
+test('inspection view can look up and to the side without moving or disturbing the original heading', async()=>{
+  const {createBonsaiInspection}=await import(moduleURL)
+  const inspection=createBonsaiInspection(), camera=new PerspectiveCamera(74,.63)
+  camera.position.set(yardTree.x,deckHeight+1.7,yardTree.z+1.7)
+  camera.rotation.set(.16,-1.05,0,'YXZ')
+  const before=camera.quaternion.clone(), eye=camera.position.clone()
+  const frame=(open,angles)=>{
+    camera.quaternion.copy(before)
+    inspection.frame(camera,1,open,true,yardTree,74,angles)
+    return camera.getWorldDirection(new Vector3())
+  }
+  const centred=frame(true,{yaw:0,pitch:0})
+  const moved=frame(true,{yaw:.19,pitch:.16})
+  assert.ok(moved.x<centred.x-.12 && moved.y>centred.y+.11)
+  assert.deepEqual(camera.position.toArray(),eye.toArray())
+  frame(false,{yaw:.19,pitch:.16})
+  assert.ok(camera.quaternion.angleTo(before)<1e-6)
+})
+
+
+test('overshooting the inspection limit leaves no dead zone when dragging back',async()=>{
+  const {turnInspection}=await import(moduleURL)
+  assert.equal(typeof turnInspection,'function')
+  const view={yaw:0,pitch:0}
+  turnInspection(view,-1000,-1000,.005)
+  assert.ok(view.yaw>.15 && view.yaw<.32 && view.pitch>.12 && view.pitch<.3)
+  const {yaw,pitch}=view
+  turnInspection(view,4,4,.005)
+  assert.ok(view.yaw<yaw && view.pitch<pitch)
+})
+
+
+test('inspection ignores delayed unlocked events until the view has actually been locked',async()=>{
+  const {createInspectionPointer}=await import(moduleURL)
+  assert.equal(typeof createInspectionPointer,'function')
+  const pointer=createInspectionPointer()
+  pointer.start(false)
+  assert.equal(pointer.lost(false),false)
+  assert.equal(pointer.lost(true),false)
+  assert.equal(pointer.lost(false),true)
+  assert.equal(pointer.lost(false),false)
+  pointer.start(true)
+  assert.equal(pointer.lost(false),true)
+  pointer.start(false)
+  assert.equal(pointer.lost(false),false)
 })

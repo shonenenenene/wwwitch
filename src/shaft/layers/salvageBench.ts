@@ -119,7 +119,7 @@ export function salvageBench(kit:Kit,tail=kit.metal) {
   deck(kit.metal)
   backrest(kit.metal)
   scarf(kit.metal,tail)
-  lantern(kit.metal)
+  lantern(kit.metal,kit.lampGlass??kit.metal)
 }
 
 // Шарф перекинут через спинку. Неподвижная часть и свисающий конец делят линию сгиба.
@@ -162,14 +162,14 @@ function scarf(m:Kit['metal'],tail:Kit['metal']){
   }
 }
 
-function lantern(m:Kit['metal']){
+function lantern(m:Kit['metal'],glass:Kit['metal']){
   const u=x-seatArmOffset, v=z+.168
   const p=(i:number,h:number,r:number):XYZ=>[u+Math.sin(i*Math.PI/6)*r,h,v+Math.cos(i*Math.PI/6)*r]
   for(let i=0;i<12;i++){
     for(const [a,r,b,R,col] of [
-      [.73,.067,.78,.073,iron],[.78,.07,.798,.061,brass],[.798,.055,.92,.055,0xffdd85],
+      [.73,.067,.78,.073,iron],[.78,.07,.798,.061,brass],[.798,.055,.92,.055,0xffdf9a],
       [.92,.084,.945,.056,enamel],[.945,.056,.97,.033,iron],[.97,.033,.97,0,brass],
-    ])m.quad(p(i,a,r),p(i+1,a,r),p(i+1,b,R),p(i,b,R),col)
+    ])(a===.798 ? glass : m).quad(p(i,a,r),p(i+1,a,r),p(i+1,b,R),p(i,b,R),col)
     if(i%3===0)m.beam(p(i,.784,.06),p(i,.932,.06),.007,iron)
     const arc=(j:number):XYZ=>[u+.056*Math.cos(j*Math.PI/12),.953+.093*Math.sin(j*Math.PI/12),v]
     m.beam(arc(i),arc(i+1),.006,brass)

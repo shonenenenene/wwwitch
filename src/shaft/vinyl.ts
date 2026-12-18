@@ -1,3 +1,5 @@
+import type { Language } from '../i18n.ts'
+
 export type VinylRecord = {
   id: string
   artist: string | null
@@ -73,12 +75,10 @@ export function vinylSide(record: VinylRecord, side: VinylSide): VinylRecord {
   return record.id === gardenGatesA.id ? (side === 'B' ? gardenGatesB : gardenGatesA) : record
 }
 
-const unsigned = 'Без подписи'
-
-export function recordRows({ artist, title }: VinylRecord) {
-  return artist || title ? [artist ?? unsigned, title ?? unsigned] : [unsigned]
+export function recordRows({ artist, title }: VinylRecord, language:Language='ru') {
+  return [artist ?? (language==='ru'?'Неизвестен':'Unknown artist'), title ?? (language==='ru'?'Неизвестно':'Unknown title')]
 }
 
-export function recordText(record: VinylRecord) {
-  return recordRows(record).join(' · ')
+export function recordText(record: VinylRecord, language:Language='ru') {
+  return recordRows(record, language).join(' · ')
 }

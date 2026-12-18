@@ -2,17 +2,17 @@ import type { Kit } from '../architecture'
 import type { XYZ } from '../batch'
 import { approach, bulkheadX, gateX, homeX, islandRadius, deckHeight, rise, risers, stairRun, starterHeight, tread } from '../starter.ts'
 
-import { serviceGateEnds } from './serviceDescent.ts'
+import { serviceGateEnds, serviceRimInset } from '../serviceWalk.ts'
 
 type XZ = [number, number]
-const pitch = 1.65, inset = .114
+const pitch = 1.65, inset = serviceRimInset
 const [neck, spine, throat, east] = approach
 
 // У перил и бетона одна схема примыканий, но разные радиусы и ширина проёмов.
 function perimeter(offset: number) {
   const radius=islandRadius-offset
   const arc=(start:number,end:number):XZ[]=>{
-    const count=Math.ceil((end-start)*radius/pitch)
+    const count=Math.ceil((end-start)*islandRadius/pitch) // same angular tessellation for slab and inset rails
     return Array.from({length:count+1},(_,i)=>{
       const t=start+(end-start)*i/count
       return [homeX+Math.cos(t)*radius,Math.sin(t)*radius]
@@ -105,18 +105,23 @@ export function islandDeck({ stone, metal }: Pick<Kit, 'stone' | 'metal'>) {
       a=b
     }
   }
+  for(const path of islandRailPaths())rail(path)
+}
+
+export function islandRailPaths():XZ[][] {
   // Между внешним краем и коллизией 22 см. Даже по диагонали квадратный
   // башмак целиком помещается в этой полосе. В углах одна общая стойка.
   const rim=perimeter(inset), sill=-19.58
+  const north=-islandRadius,side=homeX+islandRadius,foot=north-stairRun,end=side+stairRun
   const west=neck.x0+inset, eastSide=neck.x1-inset
   const far=spine.z0+inset, near=spine.z1-inset
   const left=throat.x0+inset, right=throat.x1-inset
   const low=east.z0+inset, high=east.z1-inset
   const landing=tread/2
-  rail([[gateX,far],[left,far],[left,sill]])
-  rail([[right,sill],[right,far],[eastSide,far],[eastSide,foot-landing],[eastSide,north+landing],
-    ...rim.front,[side-landing,low],[end+landing,low],[bulkheadX,low]])
+  return [[[gateX,far],[left,far],[left,sill]],
+    [[right,sill],[right,far],[eastSide,far],[eastSide,foot-landing],[eastSide,north+landing],
+    ...rim.front,[side-landing,low],[end+landing,low],[bulkheadX,low]],
   // На коротких примыканиях верхнюю стойку уже даёт конец дуги.
-  rail([[bulkheadX,high],[end+landing,high],...rim.rearNear])
-  rail([...rim.rearFar,[west,foot-landing],[west,near],[gateX,near]])
+    [[bulkheadX,high],[end+landing,high],...rim.rearNear],
+    [...rim.rearFar,[west,foot-landing],[west,near],[gateX,near]]]
 }

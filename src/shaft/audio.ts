@@ -1,16 +1,22 @@
 import type { TreeCart } from './treeCart.ts'
+import type { GridJunctionCue } from './layers/gridPower.ts'
 import type { Weather } from './journey'
 import type { Camera } from 'three'
-import { playPlatformDollGreeting } from './platformDollVoice.ts'
+import { playPlatformRadio, preparePlatformRadio } from './platformDollVoice.ts'
 import { DarkZoneAudio, type DarkAudioFrame, type DarkCue } from './darkZoneAudio.ts'
 import { liftCrossfade, YardAudio } from './yardAudio.ts'
 import type { VinylRecord } from './vinyl.ts'
 import { stillRecord, type RecordFinished, type RecordMotion } from './turntable.ts'
 import { exit, smooth } from './route.ts'
 import { liftPitch, liftSpeakerAt } from './liftMusic.ts'
+import { createLanternMusic } from './lanternMusic.ts'
 import { deckHeight, homeX, homeZ, lift } from './starter.ts'
 import { cabin } from './home.ts'
+import { createGridFaultAudio } from './gridFaultAudio.ts'
 import { pivotPoint, repairShedSite as shed, shedFront } from './repairYard.ts'
+
+const gridArcUrl=new URL('./grid-restore-arc.wav',import.meta.url).href
+const cabinetSparkUrl=new URL('./grid-cabinet-sparks.wav',import.meta.url).href
 
 // Через проём ветер проникает вглубь, у глухих стен затихает сразу за обшивкой.
 function roomDepth(side:number, depth:number, half:number, length:number, door:number) {
@@ -52,6 +58,9 @@ export class Soundscape {
   private ctx?: AudioContext
   private master?: GainNode
   private air?: AudioBuffer
+  private recordedGridArc?: AudioBuffer
+  private recordedCabinetSpark?: AudioBuffer
+  private gridFault?:ReturnType<typeof createGridFaultAudio>
   private playing = false
   private filter?: BiquadFilterNode
   private weatherGain?: GainNode
@@ -61,6 +70,7 @@ export class Soundscape {
   private motor?: { tone: OscillatorNode, amp: GainNode }
   private melody?: GainNode
   private liftSpeaker?: GainNode
+  private lanternMusic?:ReturnType<typeof createLanternMusic>
   private lastLiftNote = -1
   private score?: GainNode
   private darkScore?: GainNode
@@ -100,12 +110,104 @@ export class Soundscape {
     if (this.playing) this.darkZone?.cue(kind,point)
   }
 
-  dollGreeting(camera:Camera, where:{x:number,y:number,z:number}) {
-    if (this.playing && this.ctx && this.master) playPlatformDollGreeting(this.ctx,this.master,camera,where)
+  updateGridFault(camera:Camera,time:number,active:boolean,diagnosisAge:number|null){
+    const {ctx,master,air}=this
+    if(!this.playing||!ctx||!master||!air)return
+    camera.updateWorldMatrix(true,false)
+    this.gridFault??=createGridFaultAudio(ctx,master)
+    this.gridFault.update(active,time,camera.matrixWorld.elements,diagnosisAge,this.recordedGridArc,air,this.recordedCabinetSpark)
+  }
+
+  gridJunction(camera:Camera,where:GridJunctionCue){
+    const ctx=this.ctx,bus=this.master,buffer=this.recordedGridArc??this.air
+    if(!this.playing||!ctx||!bus||!buffer)return
+    camera.updateWorldMatrix(true,false)
+    const m=camera.matrixWorld.elements,dx=where.x-m[12],dy=where.y-m[13],dz=where.z-m[14]
+    const dist=Math.max(.9,Math.hypot(dx,dy,dz)),cabin=where.kind==='cabin',recorded=buffer===this.recordedGridArc
+    const clip=cabin?.29:.245,at=ctx.currentTime,pan=ctx.createStereoPanner()
+    pan.pan.value=Math.min(.70,Math.max(-.70,.78*(dx*m[0]+dy*m[1]+dz*m[2])/dist))
+    const source=ctx.createBufferSource(), gain=ctx.createGain(), tone=ctx.createBiquadFilter()
+    source.buffer=buffer;tone.type=recorded?'lowpass':'bandpass';tone.Q.value=.74
+    const base=recorded?(cabin?4130:5700):(cabin?1100:2120)
+    tone.frequency.value=base/(1+dist*.011)
+    gain.gain.setValueAtTime(.0001,at)
+    gain.gain.linearRampToValueAtTime((cabin?.97:.87)/(1+.0009*dist*dist),at+.008)
+    gain.gain.exponentialRampToValueAtTime(.0001,at+clip)
+    source.connect(tone).connect(gain).connect(pan).connect(bus)
+    source.onended=()=>{source.disconnect();tone.disconnect();gain.disconnect();pan.disconnect()}
+    source.start(at,recorded?(cabin?2.267:1.168):cabin?.82:.61,clip)
+  }
+
+  gridRestore(){
+    const ctx=this.ctx,bus=this.master,air=this.air
+    if(!this.playing||!ctx||!bus||!air)return
+    const t=ctx.currentTime
+    const recording=this.recordedGridArc
+    if(recording){
+      const arc=ctx.createBufferSource(), gain=ctx.createGain(), pan=ctx.createStereoPanner()
+      arc.buffer=recording;gain.gain.value=1.30
+      pan.pan.setValueAtTime(-.21,t)
+      pan.pan.linearRampToValueAtTime(-.30,t+.48)
+      pan.pan.linearRampToValueAtTime(.17,t+2.25)
+      pan.pan.linearRampToValueAtTime(.12,t+2.8)
+      arc.connect(gain).connect(pan).connect(bus)
+      arc.onended=()=>{arc.disconnect();gain.disconnect();pan.disconnect()}
+      arc.start(t,0,Math.min(2.8,recording.duration))
+      // A low mechanical clack at the switch leaves the actual arc in the foreground.
+      this.tone(138,t,.19,.075,59,bus)
+      return
+    }
+    // Cold start/fetch fallback: the breaker closes, then scattered cracks cross the feeder and collect
+    // in the load near the cabin. The last transient is before the 2.8 s cut hold.
+    const bursts=[
+      [0,.072,735,1.34,.0],[.066,.28,2810,1.41,-.09],[.236,.33,1280,.87,-.25],
+      [.52,.28,3440,.79,-.26],[.84,.23,2740,.77,-.18],[1.09,.34,3090,.92,-.10],
+      [1.50,.25,2210,1.05,.08],[1.82,.20,3470,.84,.12],[2.12,.31,2840,1.15,.22],
+      [2.47,.15,3350,.94,.18],[2.62,.175,540,1.31,.14],
+    ]
+    for(const [offset,len,hz,level,side] of bursts){
+      const source=ctx.createBufferSource(),bp=ctx.createBiquadFilter(),amp=ctx.createGain(),at=t+offset
+      source.buffer=air;bp.type='bandpass';bp.Q.value=hz<900?1.13:.88
+      bp.frequency.setValueAtTime(hz,at);bp.frequency.exponentialRampToValueAtTime(hz*.31,at+len)
+      amp.gain.setValueAtTime(.0001,at);amp.gain.linearRampToValueAtTime(level,at+.004);amp.gain.exponentialRampToValueAtTime(.0001,at+len)
+      const pan=ctx.createStereoPanner();pan.pan.value=side
+      source.connect(bp).connect(amp).connect(pan).connect(bus)
+      source.onended=()=>{source.disconnect();bp.disconnect();amp.disconnect();pan.disconnect()}
+      source.start(at,.18+offset*1.63,len)
+    }
+    this.tone(183,t+.038,.38,.26,61,bus)
+    this.tone(276,t+2.42,.377,.16,99,bus)
+  }
+
+  private stopRadioVoice:(()=>void)|null=null
+
+  prepareRadio() {
+    if(this.ctx) void preparePlatformRadio(this.ctx).catch(()=>{})
+  }
+  radioGreeting(camera:Camera, where:{x:number,y:number,z:number}) {
+    this.clearRadioGreeting()
+    if(this.playing && this.ctx && this.master)
+      this.stopRadioVoice=playPlatformRadio(this.ctx,this.master,camera,where)
+  }
+  clearRadioGreeting() {
+    this.stopRadioVoice?.()
+    this.stopRadioVoice=null
   }
 
   private init() {
     const ctx = this.ctx = new AudioContext()
+    void fetch(gridArcUrl).then(response=>{
+      if(!response.ok)throw new Error('Electric arc recording unavailable')
+      return response.arrayBuffer()
+    }).then(data=>ctx.decodeAudioData(data)).then(recording=>{
+      if(this.ctx===ctx&&ctx.state!=='closed')this.recordedGridArc=recording
+    }).catch(()=>{/* A short synthesized fallback keeps the cue if decoding fails. */})
+    void fetch(cabinetSparkUrl).then(response=>{
+      if(!response.ok)throw new Error('Cabinet spark recording unavailable')
+      return response.arrayBuffer()
+    }).then(data=>ctx.decodeAudioData(data)).then(recording=>{
+      if(this.ctx===ctx&&ctx.state!=='closed')this.recordedCabinetSpark=recording
+    }).catch(()=>{/* Fallback to the other local arc recording or the air buffer. */})
     const master = this.master = ctx.createGain()
     master.gain.value = 0
     const low = this.filter = ctx.createBiquadFilter()
@@ -128,6 +230,7 @@ export class Soundscape {
     cabinet.frequency.value = 710
     cabinet.Q.value = .45
     speaker.connect(cabinet).connect(master)
+    this.lanternMusic=createLanternMusic(ctx,master)
     const light=ctx.createGain(), dark=ctx.createGain()
     dark.gain.value=0
     light.connect(melody)
@@ -185,12 +288,13 @@ export class Soundscape {
   }
 
   // Временная партитура. Громкости, фильтр и задержка останутся при замене на записи.
-  update(w: Weather, openingGate: boolean, camera: Camera, time: number, record: VinylRecord | null, cart?:TreeCart) {
+  update(w: Weather, openingGate: boolean, camera: Camera, time: number, record: VinylRecord | null, cart?:TreeCart, serviceLamp=false) {
     const ctx = this.ctx
     if (!ctx || !this.playing) return
     const now = ctx.currentTime
     camera.updateWorldMatrix(true,false)
     const transform=camera.matrixWorld.elements
+    this.lanternMusic?.update(serviceLamp,transform)
     const x=transform[12],y=transform[13],z=transform[14]
     const rooms = roomMix(x,z,y)
     const room = w.garden * rooms.room
@@ -291,6 +395,33 @@ export class Soundscape {
     this.tone(72,start+.28,3.06,.22*strength,39)
   }
 
+  objectiveCue() {
+    // Dry HUD bus: weather must not bury the notification. The sequential voices
+    // peak at .36 before the .27 master gain, leaving ample mix headroom.
+    const ctx=this.ctx,bus=this.master
+    if(!this.playing||!ctx||!bus)return
+    // A lower scan chirp, followed by two rising confirmation notes.
+    const now=ctx.currentTime
+    const voices=[
+      {offset:0, length:.082, from:540, to:424, volume:.23, wave:'triangle'},
+      {offset:.10, length:.11, from:694, to:740, volume:.30, wave:'triangle'},
+      {offset:.215, length:.21, from:934, to:987, volume:.36, wave:'sine'},
+    ] as const
+    for(const voice of voices){
+      const start=now+voice.offset,end=start+voice.length
+      const osc=ctx.createOscillator(), amp=ctx.createGain()
+      osc.type=voice.wave
+      osc.frequency.setValueAtTime(voice.from,start)
+      osc.frequency.exponentialRampToValueAtTime(voice.to,start+voice.length*.7)
+      amp.gain.setValueAtTime(.0001,start)
+      amp.gain.linearRampToValueAtTime(voice.volume,start+.012)
+      amp.gain.exponentialRampToValueAtTime(.0001,end)
+      osc.connect(amp).connect(bus)
+      osc.onended=()=>{osc.disconnect();amp.disconnect()}
+      osc.start(start);osc.stop(end)
+    }
+  }
+
   private tone(hz: number, start: number, length: number, volume: number, to = hz, toBus = this.effects!) {
     const ctx = this.ctx!
     const tone = ctx.createOscillator(), amp = ctx.createGain()
@@ -317,6 +448,8 @@ export class Soundscape {
       if (record !== undefined) this.yard?.setRecord(record)
     } else if (changed) {
       this.liftSpeaker?.gain.setTargetAtTime(0,ctx.currentTime,.025)
+      this.lanternMusic?.silence()
+      this.gridFault?.silence()
       this.yard?.turntable.pause()
       this.darkZone?.silence()
     }
@@ -375,7 +508,13 @@ export class Soundscape {
   }
 
   close() {
+    this.clearRadioGreeting()
+    this.gridFault?.silence()
+    this.gridFault=undefined
+    this.recordedGridArc=undefined
+    this.recordedCabinetSpark=undefined
     this.yard?.close()
+    this.lanternMusic?.close()
     this.darkZone?.close()
     this.darkZone = undefined
     if (this.ctx) void this.ctx.close()
@@ -385,6 +524,7 @@ export class Soundscape {
     this.wind = undefined
     this.motor = undefined
     this.liftSpeaker = undefined
+    this.lanternMusic=undefined
     this.lastLiftNote = -1
     this.yard = undefined
     this.air = undefined

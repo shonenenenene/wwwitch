@@ -1,6 +1,7 @@
 import { cabin } from './home.ts'
 import { homeX, homeZ, transformer } from './starter.ts'
 import { smooth } from './route.ts'
+import { towerWorld } from './layers/transmissionTower.ts'
 
 // Два цикла магнитострикции за период сети 50 Гц. Относительные уровни
 // гармоник (дБ) по спектру полевой записи AGC66, Freesound 395223 (CC0).
@@ -51,5 +52,49 @@ export function transformerLoad(time:number) {
     ring:.004+.030*surge,
     ringHz:327.5+7.5*Math.sin(.22*time-.8),
     open:.96+.09*buildup+.025*surge,
+  }
+}
+
+// The yokes/legs at the -7m service brace and the upper triangular truss.
+// A broad low core underpins three quieter radiating surfaces, not the lantern.
+const radiators=[
+  towerWorld([transformer.x-8.5,-7,transformer.z-7.3]),
+  towerWorld([transformer.x+8.5,-7,transformer.z+7.3]),
+  towerWorld([transformer.x,4,transformer.z-6.02]),
+]
+export function transformerSpread(view:readonly number[]){
+  const locations=radiators.map(([x,y,z])=>{
+    const dx=x-view[12], dy=y-view[13], dz=z-view[14], d=Math.hypot(dx,dy,dz)
+    return {gain:1/(1+(d/14)**1.6),pan:.64*(dx*view[0]+dy*view[1]+dz*view[2])/Math.max(2,d)}
+  })
+  const sum=locations.reduce((energy,node)=>energy+node.gain,0)
+  for(const branch of locations) branch.gain*=.49/Math.max(.001,sum)
+  return locations
+}
+
+export function createTransformerRadiator(ctx:BaseAudioContext,destination:AudioNode){
+  const input=ctx.createGain(), body=ctx.createGain()
+  input.gain.value=0;body.gain.value=.57
+  input.connect(body).connect(destination)
+  const branches=radiators.map((_,i)=>{
+    const tone=ctx.createBiquadFilter(), gain=ctx.createGain(), pan=ctx.createStereoPanner()
+    tone.type='highpass';tone.frequency.value=112+i*17;tone.Q.value=.48
+    gain.gain.value=0
+    input.connect(tone).connect(gain).connect(pan).connect(destination)
+    return {tone,gain,pan}
+  })
+  return {
+    input,
+    place(volume:number,view:readonly number[]){
+      const now=ctx.currentTime
+      input.gain.setTargetAtTime(volume,now,.075)
+      if(!volume)return
+      const layout=transformerSpread(view)
+      for(let i=0;i<branches.length;i++){
+        branches[i].gain.gain.setTargetAtTime(layout[i].gain,now,.13)
+        branches[i].pan.pan.setTargetAtTime(layout[i].pan,now,.11)
+      }
+    },
+    close(){input.disconnect();body.disconnect();for(const {tone,gain,pan} of branches){tone.disconnect();gain.disconnect();pan.disconnect()}},
   }
 }

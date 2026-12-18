@@ -41,7 +41,7 @@ test('Остались только сохранившиеся строки в �
     paintRecord(ctx,rec)
     assert.ok(ink.includes(rec.colour))
     for(const s of [rec.artist,rec.title].filter(Boolean))assert.ok(text.includes(s),s)
-    assert.ok(!text.some(t=>/unknown|без подписи/i.test(t)))
+    assert.ok(!text.some(t=>/unknown|без подписи|неизвестен|неизвестно/i.test(t)))
     if(rec.wear===2)assert.deepEqual(text,[])
     wear[rec.wear]??=ink.length
   }
@@ -114,7 +114,7 @@ test('Фото не растягивается, потёртости повто�
     const [x,y,w,h,,,dw,dh]=pictures[0].coords
     assert.deepEqual([x,y,w,h],rec.id==='09' ? [112,0,288,288] : [0,0,512,288])
     assert.equal(dw/dh,w/h)
-    assert.ok(!text.some(t=>/unknown|без подписи/i.test(t)))
+    assert.ok(!text.some(t=>/unknown|без подписи|неизвестен|неизвестно/i.test(t)))
     const repeat=observe()
     paintSleeve(repeat.ctx,rec,photo,384)
     assert.deepEqual(ink,repeat.ink)

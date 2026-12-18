@@ -1,7 +1,10 @@
+import type { RefObject } from 'react'
+import { pick, useLanguage } from '../i18n'
 import { displayName } from '../profile'
 import ui from './Start.module.css'
 
 type Props = {
+  tracker?: RefObject<HTMLDivElement | null>
   ready: boolean
   failed: boolean
   found: boolean
@@ -9,15 +12,20 @@ type Props = {
   deploy: () => void
 }
 
-export function Start({ ready, failed, found, resume, deploy }: Props) {
-  const status = failed ? '3D-сцена недоступна' : found ? 'Обнаружены признаки жизни' : 'Поиск сигнала'
+export function Start({ ready, failed, found, resume, deploy, tracker }: Props) {
+  const language=useLanguage()
+  const t=(ru:string,en:string)=>pick(language,ru,en)
+  const life=t('Обнаружены признаки жизни','Life signs detected')
+  const status = failed ? t('3D-сцена недоступна','3D scene unavailable')
+    : found ? t('Цель: ФЛОРА-11','Target: FLORA-11') : t('Поиск сигнала','Searching for signal')
 
   return <>
-    {!failed && <svg className={ui.sight} data-found={found} aria-hidden="true"
-      viewBox="0 0 100 100" fill="none" stroke="currentColor">
-      <path vectorEffect="non-scaling-stroke" d="M1 15V1h14m70 0h14v14m0 70v14H85m-70 0H1V85M1 50h6m86 0h6M50 1v6m0 86v6"/>
-      <path vectorEffect="non-scaling-stroke" d="M43 50h4m6 0h4M50 43v4m0 6v4"/>
-    </svg>}
+    {!failed && <div ref={tracker} className={ui.sight} data-found={found} data-life-tracker="" aria-hidden="true">
+      <svg viewBox="0 0 100 100" fill="none" stroke="currentColor">
+        <path vectorEffect="non-scaling-stroke" d="M1 15V1h14M85 1h14v14M99 85v14H85M15 99H1V85"/>
+      </svg>
+      {found && <span className={ui.lock} data-life-lock="">{life}</span>}
+    </div>}
 
     <section className={ui.console} data-scanning={!found && !failed}>
       <p className={ui.signal} role="status">
@@ -27,11 +35,12 @@ export function Start({ ready, failed, found, resume, deploy }: Props) {
             : <><path d="M2 15v-4"/><path d="M8 15V8"/><path d="M14 15V5"/><path d="M20 15V1"/></>}
         </svg>
         <span key={status}>{status}</span>
+        {found && !failed && <span className={ui.srOnly}>{life}</span>}
       </p>
       <h1 className={ui.name}>{displayName}</h1>
-      <p className={ui.role}>Fullstack Developer <span>/</span> 4 года опыта</p>
+      <p className={ui.role}>Fullstack Developer <span>/</span> {t('4 года опыта','4 years of experience')}</p>
       <button className={ui.action} disabled={!ready && !failed} onClick={failed ? resume : deploy}>
-        {failed ? 'Открыть резюме' : 'Высадить робота'}
+        {failed ? t('Открыть резюме','Open résumé') : t('Высадить робота','Deploy robot')}
         <svg width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
           <path d={failed ? 'M4 11h14m-6-6 6 6-6 6' : 'M11 2v12m-5-5 5 5 5-5M3 16v3h16v-3'}/>
         </svg>

@@ -1,6 +1,6 @@
 import {
   BoxGeometry, CanvasTexture, CircleGeometry, Group, MathUtils, Matrix4, Mesh,
-  MeshBasicMaterial, Quaternion, SRGBColorSpace, Vector3, type PerspectiveCamera,
+  MeshBasicMaterial, PlaneGeometry, Quaternion, SRGBColorSpace, Vector3, type PerspectiveCamera,
 } from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { pivotPoint, repairShedSite } from '../../shaft/repairYard.ts'
@@ -11,7 +11,7 @@ import { recordShelfSlot } from '../../shaft/recordShelf.ts'
 import { recordSize, recordSlot } from '../../shaft/vinylPickerLayout.ts'
 import { applyPS1Material, type lightingUniforms } from './ps1.ts'
 
-export type RecordPicker = { hovered:string|null, side04?:VinylSide, turn04?:number }
+export type RecordPicker = { hovered:string|null, side04?:VinylSide, turn04?:number, touch?:boolean }
 
 const shelf=pickerVinyl.map((_,i)=>{
   const [u,y,v]=recordShelfSlot(i)
@@ -21,7 +21,6 @@ const shelf=pickerVinyl.map((_,i)=>{
 const spine=new Quaternion().setFromAxisAngle(new Vector3(0,1,0),repairShedSite.yaw-Math.PI/2)
 const sleeveSide=.31
 const duration=.90
-const hoverRollTime=.72
 
 // Пока диск лежит в гараже, бумага освещается тем же небом и уходит в тот же туман,
 // что и вся сценка. Ближе к объективу проявляется исходный цвет полиграфии.
@@ -33,10 +32,10 @@ function roomMaterial(color:string|number,showcase:{value:number},lighting?:Retu
     material.onBeforeCompile=(shader,renderer)=>{
       bake(shader,renderer)
       shader.uniforms.uShowcase=showcase
-      shader.fragmentShader='uniform float uShowcase;\n'+shader.fragmentShader
+      shader.fragmentShader='uniform float uShowcase, yardVoltage;\n'+shader.fragmentShader
         .replace('#include <colorspace_fragment>',`#include <colorspace_fragment>
           vec3 albumPrint = gl_FragColor.rgb;
-          gl_FragColor.rgb *= vec3(.89,.82,.71);`)
+          gl_FragColor.rgb = albumPrint * mix(vec3(.30,.34,.36),vec3(.89,.82,.71),yardVoltage);`)
         .replace(
           'gl_FragColor.rgb = floor(gl_FragColor.rgb * uPsxLevels + .5) / uPsxLevels;',
           'gl_FragColor.rgb = mix(floor(gl_FragColor.rgb * uPsxLevels + .5) / uPsxLevels, albumPrint, uShowcase);',
@@ -72,6 +71,24 @@ function print(material:MeshBasicMaterial,size:number,src:string|undefined,paint
   }
 }
 
+function reverseEdge(a:MeshBasicMaterial,b:MeshBasicMaterial,box:BoxGeometry) {
+  const {width,height,depth}=box.parameters
+  const edge=new Mesh(new PlaneGeometry(width,height),b)
+  edge.name='reverse-edge'
+  edge.visible=false
+  return {edge, amount:0, show(side:VinylSide,amount:number) {
+    if(!amount){edge.visible=false;return}
+    const onA=side==='A'
+    edge.rotation.y=onA ? 0 : Math.PI
+    edge.material=onA ? b : a
+    // Обложки одинакового размера. Сдвигаем оборот целиком за основной.
+    edge.position.set(-.19*amount,0,(onA ? -1 : 1)*(depth*.5+.001))
+    edge.visible=true
+  }, dispose() {
+    edge.geometry.dispose()
+  }}
+}
+
 function album(record:VinylRecord,i:number,box:BoxGeometry,circle:CircleGeometry,twoFaces:ReturnType<typeof mergeGeometries>,lighting?:ReturnType<typeof lightingUniforms>) {
   const group=new Group()
   const showcase={value:0}
@@ -88,7 +105,9 @@ function album(record:VinylRecord,i:number,box:BoxGeometry,circle:CircleGeometry
   const disc=new Mesh(back && twoFaces ? twoFaces : circle,back ? [discA,back.disc] : discA)
   disc.name='vinyl'
   group.add(disc,cover)
-  return {group,coverA,discA,disc,record,back,showcase,slot:shelf[i].clone(),focus:0}
+  const reverse=back && reverseEdge(coverA,back.cover,box)
+  if(reverse)group.add(reverse.edge)
+  return {group,coverA,discA,disc,record,back,reverse,showcase,slot:shelf[i].clone(),focus:0}
 }
 
 function inkDisc(material:MeshBasicMaterial,record:VinylRecord) {
@@ -130,6 +149,7 @@ function restore(item:Album,stackTurn=0) {
   item.disc.rotation.z=0
   item.showcase.value=0
   item.focus=0
+  if(item.reverse){item.reverse.amount=0;item.reverse.edge.visible=false}
 }
 
 export function createRecordFlight(lighting?:ReturnType<typeof lightingUniforms>) {
@@ -155,7 +175,6 @@ export function createRecordFlight(lighting?:ReturnType<typeof lightingUniforms>
   const aim=new Matrix4(), facing=new Quaternion(), end=new Vector3()
   let elapsed=0, speed=0, idle=0, startedSleeves=false, startedDiscs=false
   let arrived=0, turn=0, turnTo=0, serial=0
-  let hoverRoll=1, hoverQueued=false, hadHover=false
   let preview:number|null=null
   let selected:string|null=null
   let front=0, stackTurn=0
@@ -248,8 +267,6 @@ export function createRecordFlight(lighting?:ReturnType<typeof lightingUniforms>
       }
     }
     if(elapsed===0){
-      hoverRoll=1
-      hoverQueued=hadHover=false
       turn=turnTo=restTurn
       preview=null
       serial=0
@@ -261,7 +278,6 @@ export function createRecordFlight(lighting?:ReturnType<typeof lightingUniforms>
     // Считаем полуобороты без сброса в диапазон 0..1: B → A продолжает A → B.
     // Счётчик от интерфейса сохраняет даже два клика, пришедшие в один кадр.
     const clearShelf=launchTime(reversible,front)+.48*.40
-    const turnBefore=turn
     if(picker){
       const face=picker.side04==='B' ? 1 : 0
       const clicks=picker.turn04 ?? serial
@@ -311,34 +327,9 @@ export function createRecordFlight(lighting?:ReturnType<typeof lightingUniforms>
       const lift=.12*MathUtils.smootherstep(takeoff,0,.24)*(1-MathUtils.smootherstep(takeoff,.24,.9))
       // DOM-рамка становится видимой только у конверта, уже почти занявшего своё место в кадре.
       if(picker && takeoff>=.97)arrived|=1<<i
-      let over=picker?.hovered===record.id && disc.visible ? 1 : 0
-      let drawerDt=dt
-      if(item.back){
-        const interested=Boolean(over && takeoff>=.97)
-        if(reduced){
-          hoverRoll=1
-          hoverQueued=false
-        }else{
-          // Один оборот на наведение. При уходе докручиваем без выезда диска;
-          // если курсор вернулся до конца, используем уже начатый оборот.
-          if(interested && !hadHover && hoverRoll===1)hoverQueued=true
-          if(!interested)hoverQueued=false
-          if(hoverQueued && turnBefore===turn && turn===turnTo && item.focus<.01){
-            hoverRoll=0
-            hoverQueued=false
-            item.focus=0
-          }
-          if(hoverRoll<1){
-            const secondsLeft=picker ? hoverRollTime : Math.max(.001,(previousFlight-clearShelf)/1.42)
-            const pace=Math.max(1/hoverRollTime,(1-hoverRoll)/secondsLeft)
-            drawerDt=Math.max(0,dt-(1-hoverRoll)/pace)
-            hoverRoll=!picker && elapsed<=clearShelf && dt>0 ? 1 : Math.min(1,hoverRoll+dt*pace)
-          }
-        }
-        hadHover=interested
-        over=interested && !hoverQueued && hoverRoll===1 ? 1 : 0
-      }
-      item.focus=reduced ? over : MathUtils.damp(item.focus,over,16,drawerDt)
+      const interested=picker?.hovered===record.id
+      const over=interested && disc.visible ? 1 : 0
+      item.focus=reduced ? over : MathUtils.damp(item.focus,over,16,dt)
       const phase=idle*1.12+i*2.35
       const sway=reduced ? 0 : Math.sin(phase)
       const [x,y]=recordSlot(i,aspect)
@@ -349,7 +340,7 @@ export function createRecordFlight(lighting?:ReturnType<typeof lightingUniforms>
       group.quaternion.slerpQuaternions(spine,camera.quaternion,f)
       const flipVisibility=MathUtils.smootherstep(takeoff,.40,.96)
       const rocking=item.back && !reduced ? Math.sin(idle*1.35)*.067*flipVisibility : 0
-      const twist=item.back ? flipped+rocking+Math.PI*2*MathUtils.smootherstep(hoverRoll,0,1) : 0
+      const twist=item.back ? flipped+rocking : 0
       group.rotateY((.045*(1-i%3)+sway*.022)*f+twist)
       group.rotateZ((.015*Math.sin(i*4)+sway*.011)*f)
       group.scale.setScalar(MathUtils.lerp(sleeveSide,side,f))
@@ -361,6 +352,15 @@ export function createRecordFlight(lighting?:ReturnType<typeof lightingUniforms>
       const tuck=item.back ? 1-.64*Math.sin(flipped)**2 : 1
       disc.position.x=drawer*pull*tuck
       disc.rotation.z=-drawer*item.focus*.26
+      if(item.reverse){
+        // Полоска только под стоящим лицом, никогда посередине A/B-переворота.
+        const turning=turn<turnTo
+        const ready=!!picker && takeoff>=.97
+        const target=ready && !turning ? interested ? 1 : picker.touch ? .88 : 0 : 0
+        item.reverse.amount=reduced || turning ? target : MathUtils.damp(item.reverse.amount,target,18,dt)
+        const amount=drawer*item.reverse.amount
+        item.reverse.show(completed%2 ? 'B' : 'A',amount>.063 ? amount : 0)
+      }
     }
   }
 
@@ -369,10 +369,11 @@ export function createRecordFlight(lighting?:ReturnType<typeof lightingUniforms>
       material?.map?.dispose()
       material?.dispose()
     }
+    for(const {reverse} of albums)reverse?.dispose()
     box.dispose()
     circle.dispose()
     twoFaces?.dispose()
     root.clear()
   }
-  return {root,update,dispose,get inFlight(){return elapsed>0},get arrived(){return arrived},get settledFlip(){return preview!==null && turn>=turnTo && hoverRoll===1 ? serial : 0}}
+  return {root,update,dispose,get inFlight(){return elapsed>0},get arrived(){return arrived},get settledFlip(){return preview!==null && turn>=turnTo ? serial : 0}}
 }

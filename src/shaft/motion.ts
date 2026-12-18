@@ -1,10 +1,10 @@
 import { propel, swimmingAt } from './swim.ts'
 import { parkedCart, rollCart } from './treeCart.ts'
 import { yardTree } from './repairYard.ts'
-import { checkpoints, clamp, courtyardWalls, depthAt, end, heading, lift, liftPose, routeAt, smooth, streamStart } from './route.ts'
+import { checkpoints, clamp, courtyardWalls, depthAt, end, finalLantern, heading, lift, liftPose, routeAt, smooth, streamStart } from './route.ts'
 import { kitTable, landingEnd } from './liftLanding.ts'
 import { jumpLimit } from './home.ts'
-import { serviceFloorHeight, serviceMaxZ } from './serviceWalk.ts'
+import { serviceFloorHeight, serviceMaxZ, slideOnFlight } from './serviceWalk.ts'
 import { createBroom } from './yardSweeping.ts'
 import { deckHeight, homeX, homeZ, islandRadius, starterFloor, starterHeight } from './starter.ts'
 
@@ -16,6 +16,7 @@ export type Input = {
   vertical?: number
   waterBoost?: boolean
   liftPanel?: boolean
+  gridPowered?: boolean
   yaw: number
   pitch: number
 }
@@ -50,13 +51,14 @@ export function reset(p: Player, input: Input, checkpoint = p.checkpoint) {
 
 // 00 оставляет вход открытым, −01 запускает поездку. При выходе с площадки
 // выбор сбрасывается. После начала движения менять назначение нельзя.
-export function liftPanel(p:Player): number | 'hold' | null {
-  if (p.liftProgress || !p.grounded || -p.z<lift.center || p.liftFloor===1) return null
+export function liftPanel(p:Player,powered=true): number | 'hold' | 'offline' | null {
+  if (p.broom.held || p.liftProgress || !p.grounded || -p.z<lift.center || p.liftFloor===1) return null
+  if (!powered) return 'offline'
   return p.liftFloor===0 ? 'hold' : Math.ceil(p.liftWait)
 }
 
-export function selectLiftFloor(p:Player, floor:0|1) {
-  if (liftPanel(p)!==null) p.liftFloor=floor
+export function selectLiftFloor(p:Player, floor:0|1, powered=true) {
+  if (powered && liftPanel(p)!==null) p.liftFloor=floor
 }
 
 export function step(p: Player, input: Input, dt: number, walkLimit = Infinity) {
@@ -66,10 +68,11 @@ export function step(p: Player, input: Input, dt: number, walkLimit = Infinity) 
   }
 
   // Без ручного пульта (автоматический проезд) посадка остаётся мгновенной.
-  const boarding = input.liftPanel && liftPanel(p)!==null
+  const powered = input.gridPowered!==false
+  const boarding = powered && input.liftPanel && liftPanel(p)!==null
   if (boarding && p.liftFloor===null) p.liftWait=Math.max(0,p.liftWait-dt)
   const waiting = boarding && p.liftWait>1e-8
-  if (!waiting && p.liftProgress < 1 && -p.z >= lift.center && p.grounded) {
+  if (powered && !p.broom.held && !waiting && p.liftProgress < 1 && -p.z >= lift.center && p.grounded) {
     const progress = p.liftProgress + dt / lift.seconds
     p.liftProgress = progress >= 1 - 1e-9 ? 1 : progress
     p.y = liftPose(p.liftProgress).y
@@ -112,6 +115,8 @@ export function step(p: Player, input: Input, dt: number, walkLimit = Infinity) 
   const atStart = !downstairs && Math.min(-p.z, s) < lift.entry
   if (atStart) {
     // Keep side routes on the deck; only the centre throat connects to the lift.
+    const alongRail=slideOnFlight(prevX,prevZ,x,-s)
+    if(alongRail){x=alongRail[0];s=-alongRail[1];next=routeAt(s,p.liftProgress)}
     if (!hasStartFloor(x, -s)) {
       if (hasStartFloor(p.x, -s)) x = p.x
       else if (hasStartFloor(x, p.z)) s = -p.z
@@ -185,23 +190,42 @@ export function step(p: Player, input: Input, dt: number, walkLimit = Infinity) 
     const margin = inLobby || next.span.border === 'lift' ? .5 : .25
     x = next.x + clamp(dx, margin - half, half - margin)
   }
+  // The centered lantern is a small obstacle, not a gate across the terrace.
+  const lanternZ=-s-finalLantern.z
+  if (downstairs && Math.abs(lanternZ)<.57 && p.y<finalLantern.y+1.9) {
+    const lanternX=x-finalLantern.x, distance=Math.hypot(lanternX,lanternZ)
+    if (distance<.57) {
+      x=finalLantern.x+(distance>1e-6 ? lanternX*.57/distance : 0)
+      s=-finalLantern.z-(distance>1e-6 ? lanternZ*.57/distance : .57)
+      next=routeAt(s,p.liftProgress)
+    }
+  }
   p.x = x
   p.z = -s
   if (!downstairs && s<lift.center) {
     p.liftWait=boardingSeconds
     if (s<=lift.entry) p.liftFloor=null
   }
+  const previousFeet=p.y
   p.vy -= (wet ? 7 : 21) * dt
   p.y += p.vy * dt
-  const floor = atStart && s < lift.entry ? serviceFloorHeight(x,p.z) ?? starterHeight(x,p.z) : next.y
+  const starter=atStart && s<lift.entry
+  const serviceFloor=starter ? serviceFloorHeight(x,p.z) : null
+  const floor=serviceFloor ?? (starter ? starterHeight(x,p.z) : next.y)
   const limit = atStart ? deckHeight + jumpLimit(x - homeX, p.z) : Infinity
   if (p.y > limit) {
     p.y = limit
     p.vy = Math.min(0, p.vy)
   }
-  if (p.y < floor - .35) p.falling = true
+  // Swept feet vs. moving contact height: on a steep uphill sprint the floor
+  // catches a jump before its vertical velocity turns negative. Do not recover
+  // actors who were already below the ramp or falling off another surface.
+  const priorFloor=!p.grounded && !p.falling && serviceFloor!==null && p.y<=floor
+    ? serviceFloorHeight(prevX,prevZ) : null
+  const caughtByFlight=priorFloor!==null && floor>priorFloor && previousFeet>=priorFloor-1e-7
+  if (!caughtByFlight && p.y < floor - .35) p.falling = true
   const onFloor = !p.falling && (atStart && s < lift.entry ? hasStartFloor(x, p.z) : Math.abs(x - next.x) <= half)
-  p.grounded = onFloor && (p.grounded || (p.vy <= 0 && p.y <= floor))
+  p.grounded = onFloor && (p.grounded || caughtByFlight || (p.vy <= 0 && p.y <= floor))
   if (p.grounded) {
     p.y = floor
     p.vy = 0

@@ -1,11 +1,14 @@
 import { useRef, type PointerEvent } from 'react'
+import { pick, useLanguage } from '../i18n'
+import { localizedFlareHint } from './flareHint'
 import s from '../App.module.css'
 
 export type DarkInput = {take:boolean, holding:boolean, release:boolean, cancel:boolean}
 export type DarkHud = {prompt:string, equipped:boolean, hasFlare:boolean, canTake:boolean, remaining:number, charge:number}
 
 export function DarkPanel({state,input,touch}:{state:DarkHud,input:DarkInput,touch:boolean}){
-  const hint = touch ? state.prompt.replace(/^(?:E|ЛКМ) · /u,'') : state.prompt
+  const language=useLanguage()
+  const hint=localizedFlareHint(state.prompt,language,touch)
   const pointer=useRef<number|null>(null)
   const cancel=(ev:PointerEvent<HTMLButtonElement>)=>{
     if(pointer.current !== ev.pointerId)return
@@ -14,13 +17,13 @@ export function DarkPanel({state,input,touch}:{state:DarkHud,input:DarkInput,tou
     input.cancel=true
   }
   return <>
-    <section className={s.darkPanel} aria-label="Снаряжение шахты" data-touch={touch}>
+    <section className={s.darkPanel} aria-label={pick(language,'Снаряжение шахты','Shaft equipment')} data-touch={touch}>
       {hint && (state.canTake ?
         <button className={s.darkHint} onClick={()=>{input.take=true}}>{hint}</button> :
         <p className={s.darkHint}>{hint}</p>)}
     </section>
     {touch && state.hasFlare && <div className={s.darkTouch}>
-      <button type="button" aria-label="Бросить светоч. Удерживайте для дальнего броска" data-charging={state.charge>0}
+      <button type="button" aria-label={pick(language,'Бросить светоч. Удерживайте для дальнего броска','Throw flare. Hold to throw farther')} data-charging={state.charge>0}
         onPointerDown={ev=>{
           if(ev.button!==0 || pointer.current!==null || input.holding || input.release)return
           ev.preventDefault()

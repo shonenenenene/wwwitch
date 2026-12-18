@@ -8,6 +8,7 @@ import { steel, iron, dark, red, green, cream, wire, drum } from './machinery.ts
 import { notices } from './notices.ts'
 import { yardShelter } from './yardShelter.ts'
 import { yardBins } from './yardBins.ts'
+import { practicalHousing, yardWorkLight } from './taskLights.ts'
 
 // Старый ресивер на колёсах. Шланг висит на скобе сбоку и не попадает под ноги.
 function compressor({metal:m}:Kit) {
@@ -83,13 +84,22 @@ function auger({metal:m}:Kit) {
 }
 
 // Настенная лампа освещает площадку и после демонтажа стола.
-function workLight({metal:m,photos}:Kit){
-  const {x,z}=workCover
-  m.box(x,2.179,z+.176,1.356,.095,.34,iron)
-  m.box(x,2.125,z+.262,1.142,.067,.139,0xffdb94)
-  wire(m,[[x+.51,2.185,z+.055],[x+1.37,2.081,z+.055],[x+2.337,2.229,z+.055],[x+2.419,1.498,z+.055]],.019)
-  m.box(x+2.421,1.406,z+.055,.197,.211,.157,green)
-  photos.patch([x+2.422,1.405,z+.137],[.149,0,0],[0,.166,0],regions.vent)
+function workLight({metal:m,photos,lampGlass=m}:Kit){
+  const [x,y,z]=yardWorkLight.at
+  const wall=workCover.z+.075, boxX=x+2.26
+  // Reinforced crossbar bolts into the existing angled canopy arms.
+  m.box(x-.11,2.438,z,workCover.width-.061,.091,.076,iron)
+  for(const s of [-1,1]){
+    m.box(x+s*.55,2.414,z,.08,.048,.29,steel)
+    drum(m,1,x+s*.55,2.398,z+.103,.021,.011,steel,iron)
+    m.beam([x+s*.61,2.456,z],[x+s*.61,2.508,z+.17],.026,iron)
+  }
+  practicalHousing(m,lampGlass,yardWorkLight,1.43,.31)
+  wire(m,[[x+.87,y+.16,z],[x+1.57,2.414,z],[x+1.57,2.492,wall],[boxX,2.412,wall],[boxX,1.537,wall]],.017)
+  for(const h of [1.71,2.18])m.box(boxX,h,wall,.049,.043,.058,steel)
+  m.box(boxX,1.428,wall,.208,.218,.153,0x3e5550)
+  m.box(boxX,1.429,wall+.076,.186,.193,.026,green)
+  photos.patch([boxX,1.430,wall+.091],[.152,0,0],[0,.166,0],regions.vent)
 }
 
 // Две колбы в рамке и одна на шинах — корпус и хомуты у всех одинаковые.

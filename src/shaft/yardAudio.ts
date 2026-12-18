@@ -1,6 +1,6 @@
 import { receiver, yardTree } from './repairYard.ts'
 import { breeze, sourceMix } from './yardLife.ts'
-import { transformerLoad, transformerLoop, transformerMix } from './transformerAudio.ts'
+import { createTransformerRadiator, transformerLoad, transformerLoop, transformerMix } from './transformerAudio.ts'
 import { homeX, lift, spineZ } from './starter.ts'
 import { clamp, smooth } from './route.ts'
 import type { VinylRecord } from './vinyl.ts'
@@ -100,7 +100,7 @@ export class YardAudio {
   private rustle:ReturnType<typeof emitter>
   private frame:ReturnType<typeof emitter>
   private speaker:ReturnType<typeof speakerEmitter>
-  private substation:ReturnType<typeof emitter>
+  private substation:ReturnType<typeof createTransformerRadiator>
   private hum:AudioBufferSourceNode
   private loadTones:readonly [ReturnType<typeof loadTone>,ReturnType<typeof loadTone>]
   private enclosure:BiquadFilterNode
@@ -144,7 +144,7 @@ export class YardAudio {
     source.connect(this.stylusHiss).connect(band(ctx,1700,.73,this.speaker.input))
     source.start(0,1.9)
 
-    this.substation=emitter(ctx,outdoor)
+    this.substation=createTransformerRadiator(ctx,outdoor)
     this.enclosure=ctx.createBiquadFilter()
     this.enclosure.type='lowpass'
     this.enclosure.frequency.value=165
@@ -169,6 +169,7 @@ export class YardAudio {
     this.turntable.update(null)
     this.hum.stop()
     this.hum.disconnect()
+    this.substation.close()
     for(const {osc,amp} of this.loadTones) {
       osc.stop()
       osc.disconnect()
@@ -229,7 +230,7 @@ export class YardAudio {
     coil.amp.gain.setTargetAtTime(load.coil,now,.42)
     ring.amp.gain.setTargetAtTime(load.ring,now,.34)
     ring.osc.frequency.setTargetAtTime(load.ringHz,now,.42)
-    this.substation.place(garden*station.gain*load.gain,station.pan)
+    this.substation.place(garden*station.gain*load.gain,view)
     this.enclosure.frequency.setTargetAtTime(165+(station.cutoff-165)*load.open,now,.16)
 
     return {music:Math.sqrt(dry/speakerLevel)*(1-passage),focus,takeover}

@@ -6,7 +6,7 @@ import { islandBackdrop } from '../src/shaft/layers/islandBackdrop.ts'
 import { islandDeck } from '../src/shaft/layers/islandDeck.ts'
 import { descent, descentPoint, serviceDescent, serviceGateEnds } from '../src/shaft/layers/serviceDescent.ts'
 import { transmissionTower, towerService, towerWorld } from '../src/shaft/layers/transmissionTower.ts'
-import { servicePoint, servicePanelPoint, serviceFloorHeight, nearServicePanel, panelSite, dollSite } from '../src/shaft/serviceWalk.ts'
+import { apron, apronPortal, footEnd, servicePoint, servicePanelPoint, serviceFloorHeight, nearServicePanel, panelSite, dollSite } from '../src/shaft/serviceWalk.ts'
 import { deckHeight, transformer } from '../src/shaft/starter.ts'
 import { neutral, spawn, step } from '../src/shaft/motion.ts'
 
@@ -20,7 +20,10 @@ test('непрерывный спуск: каждая ступень ниже н
   const {bottom,run,treads}=descent
   const down=new Vector3(0,-1,0)
   const hit=(px,y,pz)=>new Raycaster(new Vector3(px,y,pz),down).intersectObject(m)[0]
-  assert.deepEqual(descentPoint(0,bottom,0),towerWorld([towerService.x+1.23,towerService.y,towerService.z]))
+  assert.deepEqual(servicePoint(0,0,0),towerWorld([towerService.x+1.23,towerService.y,towerService.z]))
+  const [footX,,footZ]=descentPoint(footEnd(0),bottom,0)
+  const [edgeX,,edgeZ]=servicePoint((apronPortal.lo+apronPortal.hi)/2,0,apron.front)
+  assert.ok(Math.hypot(footX-edgeX,footZ-edgeZ)<.02)
   const [landing,,landingZ]=descentPoint(-.33,bottom,0)
   assert.ok(Math.abs(hit(landing,bottom+.4,landingZ).point.y-bottom)<.04)
   let y=bottom
@@ -41,7 +44,7 @@ test('непрерывный спуск: каждая ступень ниже н
 
 })
 
-test('открытая створка сохранилась сбоку, центр калитки свободен',()=>{
+test('the open upper stair passage stays clear between the guardrails',()=>{
   const {x,z,axis}=descent
   const metal=new Batch(),group=new Group()
   serviceDescent({metal});metal.attach(group,new MeshBasicMaterial())
@@ -53,7 +56,7 @@ test('открытая створка сохранилась сбоку, цен�
   for(const [u,v] of serviceGateEnds)assert.ok(Math.abs(Math.hypot(u-25,v)-11.6)<1e-8)
 })
 
-test('от вагончика через открытую калитку можно спуститься к кнопке и кукле и вернуться',()=>{
+test('the platform panel and doll can be reached from the cabin via the full flight and back',()=>{
   const p=spawn(), {x,z,axis}=descent
   const square=([x,,z])=>[x,z]
   const lower=(v,d)=>square(servicePoint(v,0,d))
@@ -77,7 +80,7 @@ test('от вагончика через открытую калитку мож�
 
 test('несущий настил внутри фермы с четырьмя ограждениями; к щитку подход только с лица',()=>{
   const testAt=(a,b)=>{const [x,,z]=servicePoint(a,0,b);return serviceFloorHeight(x,z)}
-  for(const [a,b] of [[15.7,5],[-2.8,5],[1.35,-1.7],[8,14.4],[14.03,13.07],[6.48,6.45]])assert.equal(testAt(a,b),null)
+  for(const [a,b] of [[15.7,5],[-2.8,5],[1.8,-1.7],[8,14.4],[14.03,13.07],[6.48,6.45]])assert.equal(testAt(a,b),null)
   for(const [a,b] of [[-1.59,1.10],[-1.6,6],[1.5,10],[13,13],[15,.7]])assert.equal(testAt(a,b),descent.bottom)
   assert.equal(serviceFloorHeight(panelSite.x,panelSite.z),null)
   const gap=Math.hypot(panelSite.x-dollSite.x,panelSite.z-dollSite.z)
@@ -109,4 +112,53 @@ test('на фасаде опоры нет дверной рамы и верти�
   for(const x of [-7.27,-5.19])assert.equal(across(x,-8.25).length,0)
   assert.equal(across(-6.23,-4.99).length,0)
   for(const h of [-4.5,.12,2.22])assert.equal(across(-3.35,h).length,0)
+})
+
+test('the widened flight and skew landings have treads underfoot and clear body space',()=>{
+  const metal=new Batch(),stone=new Batch(),scene=new Group()
+  islandBackdrop({metal,stone});islandDeck({metal,stone});serviceDescent({metal,stone})
+  const material=new MeshBasicMaterial()
+  metal.attach(scene,material);stone.attach(scene,material)
+  const {run,half,treads,bottom}=descent
+  const height=u=>bottom+(deckHeight-bottom)*Math.min(1,Math.max(0,u/run))
+  for(const v of [-half+.29,0,half-.29]){
+    // One point on a bearing bar of every tread, plus both portal transitions.
+    for(const u of [-.65,-.26,...Array.from({length:treads},(_,i)=>(i+.374)*run/treads),
+      run+.04,run+.48,run+1.15,run+1.90,run+2.55,run+3.1]){
+      const [x,,z]=descentPoint(u,0,v),y=height(u)
+      const hits=new Raycaster(new Vector3(x,y+2.18,z),new Vector3(0,-1,0),0,2.25).intersectObject(scene)
+      assert.ok(hits.length,`gap: u=${u}, v=${v}`)
+      assert.ok(hits[0].point.y<=y+.21 && hits[0].point.y>=y-.03,`obstacle in passage: u=${u}, v=${v}, y=${hits[0].point.y}`)
+    }
+  }
+  scene.traverse(n=>n.geometry?.dispose());material.dispose()
+})
+
+test('the foot of the stairs meets the outer apron edge flush, not on top of the deck',()=>{
+  const geometry=new Batch(),group=new Group(),material=new MeshBasicMaterial()
+  serviceDescent({metal:geometry});geometry.attach(group,material)
+  const {bottom}=descent
+  const down=new Vector3(0,-1,0)
+  for(const a of [apronPortal.lo+.42,(apronPortal.lo+apronPortal.hi)/2,apronPortal.hi-.42]){
+    for(const delta of [-.055,.055,.16]){
+      const [x,,z]=servicePoint(a,0,apron.front+delta)
+      assert.ok(Math.abs(serviceFloorHeight(x,z)-bottom)<1e-6,`non-level collision at apron seam ${a}, ${delta}`)
+      const hit=new Raycaster(new Vector3(x,bottom+1,z),down,0,1.08).intersectObject(group)[0]
+      assert.ok(hit && Math.abs(hit.point.y-bottom)<.028,`no flush landing at apron seam ${a}, ${delta}`)
+    }
+  }
+  group.traverse(o=>o.geometry?.dispose());material.dispose()
+})
+
+test('the obsolete wrought gate is absent beside the upper passage',()=>{
+  const batch=new Batch(),group=new Group(),material=new MeshBasicMaterial()
+  serviceDescent({metal:batch});batch.attach(group,material)
+  const [[ax,az],[bx,bz]]=serviceGateEnds
+  const dx=bx-ax,dz=bz-az
+  const swing=177*Math.PI/180
+  const x=ax+dx*.035+.48*(dx*Math.cos(swing)+dz*Math.sin(swing))
+  const z=az+dz*.035+.48*(-dx*Math.sin(swing)+dz*Math.cos(swing))
+  const hit=new Raycaster(new Vector3(x,deckHeight+1.23,z),new Vector3(0,-1,0),0,1.14).intersectObject(group)
+  assert.equal(hit.length,0,'a swung gate still stands beside the guardrail')
+  group.traverse(o=>o.geometry?.dispose());material.dispose()
 })

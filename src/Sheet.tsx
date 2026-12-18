@@ -1,6 +1,8 @@
 import { useEffect, useRef } from 'react'
 import { displayName, jobs, links, records } from './profile'
 import { Desk, Report } from './FieldNotes'
+import { pick, useLanguage } from './i18n'
+import { controlsRows, fieldCopy } from './fieldText'
 import { station04 } from './shaft/station04'
 import s from './Sheet.module.css'
 
@@ -26,12 +28,13 @@ function Contacts() {
 }
 
 function Resume({ report }: { report: () => void }) {
+  const language=useLanguage()
   return <>
     <h2 id="page-heading" className={s.name}>{displayName}</h2>
     <p className={s.lead}>Fullstack-разработчик с фокусом на фронтенде. Около четырёх лет коммерческого опыта.</p>
     <p>Санкт-Петербург · Удалённо или гибрид · Английский B2</p>
     <Contacts/>
-    <button className={s.preview} onClick={report}>▶ Посмотреть отчёт · 1 мин</button>
+    <button className={s.preview} onClick={report} lang={language}>▶ {pick(language,'Посмотреть отчёт · 1 мин','Play report · 1 min')}</button>
     <h3>Опыт работы</h3>
     {jobs.map(([date, company, job, text]) => <article key={date}>
       <small>{date}</small>
@@ -55,6 +58,7 @@ function Resume({ report }: { report: () => void }) {
 }
 
 export function Sheet({ page, touch, paused, close, play, navigate, inWorld, preview }: SheetProps) {
+  const language=useLanguage(), t=(ru:string,en:string)=>pick(language,ru,en)
   const ref = useRef<HTMLDialogElement>(null)
   useEffect(() => {
     const dialog = ref.current!
@@ -65,41 +69,29 @@ export function Sheet({ page, touch, paused, close, play, navigate, inWorld, pre
     ref.current?.scrollTo(0, 0)
     ref.current?.focus()
   }, [page])
-  const titles = { resume: 'Резюме', contacts: 'Связь', controls: 'Шахта', desk: 'Рабочее место', report: 'Запись до аварии' }
+  const titles = {resume:t('Резюме','Résumé'), contacts:t('Связь','Communications'), controls:t('Шахта','Shaft'), desk:t('Рабочее место','Workstation'), report:t('Запись до аварии','Pre-incident recording')}
   return (
     <dialog ref={ref} className={s.sheet} aria-labelledby="page-heading" onCancel={ev => { ev.preventDefault(); close() }}
       onClick={ev => {
         if (ev.target === ev.currentTarget && ev.clientX < ev.currentTarget.getBoundingClientRect().left) close()
       }}>
-      <header><small>wwwitch / {titles[page]}</small><button aria-label="Закрыть" onClick={close}>×</button></header>
-      <section>
+      <header><small>wwwitch / {titles[page]}</small><button aria-label={t('Закрыть','Close')} onClick={close}>×</button></header>
+      <section lang={page==='resume'?'ru':language}>
         {page === 'desk' ? <Desk navigate={navigate} close={close}/>
         : page === 'report' ? <Report close={close}/>
         : page === 'resume' ? <Resume report={() => navigate('report')}/> : page === 'contacts' ? <>
-          <h2 id="page-heading">Контакты</h2>
-          <p>{displayName} · Санкт-Петербург</p>
+          <h2 id="page-heading">{t('Контакты','Contacts')}</h2>
+          <p>{displayName} · {t('Санкт-Петербург','Saint Petersburg')}</p>
           <Contacts/>
         </> : <>
-          <h2 id="page-heading">Управление</h2>
-          <p>Вы управляете поисковым роботом. Слева в вагончике остался журнал инженера. Со двора слева от входа видны лавка и бонсай, справа открыта мастерская. Идите прямо до поперечного моста и поверните налево. Под оранжевой лампой пройдите через портал «{station04}» к платформе лифта. Он спустится сам. Внизу возьмите девять светочей. У сумки можно дважды пополнить запас. Идите по настилу к водосбросу. За краем вас подхватит течение.</p>
-          <dl>{(touch ? [
-            ['Левый круг', 'Идти, дальше от центра — бежать'], ['Свайп', 'Осмотреться'], ['Кнопка у предмета', 'Осмотреть или выбрать пластинку'],
-            ['Катить', 'Подойдите к бонсаю и нажмите «Катить». Ведите тележку левым кругом. Чтобы оставить её, нажмите «Отпустить».'],
-            ['Бросить', 'Коснитесь для укладки у ног или удерживайте для дальнего броска'], ['↑ / ↓', 'На суше — прыжок; в воде — всплыть или погрузиться'], ['Двойная стрелка', 'Включить или выключить полную тягу'], ['Ⅱ', 'Пауза и меню'],
-          ] : [
-            ['W A S D', 'Двигаться'], ['Мышь', 'Обзор. Клик по сцене возвращает управление мышью. Если захват недоступен, удерживайте кнопку и тяните.'], ['Shift', 'Бежать'], ['Пробел', 'Прыгнуть'],
-            ['E', 'Осмотреть предмет, выбрать пластинку или взять светоч'],
-            ['ЛКМ', 'Клик — оставить светоч у ног. Для дальнего броска зажмите кнопку и отпустите'],
-            ['Shift в воде', 'Дать полную тягу двигателя'],
-            ['В воде', 'Плыть по взгляду; пробел вверх, C вниз'],
-            ['F', 'Взяться за тележку с бонсаем или отпустить её. Идите с помощью WASD. Тележка повернёт вслед за вами.'],
-            ['R', 'Вернуться на площадку'], ['M', 'Переключить звук'], ['Esc', 'Пауза и меню'],
-          ]).map(([key, text]) => <div key={key}><dt>{key}</dt><dd>{text}</dd></div>)}</dl>
-          <button className={s.action} onClick={play}>{paused ? 'Продолжить' : 'Высадить робота'} →</button>
-          {preview && <button className={s.preview} onClick={preview}>Обзор маршрута</button>}
+          <h2 id="page-heading">{t('Управление','Controls')}</h2>
+          <p>{fieldCopy[language].guide(station04)}</p>
+          <dl>{controlsRows(language,touch).map(([key, text]) => <div key={key}><dt>{key}</dt><dd>{text}</dd></div>)}</dl>
+          <button className={s.action} onClick={play}>{paused ? t('Продолжить','Resume') : t('Высадить робота','Deploy robot')} →</button>
+          {preview && <button className={s.preview} onClick={preview}>{t('Обзор маршрута','Route overview')}</button>}
         </>}
         {paused && (page === 'contacts' || page === 'resume') &&
-          <button className={s.action} onClick={play}>{inWorld ? 'Вернуться в вагончик' : 'Вернуться в шахту'} →</button>}
+          <button className={s.action} onClick={play}>{inWorld ? t('Вернуться в вагончик','Return to the trailer') : t('Вернуться в шахту','Return to the shaft')} →</button>}
       </section>
     </dialog>
   )

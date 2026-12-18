@@ -7,6 +7,7 @@ import { Batch, type XYZ } from './batch.ts'
 import { drum, wire } from './layers/machinery.ts'
 import { igniteAt, maxLights, flareBag, flareGate, type DarkGear } from './darkGear.ts'
 import { animateThrow } from './svetochMotion.ts'
+import { claw, forearm, wrist } from './robotManipulator.ts'
 import { createFlareFx, redStick } from './flareFx.ts'
 import { createShadowVisual } from './shadowFx.ts'
 import { lift, smooth } from './route.ts'
@@ -101,36 +102,6 @@ function barrier(m:Batch){
     m.box(x,0,.073,.064,.109,.015,hot)
   }
   drum(m,2,0,0,0,.135,.195,iron,steel)
-}
-
-// Рабочие манипуляторы собраны из тех же тусклых сплавов, что и гараж.
-const wrist:XYZ=[-.04,-.071,.014]
-function forearm(m:Batch){
-  m.box(0,-.2,0,.052,.4,.047,0x522f2a)
-  m.box(-.023,-.235,.021,.027,.328,.017,0x393338)
-  m.box(-.017,-.244,.031,.007,.302,.005,0xd18d56)
-  m.box(.019,-.232,.026,.008,.288,.012,0x8e5e46)
-  m.box(-.034,-.2,-.009,.013,.34,.018,0x953c28)
-  m.box(.03,-.21,.012,.011,.323,.012,0x251f20)
-  for(let i=0;i<3;i++){
-    drum(m,1,0,-.063-i*.016,0,.052,.012,i===1 ? clay : rubber)
-  }
-}
-function claw(m:Batch){
-  m.box(-.041,-.052,.041,.045,.086,.038,0x62362d)
-  for(let i=0;i<3;i++)m.box(-.041,-.032-i*.017,.062,.032,.006,.003,0x241e1c)
-  drum(m,0,...wrist,.039,.079,rubber,0x98472a)
-  for(let i=0;i<4;i++){
-    const y=-.03-i*.024
-    m.box(-.028,y,0,.038,.021,.076,0x964c39)
-    m.box(0,y,.031,.047,.021,.026,0x56372d)
-    m.box(.022,y,.022,.021,.019,.039,0x252327)
-    drum(m,2,-.032,y,.041,.005,.006,iron,enamel)
-    m.box(-.006,y,.045,.02,.004,.002,i===0 ? enamel : clay)
-    m.box(.012,y,.033,.026,.014,.028,0x774031)
-  }
-  m.beam([-.048,-.068,0],[.029,-.05,-.023],.016,iron)
-  m.beam([.029,-.05,-.023],[.028,-.009,-.016],.018,0x98462e)
 }
 
 // Нулевая точка на тёрке совпадает с кончиком светоча при чирканье.

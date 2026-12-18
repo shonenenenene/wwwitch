@@ -17,7 +17,7 @@ function rig(t){
   t.after(()=>delete globalThis.document)
   const model=new Group(),metal=new Mesh(body.geometry,new MeshBasicMaterial())
   model.add(metal)
-  const tick=garageLight(model,garage.userData.bulbs,garage.userData.dial,new MeshBasicMaterial())
+  const tick=garageLight(model,garage.userData.bulbs,garage.userData.dial,new MeshBasicMaterial(),new MeshBasicMaterial())
   const shader={uniforms:{},vertexShader:'#include <begin_vertex>',fragmentShader:''}
   metal.material.onBeforeCompile(shader)
   assert.match(shader.vertexShader,/_actuator/)

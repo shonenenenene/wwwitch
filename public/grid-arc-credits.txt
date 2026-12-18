@@ -1,0 +1,12 @@
+WWWITCH – power restoration sound
+
+Source: “highvoltagearc.wav” by Sclolex
+https://freesound.org/people/Sclolex/sounds/210878/
+License: CC0 1.0 Universal https://creativecommons.org/publicdomain/zero/1.0/
+The contributor describes it as a field recording of an electrical arc from an AC power supply.
+Edited from the Freesound-hosted audio preview: five excerpts, crossfades, mild filtering, mono mix and level shaping. The shipped local track is grid-restore-arc.wav (24 kHz mono PCM, 2.795 s). No third-party service is used during gameplay.
+
+Source: "Zapping - High Voltage Electricity Buzz Isolated" by el_boss
+https://freesound.org/people/el_boss/sounds/740198/
+License: CC0 1.0 Universal https://creativecommons.org/publicdomain/zero/1.0/
+The contributor recorded audible discharges from high-power wires in fog. Four short excerpts from the official hosted preview were downmixed, trimmed, filtered and level-shaped for the upper cabinet. Local asset: grid-cabinet-sparks.wav (24 kHz mono PCM, 1.120 s total).

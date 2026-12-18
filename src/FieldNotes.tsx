@@ -1,19 +1,14 @@
 import { useEffect, useState } from 'react'
-import { displayName, records } from './profile'
+import { displayName } from './profile'
 import { station04 } from './shaft/station04'
+import { useLanguage } from './i18n'
+import { fieldCopy, reportFrames } from './fieldText'
 import s from './Sheet.module.css'
 
-// Черновая раскадровка. Содержание рабочих эпизодов общее с резюме.
-const report = [
-  { heading: displayName, subtitle: 'Передача смены', stack: 'Fullstack-разработчик',
-    text: `Привет. Я ${displayName}, инженер станции. Пока ты осваиваешься, покажу, что здесь делал. Начнём со стола. Видишь лист с кнопками?` },
-  ...records,
-  { heading: 'Два удара', subtitle: 'Связь между постами', stack: 'Конец записи',
-    text: 'Раньше мы с напарником так перекликались. Два удара по трубе означают «я здесь». Вот, кажется, и всё. Если заблудишься, постучи два раза.' },
-]
 const seconds = 60
 
 export function Report({ close }: { close: () => void }) {
+  const language=useLanguage(), copy=fieldCopy[language], report=reportFrames(language)
   const [time, setTime] = useState(0)
   const [paused, setPaused] = useState(false)
   const index = Math.min(report.length - 1, Math.floor(time * report.length / seconds))
@@ -28,7 +23,7 @@ export function Report({ close }: { close: () => void }) {
   useEffect(() => { if (time >= seconds) close() }, [time, close])
 
   return <div className={s.report}>
-    <small>Архив смен &nbsp; / &nbsp; 0{index + 1} — 0{report.length}</small>
+    <small>{copy.archive} &nbsp; / &nbsp; 0{index + 1} — 0{report.length}</small>
     <article>
       <small>{frame.subtitle}</small>
       <h2 id="page-heading" className={index === 0 ? s.name : undefined}>{frame.heading}</h2>
@@ -36,8 +31,8 @@ export function Report({ close }: { close: () => void }) {
       <span>{frame.stack}</span>
     </article>
     <div className={s.playback}>
-      <button onClick={() => setPaused(!paused)}>{paused ? 'Продолжить' : 'Пауза'}</button>
-      <input type="range" min={0} max={seconds} step={.25} value={time} aria-label="Перемотка отчёта"
+      <button onClick={() => setPaused(!paused)}>{paused ? copy.resume : copy.pause}</button>
+      <input type="range" min={0} max={seconds} step={.25} value={time} aria-label={copy.seek}
         onChange={ev => setTime(ev.currentTarget.valueAsNumber)}/>
       <small>00:{String(Math.floor(time)).padStart(2,'0')}</small>
     </div>
@@ -45,17 +40,18 @@ export function Report({ close }: { close: () => void }) {
 }
 
 export function Desk({ navigate, close }: { navigate: (next: 'resume' | 'report') => void, close: () => void }) {
+  const copy=fieldCopy[useLanguage()].desk
   return <>
-    <h2 id="page-heading">Журнал смены</h2>
-    <small>Последняя запись · <span className={s.name}>{displayName}</span></small>
-    <p className={s.lead}>Сброс опять забрал всю воду. Ушёл за водой. Вернусь к поливу.</p>
-    <p>На схеме карандашом отмечен путь через лифт «{station04}». На полях — рисунки одного дерева, от ростка с двумя листьями до дерева перед входом.</p>
-    <p>На двери нацарапано «Два удара — я здесь».</p>
-    <h3>Компьютер</h3>
+    <h2 id="page-heading">{copy.title}</h2>
+    <small>{copy.latest} · <span className={s.name}>{displayName}</span></small>
+    <p className={s.lead}>{copy.entry}</p>
+    <p>{copy.map(station04)}</p>
+    <p>{copy.door}</p>
+    <h3>{copy.terminal}</h3>
     <div className={s.options}>
-      <button onClick={() => navigate('resume')}>Открыть резюме ↗</button>
-      <button onClick={() => navigate('report')}>Посмотреть запись · 1 мин</button>
+      <button onClick={() => navigate('resume')}>{copy.cv} ↗</button>
+      <button onClick={() => navigate('report')}>{copy.record}</button>
     </div>
-    <button className={s.action} onClick={close}>Вернуться в вагончик →</button>
+    <button className={s.action} onClick={close}>{copy.back} →</button>
   </>
 }
