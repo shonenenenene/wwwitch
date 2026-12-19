@@ -4,6 +4,7 @@ import { deckHeight } from '../starter.ts'
 import { aimStroke, broomBalance, broomGravity, broomHalfWidth, broomLength, broomRadius, broomStrokeSeconds, broomRacks, sweepEnd, sweepFront,
   sweepSide, sweepSpan, sweepStart, type BroomState, type BroomRest } from '../yardSweeping.ts'
 import { broomGround } from '../broomCollision.ts'
+import { repairShedSite } from '../repairYard.ts'
 import type { Player, Input } from '../motion.ts'
 import { sorghumBroom } from './sorghumBroom.ts'
 import { broomViewDepth, yardBroomHands } from './yardBroomHand.ts'
@@ -27,9 +28,12 @@ export function yardBroomRuntime(material:Material, slots:number) {
   spare.name='GarageBroom'
   const litter=sweptLitter(slots)
   const rackRotation=new Quaternion().setFromEuler(new Euler(-.21,.17,-.03,'YXZ'))
+  // The garage jamb is rotated with the shed. Rest the grip just inside it,
+  // not in it; the yard stand keeps its original steeper lean.
+  const garageRackRotation=new Quaternion().setFromEuler(new Euler(-.089,repairShedSite.yaw,-.035,'YXZ'))
   function rack(index=0,model=brush){
     const [x,z]=broomRacks[index]
-    model.position.set(x,.004,z);model.quaternion.copy(rackRotation)
+    model.position.set(x,.004,z);model.quaternion.copy(index===1?garageRackRotation:rackRotation)
   }
   rack();rack(1,spare)
   const releasePosition=new Vector3(),targetPosition=new Vector3()

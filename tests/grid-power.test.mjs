@@ -139,6 +139,8 @@ test('monitor draws blank glass and shelf paper is shaded by the same live volta
   const cover=flight.root.children[0].getObjectByName('sleeve')
   const b={...ShaderLib.basic,uniforms:{}};cover.material.onBeforeCompile(b)
   assert.equal(b.uniforms.yardVoltage,lighting.yardVoltage)
+  assert.equal(b.uniforms.homeLight,lighting.homeLight)
+  assert.match(b.fragmentShader,/recordDeskFalloff\(localAlbum\)\s*\*\s*homeLight/,'the real shelf sleeves share the clamp lamp and its power circuit')
   assert.match(b.fragmentShader,/\* mix\(vec3\(.30,.34,.36\),vec3\(.89,.82,.71\),yardVoltage\)/)
   assert.match(b.fragmentShader,/albumPrint, uShowcase/,'full-bright inventory art is still preserved')
   flight.dispose();lighting.overcast.value.dispose();monitor.dispose()

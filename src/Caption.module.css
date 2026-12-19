@@ -8,13 +8,14 @@
   pointer-events: none;
 }
 .line {
+  position:relative;
+  isolation:isolate;
   margin: 0;
   box-sizing: border-box;
   width:100%;
   max-width:100%;
   padding:1.55em max(9%,calc(50% - 27ch));
-  background:radial-gradient(ellipse 52% 50% at center,#050907d9 0%,#050907b0 47%,#05090744 77%,transparent 100%);
-  text-shadow:0 2px 4px #000;
+  text-shadow:0 1px 3px #000,0 1px 9px #000a;
   text-align:center;
   color: var(--optic-text,#fffbef);
   font: 450 clamp(18px,1.65vw,26px)/1.44 var(--sans,'IBM Plex Sans',sans-serif);
@@ -22,6 +23,32 @@
   text-transform: none;
   text-wrap: pretty;
   overflow-wrap: anywhere;
+}
+.line::before {
+  content:"";
+  position:absolute;
+  z-index:-1;
+  pointer-events:none;
+  inset:-.32em -.24em;
+  background:
+    radial-gradient(ellipse 47% 54% at center,#381a0bc7 0%,#4c240fb1 39%,#70330f68 68%,#c368271d 86%,transparent 100%),
+    radial-gradient(ellipse 52% 51% at center,#bf63242d 0%,#d7782e21 52%,transparent 100%);
+  opacity:.44;
+  filter:blur(clamp(5px,.72vw,12px));
+}
+.line::after {
+  content:"";
+  position:absolute;
+  pointer-events:none;
+  inset:.74em max(3%,calc(50% - 31ch));
+  --caption-mark: color-mix(in srgb,var(--optic-accent,#ffb16b) 62%,transparent);
+  --cap-arm:clamp(7px,.9vw,12px);
+  background:
+    linear-gradient(var(--caption-mark),var(--caption-mark)) left top/var(--cap-arm) 1px,
+    linear-gradient(var(--caption-mark),var(--caption-mark)) left top/1px var(--cap-arm),
+    linear-gradient(var(--caption-mark),var(--caption-mark)) right bottom/var(--cap-arm) 1px,
+    linear-gradient(var(--caption-mark),var(--caption-mark)) right bottom/1px var(--cap-arm);
+  background-repeat:no-repeat;
 }
 .radio {color:var(--ui-amber,#efa369)}
 @media (orientation:portrait) {

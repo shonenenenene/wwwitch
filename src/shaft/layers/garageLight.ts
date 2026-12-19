@@ -4,6 +4,8 @@ import {
 } from 'three'
 import { facadeLamps, practicalLens } from './yardPracticals.ts'
 import { Batch, type XYZ } from '../batch.ts'
+import { addRecordFloorLamp, recordCorner } from './recordFloorLamp.ts'
+import { addRecordDeskLamp, recordDeskLightGLSL, recordDeskSource } from './recordDeskLamp.ts'
 import { benchDust } from './benchDust.ts'
 import { print } from './garagePrints.ts'
 import { recordDisplay } from './recordPrint.ts'
@@ -17,6 +19,8 @@ import { garageTaskLights, garageWorktops, lightVector, practicalHousing, taskCo
 // Свет считаем только на четырёх материалах гаража, без дополнительных проходов теней.
 export function garageLight(garage:Group,bulbs:XYZ[],indicator:XYZ,posters:MeshBasicMaterial,finish:MeshBasicMaterial) {
   const hardware=new Batch(),glass=new Batch()
+  addRecordFloorLamp(hardware,glass)
+  addRecordDeskLamp(hardware,glass)
   const [main,side]=garageTaskLights
   const [bench,press]=garageWorktops
   const [x,y,z]=main.at,[u,h,v]=side.at
@@ -82,7 +86,7 @@ export function garageLight(garage:Group,bulbs:XYZ[],indicator:XYZ,posters:MeshB
            }
          ` : ''}
          vBay=transformed;`)
-      shader.fragmentShader='uniform vec2 strands; uniform float bayVoltage; varying vec3 vBay;\n'+taskLightGLSL+shader.fragmentShader.replace(
+      shader.fragmentShader='uniform vec2 strands; uniform float bayVoltage; varying vec3 vBay;\n'+taskLightGLSL+recordDeskLightGLSL+shader.fragmentShader.replace(
         '#include <colorspace_fragment>',
         `#include <colorspace_fragment>
         {
@@ -101,6 +105,14 @@ export function garageLight(garage:Group,bulbs:XYZ[],indicator:XYZ,posters:MeshB
         vec3 metal=mix(vec3(value),gl_FragColor.rgb,.76);
         vec3 ambient=metal*mix(vec3(.26,.31,.32),vec3(.58,.61,.59),bayVoltage)*shade;
         vec3 key=bayVoltage*(metal+.11)*(work*vec3(1.63,1.31,.86)+sideLight*vec3(1.08,1.03,.86));
+        // Local bounce on the stool, wall and floor. Only the powered shed material receives it.
+        vec3 fromShade=vec3(${recordCorner.x},${recordCorner.bulbY},${recordCorner.z})-q;
+        vec3 dShade=fromShade*vec3(.69,.64,.69);
+        float warmth=clamp(1.-dot(dShade,dShade),0.,1.);
+        warmth*=warmth*bayVoltage*(1.-smoothstep(2.035,2.088,max(abs(q.x),abs(q.z))));
+        key+=warmth*(metal+.15)*vec3(.92,.398,.121)*practicalFace(q,fromShade);
+        float deskBeam=recordDeskFalloff(q)*practicalFace(q,${lightVector(recordDeskSource)}-q);
+        key+=deskBeam*bayVoltage*(metal+.12)*vec3(.56,.36,.15);
         gl_FragColor.rgb=mix(mix(gl_FragColor.rgb,metal,.51),ambient+key,inside);
         // Local masks follow the sagging cables. The glass itself emits light.
         float cableZ=q.z-.087*sin(6.28*(q.x+2.)*.25);

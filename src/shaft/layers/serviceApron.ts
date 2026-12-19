@@ -1,3 +1,4 @@
+import { addRadioFeed } from './relayRadioFeed.ts'
 import type { Batch, XYZ } from '../batch.ts'
 import { apron, apronPortal, apronRailInset, apronX, apronZ, descent, panelSite } from '../serviceWalk.ts'
 import { towerYaw } from './transmissionTower.ts'
@@ -154,4 +155,5 @@ export function buildServiceApron(m:Batch){
     for(const a of [-.26,.26])box(a,2.04,.068,.032,.066,.207,raw)
     for(const a of [-.16,0,.16])box(a,2.018,.079,.014,.017,.212,raw)
   })
+  addRadioFeed(m)
 }

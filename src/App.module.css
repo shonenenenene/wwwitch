@@ -16,7 +16,7 @@
 .app[data-failed=true] { background: #202824 url('/drone.jpg') center / cover no-repeat }
 .app canvas { opacity: 1; transition: opacity .38s ease; }
 .app[data-ready=false] canvas { opacity: 0 }
-.menuShell { position: absolute; inset: 0; pointer-events: none; transition: opacity .42s ease; }
+.menuShell { --drone-dossier-height:48svh; --drone-dossier-size:min(40svh,34vw); position: absolute; inset: 0; pointer-events: none; transition: opacity .42s ease; }
 .menuShell button { pointer-events: auto }
 .menuShell:has(.devLocations) { --mobile-dev-lane: 33px }
 .menuShell[data-deploying=true] { opacity: 0 }
@@ -640,3 +640,13 @@ button.darkHint { pointer-events:auto; min-height:44px }
 .app[data-intro=true] .footer { right:auto }
 .app[data-intro=true] .footer .gear { color:var(--optic-text) }
 .app[data-intro=true] .footer .gear:hover { color:var(--orange) }
+
+/* Keep the DEV shortcut outside the square card's hit area on the intro. */
+@media(min-width:671px), (orientation:landscape) {
+  .app[data-intro=true] .menuShell:has([data-start-dossier]) .devLocations {
+    right:calc(max(var(--edge),env(safe-area-inset-right)) + var(--drone-dossier-size) + 14px);
+  }
+}
+@media(max-width:670px) and (orientation:portrait) {
+  .menuShell { --drone-dossier-size:min(48vw,38svh) }
+}

@@ -8,6 +8,8 @@ import { deckHeight } from '../../shaft/starter.ts'
 import { pickerVinyl, recordSlotIndex, vinylSide, type VinylRecord, type VinylSide } from '../../shaft/vinyl.ts'
 import { paintRecord, paintSleeve, recordRegions } from '../../shaft/layers/recordPrint.ts'
 import { recordShelfSlot } from '../../shaft/recordShelf.ts'
+import { recordDeskLightGLSL } from '../../shaft/layers/recordDeskLamp.ts'
+import { lightVector } from '../../shaft/layers/taskLights.ts'
 import { recordSize, recordSlot } from '../../shaft/vinylPickerLayout.ts'
 import { applyPS1Material, type lightingUniforms } from './ps1.ts'
 
@@ -19,6 +21,7 @@ const shelf=pickerVinyl.map((_,i)=>{
   return new Vector3(x,deckHeight+y,z)
 })
 const spine=new Quaternion().setFromAxisAngle(new Vector3(0,1,0),repairShedSite.yaw-Math.PI/2)
+const yawCos=Math.cos(repairShedSite.yaw).toFixed(7),yawSin=Math.sin(repairShedSite.yaw).toFixed(7)
 const sleeveSide=.31
 const duration=.90
 
@@ -32,16 +35,25 @@ function roomMaterial(color:string|number,showcase:{value:number},lighting?:Retu
     material.onBeforeCompile=(shader,renderer)=>{
       bake(shader,renderer)
       shader.uniforms.uShowcase=showcase
-      shader.fragmentShader='uniform float uShowcase, yardVoltage;\n'+shader.fragmentShader
+      shader.fragmentShader='uniform float uShowcase, yardVoltage, homeLight;\n'+recordDeskLightGLSL+shader.fragmentShader
         .replace('#include <colorspace_fragment>',`#include <colorspace_fragment>
           vec3 albumPrint = gl_FragColor.rgb;
-          gl_FragColor.rgb = albumPrint * mix(vec3(.30,.34,.36),vec3(.89,.82,.71),yardVoltage);`)
+          gl_FragColor.rgb = albumPrint * mix(vec3(.30,.34,.36),vec3(.89,.82,.71),yardVoltage);
+          vec3 deltaAlbum = vShaft - ${lightVector([repairShedSite.x,deckHeight,repairShedSite.z])};
+          vec3 localAlbum = vec3(
+            ${yawCos} * deltaAlbum.x - ${yawSin} * deltaAlbum.z,
+            deltaAlbum.y,
+            ${yawSin} * deltaAlbum.x + ${yawCos} * deltaAlbum.z);
+          if(homeLight > .003 && uShowcase < .999) {
+            float albumLamp = recordDeskFalloff(localAlbum) * homeLight;
+            gl_FragColor.rgb += albumPrint * vec3(.32,.23,.09) * albumLamp;
+          }`)
         .replace(
           'gl_FragColor.rgb = floor(gl_FragColor.rgb * uPsxLevels + .5) / uPsxLevels;',
           'gl_FragColor.rgb = mix(floor(gl_FragColor.rgb * uPsxLevels + .5) / uPsxLevels, albumPrint, uShowcase);',
         )
     }
-    material.customProgramCacheKey=()=> 'ps1-record-shaft'
+    material.customProgramCacheKey=()=> 'ps1-record-shaft-desk'
   }
   return material
 }

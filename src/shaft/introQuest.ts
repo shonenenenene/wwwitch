@@ -103,7 +103,7 @@ export function createIntroQuest(){
     },
     markTreeSeen(){if(treeSeen)return false;treeSeen=true;return true},
     interactDoll(){
-      if(lines.has('doll'))return false
+      if(!powered()||lines.has('doll'))return false
       lines.add({group:'doll',ru:'…',en:'…'})
       return true
     },
@@ -175,7 +175,7 @@ export type IntroQuest=ReturnType<typeof createIntroQuest>
 
 export function questYardAction(quest:IntroQuest,player:Player){
   const item=yardAction(player,quest.phase==='fault')
-  if((item==='radio' || item==='serviceLantern') && !quest.powered)return null
+  if((item==='radio' || item==='serviceLantern' || item==='doll') && !quest.powered)return null
   if(item==='pylonPanel' && !relayAvailable(quest.phase))return null
   return item
 }
