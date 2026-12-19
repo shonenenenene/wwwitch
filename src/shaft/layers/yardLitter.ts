@@ -234,5 +234,5 @@ export function yardLitter(material:Material) {
     pos.needsUpdate=true
   }
   update(0,false)
-  return {mesh,update,broomFrame:rig.frame}
+  return {mesh,update,broomFrame:rig.frame,broomHands:rig.hand}
 }

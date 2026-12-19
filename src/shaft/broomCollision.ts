@@ -1,5 +1,5 @@
 import { cabin,homeWalls } from './home.ts'
-import { repairShedSite,yardWalls,yardTree } from './repairYard.ts'
+import { engineerSeat,repairShedSite,yardWalls,yardTree } from './repairYard.ts'
 import { approach,deckHeight,homeX,homeZ,starterHeight,starterFloor,islandRadius } from './starter.ts'
 import { islandRailPaths } from './layers/islandDeck.ts'
 import { apron,apronRailInset,apronPortal,descent,descentPoint,panelSite,serviceFloorHeight,servicePoint } from './serviceWalk.ts'
@@ -17,7 +17,7 @@ const fixed:Shape[]=[
   }),
   shape(homeX,deckHeight+cabin.height+.07,homeZ+(cabin.back+cabin.front)*.5,2*cabin.half+.14,.14,cabin.back-cabin.front+.13),
   ...yardWalls.map(([x,z,w,d,a=0],i)=>{
-    const h=i<7?2.54:[.95,.95,.85,.85,2.4,2.2,.88,1.14,1.14,.90,.85][i-7]??1
+    const h=yardWalls[i]===engineerSeat ? 1.32 : i<7?2.54:[.95,.95,.85,.85,2.4,2.2,.88,1.14,1.14,.90,.85][i-7]??1
     return shape(x,deckHeight+h*.5,z,w,h,d,a)
   }),
   shape(repairShedSite.x,deckHeight+2.55,repairShedSite.z,repairShedSite.width,.16,repairShedSite.depth,repairShedSite.yaw),
@@ -77,6 +77,21 @@ function hitBox(b:Shape,source:Body,dx:number,dy:number,dz:number,r:number,best:
   }
   if(axis<0 || (axis!==1 && enter<=.00001 && exit<=1e-8))return null
   return {t:enter,nx:axis===0?sign*c:axis===2?sign*s:0,ny:axis===1?sign:0,nz:axis===0?-sign*s:axis===2?sign*c:0}
+}
+// The broom may need to swivel as it settles. Only check the nearby props
+// at this height when testing the horizontal rays for candidate poses.
+export function landingClearance(center:Body,reach:number,cart?:CartLocation){
+  const nearby=fixed.filter(([x,y,z,w,h,d])=>Math.abs(center.y-y)<=h+.05 &&
+    Math.abs(center.x-x)<=w+d+reach && Math.abs(center.z-z)<=w+d+reach)
+  if(cart)nearby.push(shape(cart.x,deckHeight+1.35,cart.z,yardTree.width,2.7,yardTree.depth,cart.yaw))
+  return (source:Body,dx:number,dz:number,r:number)=>{
+    let free=1
+    for(const box of nearby){
+      const hit=hitBox(box,source,dx,0,dz,r,free)
+      if(hit)free=hit.t
+    }
+    return free
+  }
 }
 export function collideBroom(source:Body,dx:number,dy:number,dz:number,r=.06,cart?:CartLocation):Contact|null{
   let hit:Contact|null=null, max=1

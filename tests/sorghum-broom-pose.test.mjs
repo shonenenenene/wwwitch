@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Box3, MeshBasicMaterial, PerspectiveCamera, Vector3 } from 'three'
-import { createBroom, broomStrokeSeconds } from '../src/shaft/yardSweeping.ts'
+import { createBroom, broomStrokeSeconds, broomReach, useBroom, insideSweep, sweepSide, sweepFront } from '../src/shaft/yardSweeping.ts'
 import { yardBroomRuntime } from '../src/shaft/layers/yardBroomRuntime.ts'
 import { broomGrips } from '../src/shaft/layers/yardBroomHand.ts'
 import { deckHeight } from '../src/shaft/starter.ts'
@@ -60,6 +60,41 @@ test('Left/right sweep motions cross the centre in opposite directions and do no
    assert.ok((c-a)*direction>(aspect<.9?.25:.52))
    assert.ok(Math.abs(mid)<.075)
  }
+})
+
+test('Grounded strokes collect progressively under the moving bristles, in either direction',()=>{
+ for(const direction of [-1,1])for(const aspect of [.462,1.6]){
+   const {b,rig,look,frame,checkGrip}=setup(aspect)
+   b.held=true;look(0,-.96);frame(0)
+   useBroom(b,'sweep',32,5.5,0,350,direction,deckHeight,undefined,0,-.96)
+   frame(1)
+   const z=5.5-b.sweepAt
+   assert.ok(broomReach<=1.3 && !insideSweep(b,32,5.5-1.42) && !insideSweep(b,32.8,z))
+   const can=()=>rig.slot(0,1,32+direction*.38,z+.05,true,false)
+   for(const p of [.21,.32,.46,.61,.72]){
+     frame(1+p*broomStrokeSeconds);checkGrip()
+     const box=new Box3().setFromObject(rig.brush,true)
+     assert.ok(Math.abs(box.min.y)<.009,'tip on floor '+box.min.y)
+     const side=sweepSide(p,direction)
+     assert.ok(Math.abs(rig.brush.position.x-32-side)<.034)
+     assert.ok(Math.abs(rig.brush.position.z-5.5+sweepFront(b.sweepAt,side))<.001)
+     can()
+     assert.equal(b.collected,p<.6?0:1)
+   }
+ }
+})
+
+test('At low frame rates an entire skipped pass counts once and ignores airborne litter',()=>{
+ const {b,rig,frame}=setup()
+ b.held=true;frame(0)
+ useBroom(b,'sweep',32,5.5,0,400,-1,deckHeight,undefined,0,-1.15)
+ frame(1);frame(1.55)
+ const z=5.5-b.sweepAt
+ rig.slot(0,1,32,z,false,false)
+ assert.equal(b.collected,0)
+ rig.slot(0,1,32,z,true,false)
+ rig.slot(0,1,32,z,true,false)
+ assert.equal(b.collected,1)
 })
 
 test('Short E leaves one upright or flat broom and retracts the open hands',()=>{

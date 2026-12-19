@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { Group, MeshBasicMaterial, Raycaster, Vector3 } from 'three'
+import { Box3, Group, MeshBasicMaterial, Raycaster, Vector3 } from 'three'
 import { Batch } from '../src/shaft/batch.ts'
 import { wasteBins, cartPivot, pivotPoint, repairShedSite as shed, shedFront, underCover, yardProps, propWalls, workCover } from '../src/shaft/repairYard.ts'
 import { garage } from './garage-fixture.mjs'
@@ -188,13 +188,12 @@ test('Маркировка сортировки занимает один уча
   }
 })
 
-test('Сорговый веник: короткая связка стеблей, широкий веер, одна текстурированная модель',()=>{
+test('Сорговый веник с длинным черенком, широким веером и одной текстурированной моделью',()=>{
   const rig=yardBroomRuntime(new MeshBasicMaterial(),0)
   assert.equal(rig.brush.children.length,1)
   const {geometry,material}=rig.brush.children[0]
-  geometry.computeBoundingBox()
-  const size=geometry.boundingBox.getSize(new Vector3())
-  assert.ok(size.x>=.25 && size.x<=.34 && size.y>=.77 && size.y<=.96 && size.z<.1)
+  const size=new Box3().setFromBufferAttribute(geometry.attributes.position).getSize(new Vector3())
+  assert.ok(size.x>=.32 && size.x<=.39 && size.y>=1.32 && size.y<=1.4 && size.z<.1)
   assert.ok(material.map && material.map.image.width>=64 && material.map.image.width<=128)
   assert.ok(geometry.index.count/3<3500)
   const yard=details(serviceCourt), [x,z]=yardProps.sweeper

@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { broomTarget,createBroom,createBroomHold,insideSweep,stepBroom,useBroom } from '../src/shaft/yardSweeping.ts'
+import { broomBalance,broomHalfWidth,broomLength,broomRadius,broomTarget,createBroom,createBroomHold,insideSweep,stepBroom,useBroom } from '../src/shaft/yardSweeping.ts'
+import { collideBroom } from '../src/shaft/broomCollision.ts'
 import { deckHeight as y,homeX,starterFloor } from '../src/shaft/starter.ts'
 
 function loaded(){const b=createBroom();b.held=true;return b}
@@ -51,6 +52,19 @@ test('charge changes range; an actual cabin wall deflects the broom',()=>{
  const intoWall=loaded()
  assert.ok(useBroom(intoWall,'throw',26,5,0,0,-1,y,undefined,1))
  assert.ok(sample(intoWall).rest.z>3.9)
+})
+
+test('After a rebound the handle and both edges of the fan clear the cabin and its equipment',()=>{
+  for(const x of [23,26,29.8])for(const z of [5,7,8])for(const pitch of [-.7,-.3,0]){
+    const b=loaded()
+    assert.ok(useBroom(b,'throw',x,z,0,0,-1,y,undefined,1,pitch))
+    const {rest}=sample(b)
+    const center={...rest,y:rest.y+broomRadius},s=Math.sin(rest.yaw),c=Math.cos(rest.yaw)
+    const handle=broomLength-broomBalance
+    assert.equal(collideBroom(center,handle*s,0,handle*c,.03),null)
+    for(const edge of [0,-broomHalfWidth,broomHalfWidth])
+      assert.equal(collideBroom(center,c*edge-s*broomBalance,0,-s*edge-c*broomBalance,.021),null)
+  }
 })
 
 test('velocity follows all three look axes, including near-vertical sky and ground',()=>{

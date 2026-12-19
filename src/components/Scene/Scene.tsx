@@ -324,6 +324,7 @@ function Shaft({
         camera.updateProjectionMatrix();
       }
       const atmosphere = weather(-view.z, view.y, time.current, reduced, view.x, 0);
+      world.updateRobot(player, input.yaw, false, reduced, false);
       world.updateBroom(player.broom, camera, time.current, false, reduced);
       world.setServiceLamp(player.serviceLamp);
       world.update(
@@ -555,8 +556,11 @@ function Shaft({
     }
     previous.current = atmosphere;
     tour.seek = false;
-    const yardPlay = mode === 'play' && layer === 0 && !picker && !restoring && treeInspection === 'outside';
-    world.updateBroom(player.broom, camera, time.current, yardPlay, reduced);
+    const firstPerson = mode === 'play' && !picker && !restoring && !diagnosing && treeInspection === 'outside' && !lanternTransit;
+    const yardPlay = firstPerson && layer === 0;
+    world.updateBroom(player.broom, camera, time.current, yardPlay, reduced, player, input);
+    world.updateRobot(player, input.yaw, firstPerson, reduced,
+      world.broomHands.visible || !!(inShaft && (gear.hasFlare || gear.drawDelay)));
     world.setServiceLamp(player.serviceLamp);
     sound.updateGridFault(camera,time.current,mode==='play' && layer===0 && !quest.gridLive,diagnosing?diagnoseAge:null);
     if (mode==='play' && quest.takeRadioCue()) sound.radioGreeting(camera,dollRadioSite);

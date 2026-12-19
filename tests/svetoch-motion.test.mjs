@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { Matrix4, PerspectiveCamera, Vector3 } from 'three'
 import { createDarkGear, stepDarkGear, flareBag, swingTime } from '../src/shaft/darkGear.ts'
 import { throwSway } from '../src/shaft/svetochMotion.ts'
+import { wrist as wristSocket } from '../src/shaft/robotManipulator.ts'
 import { createDarkGearVisual } from '../src/shaft/darkGearVisual.ts'
 import { lift, routeAt } from '../src/shaft/route.ts'
 import { lightingUniforms } from '../src/components/Scene/ps1.ts'
@@ -141,7 +142,7 @@ test('При замахе фитиль уходит за плечо и возв�
     assert.ok(Math.abs(end.y)<.94 && Math.abs(end.x)<.95,JSON.stringify(end))
     frame(1/60)
     const arm=v.root.getObjectByName('LeftForearm')
-    const wrist=hand.localToWorld(new Vector3(-.04,-.071,.014))
+    const wrist=hand.localToWorld(new Vector3(...wristSocket))
     assert.ok(arm.getWorldPosition(new Vector3()).distanceTo(wrist)<.001)
     for(let i=0;i<14;i++){
       frame()

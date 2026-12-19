@@ -110,14 +110,8 @@ function striker(m:Batch){
   drum(m,0,.011,0,0,.046,.017,enamel,steel)
   drum(m,0,.002,0,0,.036,.004,0x693931,rubber)
   for(const x of [.03,.044,.058,.072])drum(m,0,x,0,0,.043,.005,0x5f241d)
-  m.box(.085,-.035,-.028,.105,.086,.073,iron)
-  for(const x of [.047,.073,.099]){
-    m.box(x,-.027,.038,.023,.081,.026,clay)
-    m.box(x,.018,.024,.023,.023,.053,0x68362a)
-    m.box(x,-.046,.054,.021,.015,.008,rubber)
-  }
-  m.box(.133,-.025,.018,.048,.095,.074,0x763e2e)
-  drum(m,2,.132,-.05,.057,.024,.01,steel,rubber)
+  drum(m,1,.076,-.086,0,.026,.148,rubber)
+  drum(m,1,.076,-.157,0,.032,.011,clay,steel)
 }
 
 export function createDarkGearVisual(lighting:ReturnType<typeof lightingUniforms>){
@@ -134,6 +128,9 @@ export function createDarkGearVisual(lighting:ReturnType<typeof lightingUniforms
   const left=equipment(rig,'LeftManipulator',claw,true)
   const arm=equipment(rig,'LeftForearm',forearm,true)
   const cap=equipment(rig,'IgnitionCap',striker,true)
+  const grip=equipment(cap,'RightManipulator',claw,true)
+  grip.scale.x=-1
+  grip.position.set(.076,-.038,0)
   const right=equipment(rig,'RightForearm',forearm,true)
   const elbow=new Vector3(), down=new Vector3(0,-1,0)
   const stick=equipment(left,'HandLight',redStick,true)
@@ -185,7 +182,8 @@ export function createDarkGearVisual(lighting:ReturnType<typeof lightingUniforms
     animateThrow(left,cap,g,camera.aspect,t,reduced)
     right.visible=cap.visible
     if(cap.visible){
-      right.position.set(.13,-.062,.019).multiplyScalar(a).applyQuaternion(cap.quaternion).add(cap.position)
+      right.position.set(...wrist).multiply(grip.scale).add(grip.position)
+        .multiplyScalar(a).applyQuaternion(cap.quaternion).add(cap.position)
       elbow.set(.46*Math.min(1.7,camera.aspect),-.54,-.22).sub(right.position)
       right.scale.set(a,elbow.length()/.4,a)
       right.quaternion.setFromUnitVectors(down,elbow.normalize())

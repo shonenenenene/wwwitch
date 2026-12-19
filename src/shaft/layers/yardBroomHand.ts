@@ -1,13 +1,11 @@
-import { Group, Mesh, MeshBasicMaterial, Quaternion, Vector3, type Camera, type Material } from 'three'
+import { DoubleSide, Group, Mesh, MeshBasicMaterial, Quaternion, Vector3, type Camera, type Material } from 'three'
 import { Batch } from '../batch.ts'
-import { clawFingers, clawPalm, clawThumb, forearm, wrist } from '../robotManipulator.ts'
+import { clawFingers, clawPalm, clawThumb, forearm, upperArm, wrist } from '../robotManipulator.ts'
 import { deckHeight } from '../starter.ts'
 
 const down=new Vector3(0,-1,0), up=new Vector3(0,1,0)
 const palmAxis=new Vector3(0,-.064,0)
-const PalmWidth=1.19
-const stalkPoint=(y:number)=>new Vector3(.006*Math.sin(y*6)-.009*y,y,-.01*y)
-export const broomGrips={left:stalkPoint(.435),right:stalkPoint(.741)} as const
+export const broomGrips={left:new Vector3(0,.682,0),right:new Vector3(0,1.108,0)} as const
 
 // Hold the viewmodel in front of the world (as on the shaft manipulator), but
 // keep normal relative Z between straw, fingers and cuffs. In flight and on the
@@ -27,62 +25,84 @@ export function broomViewDepth(material:Material,held:{value:number}){
 export function yardBroomHands(){
   const rig=new Group()
   rig.name='BroomManipulators';rig.visible=false
-  const material=new MeshBasicMaterial({vertexColors:true,toneMapped:false,color:0xdfdbd3})
+  const material=new MeshBasicMaterial({vertexColors:true,toneMapped:false,color:0xe8ebe6,side:DoubleSide})
   broomViewDepth(material,{value:1})
-  const cameraOrigin=new Vector3(),lowerBody=new Vector3(),span=new Vector3()
+  const cameraOrigin=new Vector3(),lowerBody=new Vector3(),span=new Vector3(),bend=new Vector3()
   const roll=new Quaternion(), inverse=new Quaternion()
-  const build=(parent:Group,name:string,draw:(batch:Batch)=>void,hingeX=0)=>{
+  const build=(parent:Group,name:string,draw:(batch:Batch,open?:number)=>void,hingeX=0)=>{
     const part=new Group(),batch=new Batch()
     part.name=name;part.position.x=hingeX
     draw(batch);batch.attach(part,material)
-    ;(part.children[0] as Mesh).geometry.translate(-hingeX,0,0)
+    const mesh=part.children[0] as Mesh
+    mesh.geometry.translate(-hingeX,0,0)
+    if(hingeX){
+      const open=new Batch(),target=new Group()
+      draw(open,1);open.attach(target,material)
+      const shape=(target.children[0] as Mesh).geometry
+      shape.translate(-hingeX,0,0)
+      mesh.geometry.morphAttributes.position=[shape.attributes.position]
+      mesh.updateMorphTargets()
+    }
     parent.add(part)
     return part
   }
   const arms=(['left','right'] as const).map((side,index)=>{
     const label=index ? 'Right' : 'Left',sign=index ? 1 : -1
     const grip=new Group()
-    grip.name='BroomGrip'+label;grip.scale.set(-sign*PalmWidth,1,PalmWidth)
+    grip.name='BroomGrip'+label;grip.scale.x=-sign
     rig.add(grip)
     build(grip,'BroomPalm'+label,clawPalm)
     const fingers=build(grip,'BroomFingers'+label,clawFingers,-.043)
     const thumb=build(grip,'BroomThumb'+label,clawThumb,-.044)
     const arm=build(rig,'BroomForearm'+label,forearm)
-    return {grip,fingers,thumb,arm,sign,axis:broomGrips[side],point:new Vector3(),orientation:new Quaternion(),
+    const upper=build(rig,'BroomElbow'+label,upperArm)
+    const fingerCurl=(fingers.children[0] as Mesh).morphTargetInfluences!
+    const thumbCurl=(thumb.children[0] as Mesh).morphTargetInfluences!
+    return {grip,fingers,thumb,fingerCurl,thumbCurl,arm,upper,sign,axis:broomGrips[side],point:new Vector3(),orientation:new Quaternion(),
       releasePoint:new Vector3(),releaseRotation:new Quaternion()}
   })
   let aspect=1
+  function extend(link:Group,target:Vector3,camera:Camera){
+    span.subVectors(target,link.position).applyQuaternion(inverse)
+    link.scale.y=Math.max(.001,span.length())/.4
+    link.quaternion.setFromUnitVectors(down,span.normalize()).premultiply(camera.quaternion)
+  }
   function pose(a:typeof arms[number],camera:Camera,open:number){
-    const {grip,fingers,thumb,arm,point,orientation,sign}=a
+    const {grip,fingers,thumb,arm,upper,point,orientation,sign}=a
     grip.quaternion.copy(orientation)
     grip.position.copy(palmAxis).applyQuaternion(orientation).negate().add(point)
-    fingers.rotation.y=-.83*open
-    thumb.rotation.y=.56*open
-    arm.position.set(-sign*PalmWidth*wrist[0],wrist[1],PalmWidth*wrist[2]).applyQuaternion(orientation).add(grip.position)
-    // Each elbow extends to its own edge of the frame. Only the wrist moves
-    // with the stalks, so both hands stay attached even under a fast camera turn.
-    // The forward (left) arm exits closer to the body than the rear
-    // arm, keeping its cuff below rather than across the straw fan.
-    const elbowX=sign*(sign<0 ? .18*Math.min(aspect,1.58)+.025 : .37*Math.min(aspect,1.58)+.078)
-    lowerBody.set(elbowX,sign<0 ? -.57 : -.49,-.18).applyQuaternion(camera.quaternion).add(cameraOrigin)
-    span.copy(lowerBody).sub(arm.position)
-    arm.scale.set(1,Math.max(.001,span.length())/.4,1)
-    arm.quaternion.setFromUnitVectors(down,span.normalize())
+    a.fingerCurl[0]=open
+    a.thumbCurl[0]=Math.min(1,open*1.35)
+    fingers.rotation.y=.44*open
+    thumb.rotation.y=-.26*open
+    arm.position.set(-sign*wrist[0],wrist[1],wrist[2]).applyQuaternion(orientation).add(grip.position)
+    // The elbow bends down and out as the wrist reaches for the deck.
+    // Solve in camera axes so the wrist hardware cannot flip when looking down.
+    const elbowX=sign*(sign<0 ? .21*Math.min(aspect,1.58)+.038 : .26*Math.min(aspect,1.58)+.078)
+    lowerBody.set(elbowX,sign<0 ? -.59 : -.52,-.32).applyQuaternion(camera.quaternion).add(cameraOrigin)
+    const distance=lowerBody.distanceTo(arm.position)
+    const reach=Math.min(1,Math.max(0,(distance-.5)/.43))
+    bend.set(sign*.095,-.117,.02).applyQuaternion(camera.quaternion)
+    upper.position.lerpVectors(arm.position,lowerBody,1-.49*reach).addScaledVector(bend,reach)
+    extend(arm,upper.position,camera)
+    upper.visible=reach>.01
+    if(upper.visible)extend(upper,lowerBody,camera)
   }
   function origin(camera:Camera){
     cameraOrigin.set(camera.position.x,camera.position.y-deckHeight,camera.position.z)
+    inverse.copy(camera.quaternion).invert()
   }
   function hold(camera:Camera,position:Vector3,rotation:Quaternion,viewAspect:number,open=0){
     aspect=viewAspect;origin(camera)
     for(const a of arms){
       a.point.copy(a.axis).applyQuaternion(rotation).add(position)
-      a.orientation.copy(rotation).multiply(roll.setFromAxisAngle(up,a.sign*-.24))
-      pose(a,camera,open)
+      a.orientation.copy(rotation).multiply(roll.setFromAxisAngle(up,a.sign<0?.79:-.07))
+      pose(a,camera,Math.min(1,open*(a.sign<0?1.32:1)))
     }
     rig.visible=true
   }
   function release(camera:Camera){
-    origin(camera);inverse.copy(camera.quaternion).invert()
+    origin(camera)
     for(const a of arms){
       a.releasePoint.copy(a.point).sub(cameraOrigin).applyQuaternion(inverse)
       a.releaseRotation.copy(inverse).multiply(a.orientation)
@@ -90,16 +110,16 @@ export function yardBroomHands(){
   }
   function recoil(camera:Camera,p:number,charged:boolean){
     origin(camera)
-    const punch=Math.sin(Math.PI*Math.min(1,p*2.35))
     for(const a of arms){
+      const punch=Math.sin(Math.PI*Math.min(1,p*(a.sign<0?1.88:1.55)))
       a.point.copy(a.releasePoint)
-      a.point.x+=a.sign*(.08*punch+.20*p*p)
-      a.point.y+=(charged ? .104 : .027)*punch-.74*p*p
-      a.point.z-=(charged ? .24 : .095)*punch
+      a.point.x+=a.sign*(.064*punch+.19*p*p)
+      a.point.y+=(charged ? (a.sign<0?.035:.105) : -.056)*punch-1.08*p*p
+      a.point.z-=(charged ? (a.sign<0?.13:.31) : .095)*punch
       a.point.applyQuaternion(camera.quaternion).add(cameraOrigin)
       a.orientation.copy(camera.quaternion).multiply(a.releaseRotation)
         .multiply(roll.setFromAxisAngle(up,a.sign*-.56*Math.sin(p*Math.PI)))
-      pose(a,camera,Math.min(1,.26+p*3.1))
+      pose(a,camera,Math.min(1,(a.sign<0?.65:.48)+p*3.1))
     }
     rig.visible=p<1
   }

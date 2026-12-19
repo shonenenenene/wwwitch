@@ -63,6 +63,7 @@ const shedWalls: YardBox[] = [
   shed.bench,
   toolCase, ...Object.values(sideBenches),
 ]
+export const engineerSeat=[...pivotPoint(seatPivot,seatPivot.x,seatPivot.z+.43),.63,.55,seatPivot.yaw] as const
 export const propWalls = [
   [...yardProps.seat,seatPivot.yaw],
   [...yardProps.diagnostics,cartPivot.yaw],
@@ -71,6 +72,7 @@ export const propWalls = [
   ...wasteBins,
   [...yardProps.compressor,machineYaw.compressor],
   [...yardProps.auger,machineYaw.auger],
+  engineerSeat,
 ]
 export const yardWalls = [
   ...shedWalls.map(([x,z,w,d])=>[...pivotPoint(shed,x,z),w,d,shed.yaw]),

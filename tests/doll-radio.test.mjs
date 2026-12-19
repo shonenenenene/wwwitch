@@ -6,11 +6,11 @@ import { dollMouthSeams, dollMouthShader } from '../src/shaft/layers/dollPorcela
 import { dollRadioSite, dollSite, serviceFloorHeight } from '../src/shaft/serviceWalk.ts'
 import { readFileSync } from 'node:fs'
 
-test('two narrow downward seams sit on the painted lip corners only',()=>{
+test('two narrow downward seams run from the painted lip corners to the chin',()=>{
   assert.equal(dollMouthSeams.length,2)
   for(const [a,b,c] of dollMouthSeams){
     assert.ok(a[1]>191 && a[1]<200 && Math.abs(a[0]-129)>25 && Math.abs(a[0]-129)<33)
-    assert.ok(a[1]<b[1] && b[1]<c[1] && c[1]<=216)
+    assert.ok(a[1]<b[1] && b[1]<c[1] && c[1]>=246 && c[1]<=253)
     assert.ok(Math.max(Math.abs(a[0]-b[0]),Math.abs(a[0]-c[0]))<=5)
     assert.ok(dollMouthShader.includes(`vec2(${a[0]}.,${a[1]}.)`))
   }

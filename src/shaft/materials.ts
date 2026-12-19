@@ -14,6 +14,8 @@ import { shaftConcretePixels } from './shaftConcrete'
 import { applyMonitorPower } from './cabin/electronics'
 import { applyDawnDamMist } from './layers/dawnDamMist'
 import porcelainUrl from './layers/porcelain.jpg?inline'
+import engineerUrl from './layers/engineer-face.jpg?inline'
+import { spidrwalkAtlas } from './layers/spidrwalkAtlas'
 import { dollMouthShader } from './layers/dollPorcelain'
 
 function surface(size: number) {
@@ -199,6 +201,16 @@ function shiftDesktop() {
 
 export function makeMaterials() {
   const lighting = lightingUniforms()
+  const footwear = surface(512)
+  spidrwalkAtlas(footwear)
+  const engineerShoes = material(lighting,footwear,true)
+  engineerShoes.side = DoubleSide
+  const engineerFace = material(lighting)
+  engineerFace.map = new TextureLoader().load(engineerUrl)
+  applyPS1TextureFiltering(engineerFace.map)
+  engineerFace.map.colorSpace = SRGBColorSpace
+  engineerFace.map.generateMipmaps = true
+  engineerFace.map.minFilter = NearestMipmapLinearFilter
   const porcelain = material(lighting)
   const atlas = new TextureLoader().load(porcelainUrl)
   applyPS1TextureFiltering(atlas)
@@ -246,7 +258,7 @@ export function makeMaterials() {
   const terminal=material(lighting,screen)
   applyMonitorPower(terminal,lighting.yardVoltage)
   return {
-    lighting, leaves, canvas, porcelain, terminal, plain: material(lighting), stone: material(lighting, concreteSurface(), true),
+    lighting, leaves, canvas, porcelain, engineerFace, engineerShoes, terminal, plain: material(lighting), stone: material(lighting, concreteSurface(), true),
     shaftConcrete: material(lighting,shaftSurface,true),
     castConcrete, damConcrete, damSteel,
     numbers: [station04, '02', '03'].map(n => stencil(lighting, n)),

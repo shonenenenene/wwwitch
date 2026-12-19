@@ -25,6 +25,8 @@ import type { TreeCart } from './treeCart'
 import { yardBonsai, mountSpecimenBus } from './layers/yardBonsai'
 import { diagnosticCart } from './layers/rearYardProps'
 import { mountScarf, salvageBench } from './layers/salvageBench'
+import { seatedEngineer } from './layers/engineer'
+import { playerRobot } from './playerRobot'
 import { cartTools, looseTools } from './layers/looseTools'
 import { livedInYard, teaBreak } from './layers/yardDetails'
 import { cartPivot, repairShedSite, seatPivot, yardTree, pivotPoint, type Pivot } from './repairYard'
@@ -113,6 +115,8 @@ function path(kit: Kit, start: number, stop: number) {
 export function buildShaft(atlas: CabinAtlas, model: Garage, room: BufferGeometry) {
   const root = new Group()
   const mats = makeMaterials()
+  const robot=playerRobot(mats.plain)
+  root.add(robot.root)
   const screen = new Batch()
   const paper = new Texture(atlas.paper)
   const cabin = trailer(screen, mats.lighting, atlas.surfaces, room, paper)
@@ -192,6 +196,9 @@ export function buildShaft(atlas: CabinAtlas, model: Garage, room: BufferGeometr
     teaBreak(kit)
   })
   const updateScarf=mountScarf(bench,tail,mats.plain)
+  const engineer=seatedEngineer(mats.plain,mats.engineerFace,mats.engineerShoes)
+  engineer.root.position.set(seatPivot.x,0,seatPivot.z)
+  bench.add(engineer.root)
   const fittings=new Batch()
   const wind=yardWind(fittings,mats.plain,mats.leaves,mats.canvas)
   const localLenses=new Batch(),lensFinish=mats.plain.clone()
@@ -252,7 +259,9 @@ export function buildShaft(atlas: CabinAtlas, model: Garage, room: BufferGeometr
   root.add(sky, ...beacons, motes, water.root,arc.mesh,stormSpan.mesh)
   return {
     root,
+    updateRobot: robot.update,
     updateBroom: litter.broomFrame,
+    broomHands: litter.broomHands,
     setServiceLamp(on:boolean) { serviceLamp=on },
     setGridPower: grid.set,
     setFeederFocus: corona.setFocus,
@@ -288,6 +297,7 @@ export function buildShaft(atlas: CabinAtlas, model: Garage, room: BufferGeometr
         clock.mesh.visible=voltage>.5
         moveTree(cart)
         updateScarf(time,reduced)
+        engineer.update(time,reduced)
         const payout=wind.update(time,reduced,cart)
         turnReel(payout)
         litter.update(time,reduced)

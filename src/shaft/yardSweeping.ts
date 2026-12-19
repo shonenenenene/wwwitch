@@ -3,13 +3,19 @@ import { deckHeight, homeX, homeZ, starterFloor, starterHeight } from './starter
 import { clearCabinReach } from './home.ts'
 import { descent,serviceFloorHeight } from './serviceWalk.ts'
 import { courtyardWalls } from './route.ts'
-import { broomGround,collideBroom,type CartLocation } from './broomCollision.ts'
+import { broomGround,collideBroom,landingClearance,type CartLocation } from './broomCollision.ts'
 
-export const broomReach=1.9
+export const broomReach=1.3
+export const broomHalfWidth=.174
+export const broomBalance=.535
+export const broomLength=1.38
+export const broomRadius=.055
+export const sweepSpan=.432
+export const sweepStart=.19,sweepEnd=.73
 export const broomGravity=15
-export const broomStrokeSeconds=.53
+export const broomStrokeSeconds=.61
 export type SweepDirection=-1|1
-export type BroomRest={x:number;y:number;z:number;yaw:number}
+export type BroomRest={x:number;y:number;z:number;yaw:number;balanced?:boolean}
 export type BroomFlight=BroomRest & {vx:number;vy:number;vz:number;spin:number;roll:number;age:number;pitch:number;settling:number;support:number|null}
 export const broomHoldMs=820
 const tapMs=245
@@ -71,25 +77,24 @@ export function useBroom(b:BroomState,target:BroomAction|'sweep'|'throw',x:numbe
   if(target==='throw'){
     if(!b.held || !onGround(x,z,y))return false
     const amount=cap(strength),floor=ground(x,z)!
-    // The local hand socket follows YXZ camera pitch and yaw. The draw-to-release
-    // animation is blended separately; the collision sweep starts at this tip.
+    // The flight tracks the balance point, between the heavy straw and hands.
     const c=Math.cos(yaw),s=Math.sin(yaw),ct=Math.cos(pitch),st=Math.sin(pitch)
     const forward=.95*ct-.44*st,ox=-.31*c-forward*s,oz=.31*s-forward*c
     const vertical=.95*st-.44*ct
     const eye={x,y:floor+1.7,z}
-    const near=collideBroom(eye,ox,vertical,oz,.055,cart)
+    const near=collideBroom(eye,ox,vertical,oz,broomRadius,cart)
     const path=near?Math.max(0,near.t-.035):1
     const speed=4.2+amount*6.8
     b.flight={x:x+ox*path,y:eye.y+vertical*path,z:z+oz*path,yaw,pitch,age:0,
-      vx:-s*ct*speed,vy:st*speed,vz:-c*ct*speed,spin:0,roll:2.2+amount*7.3,settling:0,support:null}
+      vx:-s*ct*speed,vy:st*speed,vz:-c*ct*speed,spin:0,roll:3.4+amount*6.3,settling:0,support:null}
     b.held=false;b.charge=0;b.readyAt=-Infinity
     return true
   }
   if(target==='sweep'){
     if(!b.held || b.charge>0 || now<b.readyAt || !onGround(x,z,y))return false
     b.readyAt=now+broomStrokeSeconds*1000
-    b.strokes++;b.direction=direction;b.x=x;b.y=y;b.z=z;b.yaw=yaw
-    b.sweepAt=sweepGround(x,y,z,yaw,pitch,cart)
+    b.strokes++;b.direction=direction
+    aimStroke(b,x,y,z,yaw,pitch,cart)
     return true
   }
   if(broomTarget(b,x,z,true,y)!==target)return false
@@ -102,13 +107,45 @@ export function useBroom(b:BroomState,target:BroomAction|'sweep'|'throw',x:numbe
   return true
 }
 
+// At rest the centre may be clear while the handle crosses a wall. Check
+// the shaft and the fan once at landing, trying the smallest turns first.
+function landing(f:BroomFlight,y:number,cart?:CartLocation):BroomRest{
+  const best={x:f.x,y,z:f.z,yaw:f.yaw,balanced:true}
+  const center={x:f.x,y:f.y,z:f.z},handle=broomLength-broomBalance
+  const space=landingClearance(f,handle+.22,cart)
+  let clearance=-1
+  // In a narrow corner, allow a final short slide on the same level.
+  for(let j=0;j<=24;j++){
+    if(j){
+      const shift=.05*Math.ceil(j/8)
+      const dx=shift*Math.sin(j*Math.PI/4),dz=shift*Math.cos(j*Math.PI/4)
+      center.x=f.x+dx;center.z=f.z+dz
+      if(broomGround(center.x,center.z)!==y || space(f,dx,dz,broomRadius)<1)continue
+    }
+    for(let i=0;i<48;i++){
+      const yaw=f.yaw+(i%2 ? i+1 : -i)*Math.PI/48
+      const s=Math.sin(yaw),c=Math.cos(yaw)
+      let free=space(center,s*handle,c*handle,.03)
+      for(const edge of [0,-broomHalfWidth,broomHalfWidth]){
+        if(free<=clearance)break
+        free=Math.min(free,space(center,c*edge-s*broomBalance,-s*edge-c*broomBalance,.021))
+      }
+      if(free>clearance){
+        best.x=center.x;best.z=center.z;best.yaw=yaw;clearance=free
+        if(free===1)return best
+      }
+    }
+  }
+  return best
+}
+
 // High throws pass above the rails; low throws meet the actual posts, bars
 // and finite slab edges. Retain the single physical item unless it falls
 // below all reachable geometry.
 export function stepBroom(b:BroomState,dt:number,cart?:CartLocation){
   const f=b.flight
   if(!f || !(dt>0))return
-  const span=Math.min(.25,dt),n=Math.ceil(span*120),h=span/n, r=.055
+  const span=Math.min(.25,dt),n=Math.ceil(span*120),h=span/n, r=broomRadius
   for(let i=0;i<n;i++){
     f.vy-=broomGravity*h
     let time=h
@@ -132,7 +169,7 @@ export function stepBroom(b:BroomState,dt:number,cart?:CartLocation){
         // Settle without translating the grip through the floor. Rest points on
         // reachable furniture can be picked up too; they don't jump to the rack.
         if(f.settling>.12&&Math.hypot(f.vx,f.vz)<.17){
-          b.drop={x:f.x,y:base!==null&&Math.abs(base+r-f.y)<.045?base:f.y-r,z:f.z,yaw:f.yaw}
+          b.drop=landing(f,base!==null&&Math.abs(base+r-f.y)<.045?base:f.y-r,cart)
           b.flight=null;return
         }
         // Spend the surviving horizontal displacement under friction between contacts.
@@ -155,14 +192,16 @@ export function stepBroom(b:BroomState,dt:number,cart?:CartLocation){
   }
 }
 
-function sweepGround(x:number,y:number,z:number,yaw:number,pitch:number,cart?:CartLocation){
-  if(pitch>-.35)return null
+export function aimStroke(b:BroomState,x:number,y:number,z:number,yaw:number,pitch:number,cart?:CartLocation){
+  b.x=x;b.y=y;b.z=z;b.yaw=yaw;b.sweepAt=null
+  if(pitch>-.75 || !onGround(x,z,y))return
   const plane=Math.cos(pitch)*2.46,dx=-Math.sin(yaw)*plane,dz=-Math.cos(yaw)*plane
   const eye={x,y:y+1.7,z}
   const hit=collideBroom(eye,dx,Math.sin(pitch)*2.46,dz,0,cart)
-  if(!hit||hit.ny!==1)return null
+  if(!hit||hit.ny!==1)return
   const floor=broomGround(x+dx*hit.t,z+dz*hit.t)
-  return floor!==null&&Math.abs(floor-y)<.55 ? plane*hit.t : null
+  if(floor!==null && Math.abs(floor-y)<.28 && Math.abs(eye.y+Math.sin(pitch)*2.46*hit.t-floor)<.03)
+    b.sweepAt=Math.max(.36,Math.min(1.18,plane*hit.t))
 }
 
 export function createBroomHold(){
@@ -192,11 +231,23 @@ export function createBroomHold(){
   }
 }
 
-// A wide, short fan in front of the player. Cannot clean through the house or behind the player.
-export function insideSweep(b:BroomState,x:number,z:number){
+export function sweepSide(progress:number,direction:SweepDirection){
+  const t=cap((progress-sweepStart)/(sweepEnd-sweepStart))
+  return direction*sweepSpan*(2*t*t*(3-2*t)-1)
+}
+export function sweepFront(distance:number,side:number){
+  return distance-.075*(side/sweepSpan)**2
+}
+
+// Sweep the working edge between successive samples, including the margin
+// of the wrapper/can. A skipped frame cannot leave holes in the stroke.
+export function insideSweep(b:BroomState,x:number,z:number,from=-sweepSpan,to=sweepSpan,cart?:CartLocation){
+  if(b.sweepAt===null)return false
   const dx=x-b.x,dz=z-b.z
   const front=-Math.sin(b.yaw)*dx-Math.cos(b.yaw)*dz
   const side=Math.cos(b.yaw)*dx-Math.sin(b.yaw)*dz
-  return b.sweepAt!==null && Math.abs(front-b.sweepAt)<.96 && front>-.12 && front<broomReach && Math.abs(side)<.68+.26*Math.max(0,front) &&
-    dx*dx+dz*dz<broomReach*broomReach && Math.abs(b.y-starterHeight(x,z))<.55 && clearCabinReach(b.x,b.z,x,z)
+  const nearest=Math.max(Math.min(from,to),Math.min(Math.max(from,to),side))
+  if(Math.abs(side-nearest)>broomHalfWidth+.038 || Math.abs(front-sweepFront(b.sweepAt,nearest))>.144 ||
+    front<=0 || dx*dx+dz*dz>broomReach*broomReach || Math.abs(b.y-starterHeight(x,z))>.14)return false
+  return clearCabinReach(b.x,b.z,x,z) && !collideBroom({x:b.x,y:b.y+.12,z:b.z},dx,0,dz,.026,cart)
 }
