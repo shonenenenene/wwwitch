@@ -9,7 +9,7 @@ import { deckHeight } from '../src/shaft/starter.ts'
 import { createBroom } from '../src/shaft/yardSweeping.ts'
 const local=(x,z)=>pivotPoint(shed,x,z,true)
 test('more scattered debris stays on clear portions of the yard and does not populate the cabin',()=>{
- assert.ok(groundPieces.length>=85 && groundPieces.length<=116)
+ assert.ok(groundPieces.length>=150 && groundPieces.length<=165)
  assert.ok(groundPieces.every(({x,z})=>clearDebrisSite(x,z,.13)))
 })
 test('entrance gust moves wrappers through the real doorway to safe garage floor',()=>{

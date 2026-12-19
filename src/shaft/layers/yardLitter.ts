@@ -1,3 +1,4 @@
+import { packageFinish,packageGeometry,packageSizes,packageUv,softPrints } from './yardPackages.ts'
 import { garageLitterFinish } from './garageLightField.ts'
 import { garageScraps,garageScrapAt,garageScrapSurface } from './garageLitter.ts'
 import { debrisCount,yardDebris } from './yardDebris.ts'
@@ -77,36 +78,7 @@ export function ribbonAt(i:number,p:number,time:number,out:XYZ,still=false) {
 }
 
 // Смятые банки и сломанная кассета: то, что ветер уже пригнал к стенам.
-function groundedLitter(m:Batch,which:number) {
-  function can(x:number,z:number,angle:number,tint:number){
-    const c=Math.cos(angle),s=Math.sin(angle)
-    const ring=(i:number,side:number,r:number):XYZ=>{
-      const a=i/12*Math.PI*2
-      const u=side*.067+.009*Math.sin(a*2+side)
-      const v=Math.cos(a)*r*(.8+.2*Math.abs(Math.sin(a+side)))
-      return [x+c*u-s*v,.027+Math.sin(a)*r*.69,z+s*u+c*v]
-    }
-    const middle=(i:number):XYZ=>{
-      const a=ring(i,-1,.035),b=ring(i,1,.031),pinch=i%12%5===1 ? .61 : 1
-      return [x+(a[0]+b[0]-2*x)*pinch*.5,.027+((a[1]+b[1])*.5-.027)*pinch,z+(a[2]+b[2]-2*z)*pinch*.5]
-    }
-    for(let i=0;i<12;i++){
-      const left=ring(i,-1,.035),next=ring(i+1,-1,.035)
-      const right=ring(i,1,.031),edge=ring(i+1,1,.031)
-      const fold=middle(i),fnext=middle(i+1)
-      m.quad(left,fold,fnext,next,i%4===0 ? 0x998e73 : tint)
-      m.quad(fold,right,edge,fnext,i%3 ? tint : 0xaaa18d)
-      for(const side of [-1,1]){
-        const a=ring(i,side,side<0 ? .035 : .031),b=ring(i+1,side,side<0 ? .035 : .031)
-        m.beam(a,b,.0025,0xa59c82)
-        const center:XYZ=[x+c*side*.067,.027,z+s*side*.067]
-        m.planarTriangle(side<0 ? a : b,side<0 ? b : a,center,0x77766b,1)
-      }
-    }
-  }
-  if(which===3){can(0,0,0,0x885742);return}
-  if(which===0){can(21.49,-4.48,-.83,0x765043);return}
-  if(which===1){can(31.99,4.27,.37,0x626e64);return}
+function cassette(m:Batch) {
   m.box(31.73,.014,4.46,.11,.027,.071,0x3c3b32)
   m.box(31.731,.029,4.463,.098,.007,.047,0x7d7765)
   for(const x of [31.705,31.755])drum(m,1,x,.035,4.466,.013,.008,0x43483f,0x89857a)
@@ -115,6 +87,7 @@ function groundedLitter(m:Batch,which:number) {
 export function yardLitter(material:Material,homeLight?:{value:number}) {
   const litterFinish=homeLight?garageLitterFinish(material,homeLight):material
   // Две стороны, складки и цветные края в одном меше на существующем материале.
+  const photo=packageFinish(litterFinish)
   const slots=ribbonsStart+ribbons.length, rows=8, cols=4
   const stride=(rows+1)*cols
   const pos=new Float32BufferAttribute(new Float32Array(slots*stride*3),3).setUsage(DynamicDrawUsage)
@@ -123,16 +96,17 @@ export function yardLitter(material:Material,homeLight?:{value:number}) {
   for(let n=0;n<slots;n++){
     const c=n<fallout.length ? fallout[n].color :
       n<garageLitterStart ? scraps[n-fallout.length][4] : n<ribbonsStart ? garageScraps[n-garageLitterStart].color : ribbons[n-ribbonsStart].color
-    color.setHex(c)
+    const sheet=n<ribbonsStart,tile=softPrints[(n*7+3)%softPrints.length]
+    color.setHex(sheet?0xf0ece4:c)
     for(let i=0;i<=rows;i++) for(let j=0;j<cols;j++){
-      const label=j===2 && i>=2 && i<=4 && n%3===0 && n<ribbonsStart
-      const garageFoil=n>=garageLitterStart && n<ribbonsStart && (i===1 || i===7 || (j===2 && i===4))
-      const shade=garageFoil ? 1.62 : label ? 1.77 : j===0 || j===3 ? .83 : (.88+.29*Math.sin(n+i*.9+j))
+      const shade=j===0||j===3?.79:.90+.11*Math.sin(n+i*.9+j)
       colors.push(color.r*shade,color.g*shade,color.b*shade)
-      uv.push(j/(cols-1),i/rows)
+      uv.push(...(sheet?packageUv(tile,j/(cols-1),i/rows):[-1,-1]))
       if(i===rows || j===cols-1) continue
       const a=n*stride+i*cols+j,b=a+1,c=a+cols,d=c+1
-      indices.push(a,b,d,a,d,c,a,d,b,a,c,d)
+      // The shared photo material is double-sided: a second, reversed
+      // triangle pair here would shade each fluttering sheet twice.
+      indices.push(a,b,d,a,d,c)
     }
   }
   const geo=new BufferGeometry()
@@ -141,19 +115,27 @@ export function yardLitter(material:Material,homeLight?:{value:number}) {
   geo.setAttribute('uv',new Float32BufferAttribute(uv,2))
   geo.setIndex(indices)
   geo.boundingSphere=new Sphere(new Vector3(25,11,-1.2),22)
-  const mesh=new Mesh(geo,litterFinish)
+  const mesh=new Mesh(geo,photo)
   mesh.name='CourtyardWindLitter'
   const looseProps=[[21.49,-4.48],[31.99,4.27],[31.73,4.46]].map(([x,z],i)=>{
-    const holder=new Group(), batch=new Batch()
-    groundedLitter(batch,i); batch.attach(holder,litterFinish)
-    for(const obj of holder.children)if(obj instanceof Mesh)obj.geometry.translate(-x,0,-z)
+    const holder=new Group()
+    if(i===2){
+      const batch=new Batch();cassette(batch);batch.attach(holder,litterFinish)
+      for(const obj of holder.children)if(obj instanceof Mesh)obj.geometry.translate(-x,0,-z)
+    }else{
+      // The two old hand-placed cans remain separate physical props, but
+      // now share their artwork/lighting with the rest of the drink cans.
+      const tile=i===0?19:22,g=packageGeometry(9),v=g.attributes.uv
+      for(let j=0;j<v.count;j++){const u=v.getX(j);v.setXY(j,...packageUv(u>=2?24:tile,u>=2?u-2:u,v.getY(j)))}
+      const item=new Mesh(g,photo);const [w,h,d]=packageSizes[tile];item.scale.set(w,h,d);item.rotation.y=i?.37:-.83;holder.add(item)
+    }
     holder.name='SweepableSalvage'+i; holder.position.set(x,0,z);mesh.add(holder)
     return {holder,x,z}
   })
   const base=ribbonsStart+looseProps.length
   const rig=yardBroomRuntime(material,base+debrisCount)
   mesh.add(rig.brush,rig.spare,rig.hand)
-  const debris=yardDebris(mesh,litterFinish,rig,base,m=>groundedLitter(m,3)),toolAir=yardToolAir(mesh)
+  const debris=yardDebris(mesh,litterFinish,photo,rig,base),toolAir=yardToolAir(mesh)
   const center:XYZ=[0,0,0]
   const collapsed=new Uint8Array(slots)
   function parcel(n:number,x:number,y:number,z:number,size:number,yaw:number,flip:number,air:number,time:number,falling=false) {

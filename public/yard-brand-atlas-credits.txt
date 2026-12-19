@@ -1,0 +1,75 @@
+WWWITCH — стартовый участок / узнаваемый бытовой мусор
+
+24 фототекстуры упаковок + 1 техническая ячейка. Изображения обрезаны по лицевой стороне, немного состарены и приглушены для окружения игры. Все логотипы и исходные изображения принадлежат их правообладателям. Здесь задокументировано происхождение изображений; список не является лицензией на коммерческую публикацию. Проверить права на продуктовые фотографии и оформление перед публикацией.
+
+1024 × 512 WebP, 8 × 4 ячейки, лицевая область 120 × 120, выпуск цвета 4 px. Порядок: слева направо, сверху вниз. Неиспользуемые ячейки после №24 зарезервированы.
+
+00 Orbit https://catalog-cdn.detmir.st/media/gIVHtJMtaWh6Yesqnax350gYsyU7TSMEd23iozD9pqU%3D.webp?preset=site_product_gallery_r1500
+
+01 Orion Choco Pie https://coffeespace.ru/upload/iblock/cf9/jek2k039jp34ixryo6ibkgl1d28b7lsw.jpg
+
+02 Троекурово https://yastatic.net/avatars/get-grocery-goods/2750890/92bc5198-da4f-4ec9-b2b8-00e87b7fd058/464x464-webp
+
+03 LifeLine Intellectual арбуз–яблоко https://cdn.metro-cc.ru/ru/ru_pim_178178001001_01.png
+
+04 Chupa Chups Strawberry & Cream https://cdn.sanity.io/images/e4jxgyeh/production/2b105b3ea03a0e45f40e6835b915cbdba6d9553d-1024x1024.png
+
+05 Funko Pop! Marvel Spider-Man https://www.sportsdirect.com/images/imgzoom/92/92582990_xxl_a1.jpg
+
+06 Snickers
+    Page: https://e-utenosprekyba.lt/sokoladinis-batonelis-snickers-50g
+    Image: https://e-utenosprekyba.lt/cache/images/products/0/1710/snick-1737110662-625x625_0.jpg
+
+07 Twix
+    Page: https://www.coles.com.au/product/twix-milk-chocolate-bar-with-caramel-biscuit-50g-6029901
+    Image: https://cdn.productimages.coles.com.au/productimages/6/6029901.jpg
+
+08 KitKat
+    Page: https://www.talabat.com/egypt/talabat-mart/product/kitkat-4-finger-chocolate-365g/s/914583
+    Image: https://talabat.dhmedia.io/image/product-information-management/6908dc6674f957ac5543d558.png
+
+09 Bounty
+    Page: https://candylo.shop/products/bounty-milk-chocolate-24x57g
+    Image: https://candylo.shop/cdn/shop/products/1855be43a77a71a8ca0451bc8cb404ce774f9e159e3856df0023f80fd0520050.png?v=1699337206
+
+10 Mars
+    Page: https://www.ah.nl/producten/product/wi174153/mars-reep-single
+    Image: https://static.ah.nl/dam/product/AHI_3770704d6457703552344f39647174695661356a4677?fileType=binary&rendition=800x800_JPG_Q90&revLabel=1
+
+11 Kinder Bueno
+    Page: https://www.tesco.com/shop/en-GB/products/254734606
+    Image: https://digitalcontent.api.tesco.com/v2/media/ghs/fa9332d1-bada-41fb-838a-07c7162dedcb/f1b69e26-1113-4b65-86ed-191d91a1305c_1373617104.jpeg
+
+12 M&M’s
+    Page: https://scop.com.sa/en/products/%D8%A7%D9%85-%D8%A7%D9%86%D8%AF-%D8%A7%D9%85%D8%B2-%D8%B4%D9%88%D9%83%D9%88%D9%84%D8%A7%D8%AA%D9%87
+    Image: https://media.zid.store/3a29f4e9-11d0-49ab-af57-2071ce78e908/19d61958-0d87-4018-bfab-8174f418f342.jpg
+
+13 Skittles
+    Page: https://exportsfromfinland.com/products/skittles-makeisrakeet-38g-fruits
+    Image: https://exportsfromfinland.com/cdn/shop/files/05000159376655_H1N1_R.jpg?v=1756676956
+
+14 Lay’s Classic
+    Page: https://www.walmart.com/ip/Lay-s-Classic-Potato-Chips-1-oz-50-ct/898197615
+    Image: https://i5.walmartimages.com/asr/86fa0291-2ba5-4731-8dd3-c6f2af72d692_1.e26172325a26f1f41f679b8d1686e548.jpeg
+
+15 Cheetos Crunchy https://m.media-amazon.com/images/I/81OGAdnGpvL.jpg
+
+16 TUC
+    Page: https://www.fecske.sk/krekry-tuc-original-100g
+    Image: https://www.lamitec.sk/_site_media/com_eshop/mod_product/img_l/PT/PT820002.jpg?mtime=1607005978
+
+17 Oreo Original https://media.takealot.com/covers_images/2bc5640678074c989d717bb782674857/s-zoom.file
+
+18 Alpen Gold Молочный https://vostoktea.ru/assets/images/products/20816/small/21486.jpg
+
+19 Coca-Cola Original https://www.cocacolaep.com/assets/Uploads/key-statistics/330ML-CAN.png
+
+20 Fanta Orange https://www.ocado.com/images-v3/eafa5127-d256-497b-9609-4869092accd6/55427c2c-b022-4220-bae8-a1f85d85283d/1120x1120.jpg
+
+21 Sprite https://www.coca-cola.com/content/dam/onexp/mk/al/brands/sprite/nm_sprite_prod_can_750x750_v1.jpg
+
+22 Red Bull https://bf1af2.akinoncloudcdn.com/products/2025/11/13/63537/c8ef2c26-d1c1-4669-9ea3-059ff253c6e5_size3840_cropCenter.jpg
+
+23 Pepsi https://cdn.api.lenta.com/resample/webp/900x900/photo/14105/f70a8794-3a03-4f05-9a54-ccef3b105454.png
+
+24 Procedural oxidized metal, no photo.
