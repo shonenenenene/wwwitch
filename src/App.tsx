@@ -9,9 +9,10 @@ import { ActionGesture } from './shaft/ActionGesture'
 import { toggleCart } from './shaft/treeCart'
 import { createLanternTravel, returnToTower } from './shaft/returnLantern'
 import { yardAction } from './shaft/yardActions'
-import { aimedYardAction } from './shaft/robotScanner'
-import { createIntroQuest, questYardAction } from './shaft/introQuest'
-import { broomTarget,createBroomHold,useBroom, type SweepDirection } from './shaft/yardSweeping'
+import { aimedQuestYardAction, aimedYardAction, blowerWorldAction } from './shaft/robotScanner'
+import { interactionReachBonus } from './shaft/interactionAim'
+import { createIntroQuest } from './shaft/introQuest'
+import { carriesBlower,heldToolRelease,nearestBroom,createBroomHold,useBroom,throwShaftBlower,takeShaftBlower, type SweepDirection } from './shaft/yardSweeping'
 import { Caption } from './Caption'
 import { captionMaxTapMs,createCaptionInputGuard } from './shaft/captionLane'
 import { layers } from './shaft/route'
@@ -95,7 +96,7 @@ function Game({language,changeLanguage}:{language:Language;changeLanguage:(langu
   const lanternShade = useRef<HTMLDivElement>(null)
   const [panel, setPanel] = useState<PanelRoute|null>(null)
   const page = panel?.page ?? null
-  const [item, setItem] = useState<ReturnType<typeof yardAction>>(null)
+  const [{item,pickupRack}, setNearby] = useState<{item:ReturnType<typeof yardAction>;pickupRack?:number}>({item:null})
   const [{ record, readError }, setDeck] = useState<{ record: VinylRecord | null, readError: boolean }>({
     record: null, readError: false,
   })
@@ -138,10 +139,11 @@ function Game({language,changeLanguage}:{language:Language;changeLanguage:(langu
   const [player] = useState(spawn)
   const [broomHold] = useState(createBroomHold)
   const broomChargeFrame=useRef(0)
+  const broomChargeHint=useRef<HTMLSpanElement>(null)
   const broomButton=useRef<HTMLButtonElement>(null)
   const broomClick=useRef<{id:number;until:number}|null>(null)
   const [gear] = useState(createDarkGear)
-  const [darkInput] = useState<DarkInput>(()=>({take:false,holding:false,release:false,cancel:false}))
+  const [darkInput] = useState<DarkInput>(()=>({take:false,ignite:false,holding:false,release:false,cancel:false}))
   const [darkHud,setDarkHud] = useState<DarkHud | null>(null)
   const [sound] = useState(() => new Soundscape((finished, failed) => {
     setDeck(current => current.record === finished ? { record: null, readError: failed } : current)
@@ -155,6 +157,10 @@ function Game({language,changeLanguage}:{language:Language;changeLanguage:(langu
   const lifeTracker = useRef<HTMLDivElement>(null)
   const reduced = useMedia('(prefers-reduced-motion: reduce)')
   const {touch,current:inputMode} = useInputModality()
+  function setItem(next:ReturnType<typeof yardAction>){
+    const rack=next==='takeBroom'?nearestBroom(player.broom,player.x,player.z,player.y,interactionReachBonus(inputMode.current))?.rack:undefined
+    setNearby(previous=>previous.item===next && previous.pickupRack===rack ? previous : {item:next,pickupRack:rack})
+  }
   const touchUnlock=useRef(false)
   const playing = mode === 'play'
   const touring = mode === 'tour' || (mode === 'pause' && tour.source === 'tour')
@@ -257,11 +263,12 @@ function Game({language,changeLanguage}:{language:Language;changeLanguage:(langu
     broomHold.cancel()
     cancelAnimationFrame(broomChargeFrame.current)
     broomButton.current?.style.removeProperty('--broom-charge')
+    broomChargeHint.current?.style.removeProperty('--broom-charge')
   },[broomHold])
   const pause = useCallback(() => {
     cancelLantern()
     cancelBroomHold()
-    darkInput.take = darkInput.release = darkInput.holding = false
+    darkInput.take = darkInput.ignite = darkInput.release = darkInput.holding = false
     darkInput.cancel = true
     if (treeOpen.current && !quest.treeExitLocked) finishTreeInspection()
     setPickerLeaving(false)
@@ -318,7 +325,7 @@ function Game({language,changeLanguage}:{language:Language;changeLanguage:(langu
     Object.assign(input,neutral(),{waterBoost:false})
     reset(player,input,0)
     resetDarkGear(gear)
-    darkInput.take=darkInput.holding=darkInput.release=darkInput.cancel=false
+    darkInput.take=darkInput.ignite=darkInput.holding=darkInput.release=darkInput.cancel=false
     sound.clearRadioGreeting()
     clearSessionMenus()
     tour.seek=true
@@ -353,7 +360,7 @@ function Game({language,changeLanguage}:{language:Language;changeLanguage:(langu
     quest.reset(destination.layer===0?'powered':'read')
     player.serviceLamp=quest.lamp
     refreshQuest()
-    darkInput.take=darkInput.holding=darkInput.release=darkInput.cancel=false
+    darkInput.take=darkInput.ignite=darkInput.holding=darkInput.release=darkInput.cancel=false
     clearSessionMenus()
     tour.seek=true
     setLayer(destination.layer)
@@ -371,7 +378,7 @@ function Game({language,changeLanguage}:{language:Language;changeLanguage:(langu
   function useCart() {
     if (!playing || treeOpen.current || lanternTravel.active || restoringPower || player.broom.held) return
     if(!player.cart.held && aimedYardAction('tree',player,input)!=='tree')return
-    toggleCart(player)
+    toggleCart(player,interactionReachBonus(inputMode.current))
     stage.current?.focus({preventScroll:true})
   }
   function pressCart() {
@@ -388,9 +395,9 @@ function Game({language,changeLanguage}:{language:Language;changeLanguage:(langu
   }
 
   function arriveAtTower() {
-    if (!returnToTower(player,input)) return
+    if (!returnToTower(player,input,interactionReachBonus('touch'))) return
     resetDarkGear(gear)
-    darkInput.take=darkInput.holding=darkInput.release=darkInput.cancel=false
+    darkInput.take=darkInput.ignite=darkInput.holding=darkInput.release=darkInput.cancel=false
     tour.seek=true // A cut, not a thousand-metre trip through all intervening soundscapes.
     setItem(null)
     setLayer(0)
@@ -404,21 +411,58 @@ function Game({language,changeLanguage}:{language:Language;changeLanguage:(langu
     if (frame.finished) setTravelling(false)
     return true
   }
-  const broomInputActive=playing && layer===0 && !picking && !inspectingTree &&
-    !travelling && !restoringPower && page===null && !hidden
+  const canUseHandTool=playing && !picking && !inspectingTree && !travelling && !restoringPower && page===null && !hidden
+  const broomInputActive=canUseHandTool && layer===0
+  const shaftBlower=carriesBlower(player.broom) && layer===1
+  const shaftThrowActive=canUseHandTool && shaftBlower && player.liftProgress===1 && !gear.engulf
+  const blowerInputActive=canUseHandTool && (layer===0 || shaftBlower)
+  const throwInputActive=broomInputActive || shaftThrowActive
   useEffect(()=>{
-    if(!broomInputActive)cancelBroomHold()
+    if(!throwInputActive)cancelBroomHold()
     window.addEventListener('blur',cancelBroomHold)
     return ()=>{window.removeEventListener('blur',cancelBroomHold);cancelBroomHold()}
-  },[broomInputActive,cancelBroomHold])
+  },[throwInputActive,cancelBroomHold])
 
+  const [,refreshHandTool]=useState(0)
+  const blowerTrigger=useRef<HTMLButtonElement>(null)
+  const blowerPointer=useRef<number|'mouse'|'key'|null>(null)
+  const stopBlower=useCallback(()=>{
+    blowerPointer.current=null;blowerTrigger.current?.removeAttribute('data-running')
+    player.broom.blowing=false
+    sound.blower(false)
+  },[player,sound])
+  function startBlower(id:number|'mouse'|'key'){
+    if(!blowerInputActive || !carriesBlower(player.broom) || player.broom.charge || gear.engulf || blowerPointer.current!==null)return
+    blowerPointer.current=id;player.broom.blowing=true;blowerTrigger.current?.setAttribute('data-running','');sound.blower(true)
+  }
+  useEffect(()=>{
+    if(!blowerInputActive)stopBlower()
+    const released=(ev:PointerEvent)=>{if(ev.pointerId===blowerPointer.current || (ev.pointerType==='mouse' && blowerPointer.current==='mouse'))stopBlower()}
+    const mouseReleased=()=>{if(blowerPointer.current==='mouse')stopBlower()}
+    const visibility=()=>{if(document.hidden)stopBlower()}
+    window.addEventListener('pointerup',released);window.addEventListener('pointercancel',released)
+    window.addEventListener('mouseup',mouseReleased);window.addEventListener('blur',stopBlower)
+    document.addEventListener('visibilitychange',visibility)
+    return ()=>{window.removeEventListener('pointerup',released);window.removeEventListener('pointercancel',released)
+      window.removeEventListener('mouseup',mouseReleased);window.removeEventListener('blur',stopBlower)
+      document.removeEventListener('visibilitychange',visibility);stopBlower()}
+  },[blowerInputActive,stopBlower])
+
+  function blowerInteraction(){
+    if(!carriesBlower(player.broom))return false
+    if(quest.dollInteractionActive)return true
+    if(liftPanel(player)!==null)return true
+    return layer===1 ? !!darkHud?.canTake : !!blowerWorldAction(quest,player,input,inputMode.current)
+  }
   function pressBroom(source:'key'|'button'|number){
-    if(!broomInputActive || !player.grounded || player.liftProgress!==0 ||
+    if(blowerInteraction() || (!shaftThrowActive && (!broomInputActive || !player.grounded || player.liftProgress!==0)) ||
       !broomHold.begin(source,player.broom,performance.now()))return false
+    if(player.broom.rack===1)stopBlower()
     const charge=(now:number)=>{
       const progress=broomHold.update(player.broom,now)
       if(!progress){cancelBroomHold();return}
       broomButton.current?.style.setProperty('--broom-charge',String(progress))
+      broomChargeHint.current?.style.setProperty('--broom-charge',String(progress))
       broomChargeFrame.current=requestAnimationFrame(charge)
     }
     broomChargeFrame.current=requestAnimationFrame(charge)
@@ -428,14 +472,23 @@ function Game({language,changeLanguage}:{language:Language;changeLanguage:(langu
     const strength=broomHold.finish(source,player.broom,performance.now())
     if(strength===null)return
     cancelBroomHold()
-    if(broomInputActive)putBroom(strength)
+    if(blowerInteraction())return
+    if(shaftThrowActive){
+      if(strength===0)return
+      if(throwShaftBlower(player.broom,player,input.yaw,input.pitch,strength)){
+        stopBlower()
+        refreshHandTool(n=>n+1)
+        stage.current?.focus({preventScroll:true})
+      }
+    }else if(broomInputActive)putBroom(strength)
   }
   function putBroom(strength=0){
     if(!broomInputActive || !player.grounded || player.liftProgress!==0 || !player.broom.held)return
-    const target=strength>0?'throw':broomTarget(player.broom,player.x,player.z,true,player.y)
+    const target=heldToolRelease(player.broom,player.x,player.z,player.y,strength)
     if(!target || !useBroom(player.broom,target,player.x,player.z,input.yaw,performance.now(),
       -1,player.y,player.cart,strength,input.pitch))return
-    setItem(aimedYardAction(questYardAction(quest,player),player,input))
+    if(player.broom.rack===1)stopBlower()
+    setItem(aimedQuestYardAction(quest,player,input,inputMode.current))
     stage.current?.focus({preventScroll:true})
   }
   function sweep(direction:SweepDirection){
@@ -447,15 +500,28 @@ function Game({language,changeLanguage}:{language:Language;changeLanguage:(langu
     if(inputMode.current==='touch' || (ev.nativeEvent as MouseEvent & {sourceCapabilities?:{firesTouchEvents:boolean}}).sourceCapabilities?.firesTouchEvents ||
       !player.broom.held || !(ev.button===0 || ev.button===2) || ev.altKey || ev.metaKey || ev.ctrlKey)return
     if(ev.target!==stage.current && !(ev.target instanceof Element && ev.target.matches('canvas,[data-view-surface]')))return
+    if(carriesBlower(player.broom)){
+      if(ev.button===0)startBlower('mouse')
+      return
+    }
     sweep(ev.button===0?-1:1)
   }
   function interact() {
     // Сразу после F подсказка предыдущего кадра ещё может показывать «Отпустить».
     if (!playing || treeOpen.current || lanternTravel.active || restoringPower) return
-    if(player.broom.held){putBroom();return}
-    if(liftPanel(player)!==null){ chooseFloor(1); return }
-    if(layer===1 && player.liftProgress===1){ darkInput.take=true; return }
-    const target=aimedYardAction(questYardAction(quest,player),player,input)
+    cancelBroomHold()
+    if(liftPanel(player)!==null){ stopBlower(); chooseFloor(1); return }
+    if(layer===1 && player.liftProgress===1){
+      if(item==='takeBroom' && player.grounded && takeShaftBlower(player.broom,player,input.yaw,interactionReachBonus(inputMode.current))){
+        setItem(null);stage.current?.focus({preventScroll:true})
+      }else darkInput.take=true
+      return
+    }
+    const target=aimedQuestYardAction(quest,player,input,inputMode.current)
+    if(player.broom.held){
+      if(!carriesBlower(player.broom)||target==='dropBroom'||target==='returnBroom'){putBroom();return}
+      if(target)stopBlower()
+    }
     if (target === 'returnLantern') {
       if (reduced) arriveAtTower()
       else if (lanternTravel.start()) setTravelling(true)
@@ -471,8 +537,8 @@ function Game({language,changeLanguage}:{language:Language;changeLanguage:(langu
       refreshQuest()
       stage.current?.focus({preventScroll:true})
     } else if (target === 'takeBroom') {
-      useBroom(player.broom,target,player.x,player.z,input.yaw,performance.now(),-1,player.y)
-      setItem(aimedYardAction(questYardAction(quest,player),player,input))
+      useBroom(player.broom,target,player.x,player.z,input.yaw,performance.now(),-1,player.y,undefined,0,0,interactionReachBonus(inputMode.current))
+      setItem(aimedQuestYardAction(quest,player,input,inputMode.current))
       stage.current?.focus({preventScroll:true})
     } else if (target === 'radio') {
       if (!playing || pickerOpen.current) return
@@ -504,11 +570,7 @@ function Game({language,changeLanguage}:{language:Language;changeLanguage:(langu
       refreshQuest()
       stage.current?.focus({preventScroll:true})
     } else if (target === 'desk') {
-      if(!quest.powered){
-        if(quest.tryDeadComputer()) refreshQuest()
-        stage.current?.focus({preventScroll:true})
-        return
-      }
+      if(!quest.powered)return
       if(quest.readComputer()) refreshQuest()
       open('desk')
     }
@@ -644,26 +706,26 @@ function Game({language,changeLanguage}:{language:Language;changeLanguage:(langu
   }, [pickerLeaving])
 
   useEffect(() => {
-    if (!playing || layer!==1 || picking || inspectingTree || page!==null) return
-    let mouseHeld=false
+    if (!playing || layer!==1 || picking || inspectingTree || hidden || page!==null) return
+    let flareHeld=false
     const cancel=()=>{
-      mouseHeld=false
-      darkInput.holding=darkInput.release=false
+      flareHeld=false
+      darkInput.ignite=darkInput.holding=darkInput.release=false
       darkInput.cancel=true
     }
     const down=(ev:MouseEvent)=>{
-      if(ev.button!==0 || inputMode.current==='touch' || darkInput.holding ||
-        !gear.lit || gear.swing || !(ev.target===stage.current ||
-        (ev.target instanceof Element && ev.target.matches('canvas,[data-view-surface]'))))return
-      mouseHeld=true
-      darkInput.holding=true
+      if(ev.button!==2 || inputMode.current==='touch' || darkInput.holding || gear.engulf || gear.swing || gear.igniting || !gear.hasFlare ||
+        !(ev.target===stage.current || (ev.target instanceof Element && ev.target.matches('canvas,[data-view-surface]'))))return
+      ev.preventDefault()
+      if(!gear.lit){darkInput.ignite=true;return}
+      flareHeld=true;darkInput.holding=true
     }
     const up=(ev:MouseEvent)=>{
-      if(ev.button!==0 || !mouseHeld)return
+      if(ev.button!==2||!flareHeld)return
       if(inputMode.current==='touch' || !darkInput.holding){cancel();return}
-      mouseHeld=false;darkInput.holding=false;darkInput.release=true
+      flareHeld=false;darkInput.holding=false;darkInput.release=true
     }
-    const direct=(ev:PointerEvent)=>{if(mouseHeld && ev.pointerType!=='mouse')cancel()}
+    const direct=(ev:PointerEvent)=>{if(flareHeld && ev.pointerType!=='mouse')cancel()}
     window.addEventListener('pointerdown',direct,true)
     window.addEventListener('mousedown',down)
     window.addEventListener('mouseup',up)
@@ -675,7 +737,7 @@ function Game({language,changeLanguage}:{language:Language;changeLanguage:(langu
       window.removeEventListener('blur',cancel)
       cancel()
     }
-  },[darkInput,gear,playing,layer,picking,inspectingTree,page,inputMode])
+  },[darkInput,gear,playing,layer,picking,inspectingTree,page,inputMode,hidden])
 
   useEffect(() => {
     const key = (ev: KeyboardEvent) => {
@@ -709,13 +771,13 @@ function Game({language,changeLanguage}:{language:Language;changeLanguage:(langu
         cancelBroomHold()
         reset(player, input)
         if(player.checkpoint===0) placeAtDeployment(player,input)
-        darkInput.holding=darkInput.release=false
+        darkInput.ignite=darkInput.holding=darkInput.release=false
         darkInput.cancel=true
         if(player.checkpoint===0)resetDarkGear(gear)
         changeRecord(null)
       }
       if (playing && ev.code === 'KeyE') {
-        if(player.broom.held){ev.preventDefault();pressBroom('key')}
+        if(!blowerInteraction() && (shaftThrowActive || (player.broom.held && layer===0)) && liftPanel(player)===null){ev.preventDefault();pressBroom('key')}
         else interact()
       }
       if (playing && (ev.code==='Digit0' || ev.code==='Numpad0')) chooseFloor(0)
@@ -728,14 +790,44 @@ function Game({language,changeLanguage}:{language:Language;changeLanguage:(langu
     return ()=>{window.removeEventListener('keydown',key);window.removeEventListener('keyup',up)}
   })
 
-  const holdingBroom=item==='dropBroom'||item==='returnBroom'
+  const handAction=item==='dropBroom'||item==='returnBroom'
+  const holdingBroom=layer===0 && handAction && !(carriesBlower(player.broom)&&quest.dollInteractionActive)
+  const holdingBlower=holdingBroom && carriesBlower(player.broom)
+  const blowerDischarge=touch ?
+    <button type="button" ref={blowerTrigger} className={s.blowerTrigger} aria-label={t('Сдувать • удерживать','Blow • hold')}
+      onPointerDown={ev=>{if(ev.button===0){ev.preventDefault();ev.currentTarget.setPointerCapture(ev.pointerId);startBlower(ev.pointerId)}}}
+      onLostPointerCapture={ev=>{if(blowerPointer.current===ev.pointerId)stopBlower()}}
+      onKeyDown={ev=>{if(ev.code==='Space'||ev.code==='Enter'){ev.preventDefault();if(!ev.repeat)startBlower('key')}}}
+      onKeyUp={ev=>{if(ev.code==='Space'||ev.code==='Enter'){ev.preventDefault();if(blowerPointer.current==='key')stopBlower()}}}
+      onBlur={()=>{if(blowerPointer.current==='key')stopBlower()}}>
+      <kbd>{t('Удерживать','Hold')}</kbd> {t('Сдувать','Blow')}
+    </button> : <span className={s.equipmentHint}>
+      <kbd>{t('Удерживать ЛКМ','Hold LMB')}</kbd> {t('Сдувать','Blow')}
+    </span>
+  const shaftTools=shaftThrowActive ? <>
+          {blowerDischarge}
+          {!darkHud?.canTake && (touch ? <button type="button" ref={broomButton} className={s.shaftBlowerThrow}
+            aria-label={t('Удерживать, чтобы выбросить воздуходувку','Hold to throw the blower')}
+            onPointerDown={ev=>{if(ev.button===0&&pressBroom(ev.pointerId)){ev.preventDefault();ev.currentTarget.setPointerCapture(ev.pointerId)}}}
+            onPointerUp={ev=>releaseBroom(ev.pointerId)}
+            onLostPointerCapture={ev=>{if(broomHold.owns(ev.pointerId))cancelBroomHold()}}
+            onPointerCancel={ev=>{if(broomHold.owns(ev.pointerId))cancelBroomHold()}}
+            onContextMenu={ev=>ev.preventDefault()}
+            onKeyDown={ev=>{if(ev.code==='Space'||ev.code==='Enter'){ev.preventDefault();if(!ev.repeat)pressBroom('button')}}}
+            onKeyUp={ev=>{if(ev.code==='Space'||ev.code==='Enter'){ev.preventDefault();releaseBroom('button')}}}
+            onBlur={()=>{if(broomHold.owns('button'))cancelBroomHold()}}>
+            <ActionGesture touch inputKey="E" hold={t('Выбросить воздуходувку','Throw blower')}/>
+          </button> : <span className={s.equipmentHint} ref={el=>{broomChargeHint.current=el}}>
+            <ActionGesture touch={false} inputKey="E" hold={t('Выбросить воздуходувку','Throw blower')}/>
+          </span>)}
+        </> : undefined
   const prompts = {
     desk:t('Проверить компьютер','Check the computer'), tree:t('Осмотреть бонсай','Inspect bonsai'), rolling:t('Отпустить','Let go'),
-    takeBroom:t('Взять веник','Pick up the broom'), dropBroom:t('Положить','Put down'),returnBroom:t('Вернуть','Return'),
+    takeBroom:pickupRack===1?t('Взять воздуходувку','Pick up the blower'):t('Взять веник','Pick up the broom'), dropBroom:t('Положить','Put down'),returnBroom:t('Вернуть','Return'),
     returnLantern:t('Переместиться','Travel'),
     upperPanel:t('Проверить электрощиток','Inspect the electrical panel'),
     serviceLantern:t('Осмотреть фонарь','Inspect the lantern'),
-    doll:t('Взаимодействовать','Interact'),
+    doll:'…',
     pylonPanel:t('Восстановить питание','Restore power'),
     radio: readError ? t('Выбрать пластинку · запись не читается','Choose a record · Playback failed') : t('Выбрать пластинку','Choose a record'),
   }
@@ -759,7 +851,7 @@ function Game({language,changeLanguage}:{language:Language;changeLanguage:(langu
   return (
     <main ref={stage} className={s.app} tabIndex={-1} data-play={!menu} data-ready={ready && !failed}
       onMouseDown={broomMouse} onContextMenu={ev=>{
-        if(playing && player.broom.held && page===null && !picking && !inspectingTree &&
+        if(playing && (layer===1 || (player.broom.held && !carriesBlower(player.broom))) && page===null && !picking && !inspectingTree &&
           (ev.target===stage.current || (ev.target instanceof Element && ev.target.matches('canvas,[data-view-surface]'))))ev.preventDefault()
       }}
       onPointerDownCapture={captureCaptionStart} onPointerMoveCapture={captureCaptionTravel}
@@ -770,7 +862,7 @@ function Game({language,changeLanguage}:{language:Language;changeLanguage:(langu
       data-language={language} data-intro={mode === 'title' || mode === 'landing'} data-failed={failed} data-layer={layer} data-quest={quest.phase} data-shelf-return={pickerLeaving || undefined}>
       {!failed && <SceneBoundary onError={noGraphics}>
         <Suspense fallback={null}>
-          <Scene mode={mode} gridShade={gridShade} input={input} player={player} sound={sound} record={record} reduced={reduced}
+          <Scene mode={mode} inputMode={inputMode} gridShade={gridShade} input={input} player={player} sound={sound} record={record} reduced={reduced}
             scanFrame={scanFrame} quest={quest} onQuestChange={refreshQuest} onMissionFrame={advanceMissionNotice} gear={gear} darkInput={darkInput} onDarkHud={setDarkHud} onLiftPanel={setLiftStatus}
             picker={picking ? {hovered,side04,turn04,touch} : undefined} onPickerArrival={setArrivedSleeves} onPickerFlipSettled={flipGate.settled}
             treeInspection={treeInspection} inspectionSubject={inspectionSubject} treeView={treeView} onTreeReturned={finishTreeInspection}
@@ -788,7 +880,13 @@ function Game({language,changeLanguage}:{language:Language;changeLanguage:(langu
       <div className={s.shade}/>
       {playing && !picking && !inspectingTree && !travelling && <>
         {!restoringPower && <Controls input={input} touch={touch} swimming={layer===2} lockMouse={()=>{if(!captionTap.current)void lockMouse()}}/>}
-        {layer===1 && darkHud && <DarkPanel state={darkHud} input={darkInput} touch={touch}/>}
+        {layer===1 && darkHud && <DarkPanel state={darkHud} input={darkInput} touch={touch} blowerControls={shaftTools}/>}
+
+        {layer===1 && item==='takeBroom' && canUseHandTool && !gear.engulf && <div className={`${s.interact} ${s.shaftBlowerPickup}`} data-equipment-controls="shaft-blower-pickup">
+          <button type="button" onPointerDown={ev=>{
+            if(ev.pointerType==='touch'&&!ev.isPrimary){ev.preventDefault();interact()}
+          }} onClick={interact}>{!touch&&<kbd>E</kbd>} {t('Подобрать воздуходувку','Pick up the blower')}</button>
+        </div>}
         {showHud && <div ref={scanFrame} className={s.scanFrame} data-scan-frame="" aria-hidden="true" hidden/>}
         {showHud && !restoringPower && <div className={s.crosshair} data-world-reticle="" aria-hidden="true">
           <svg width="11" height="11" viewBox="0 0 11 11" stroke="currentColor" fill="none"><path d="M.5 3V.5H3m5 0h2.5V3m0 5v2.5H8m-5 0H.5V8"/></svg>
@@ -806,9 +904,13 @@ function Game({language,changeLanguage}:{language:Language;changeLanguage:(langu
             {!touch && <kbd>E</kbd>} −01 · {t('Шахта','Shaft')}{liftStatus!=='hold' && <span>↓ {liftStatus} {t('с','s')}</span>}
           </button>
         </div>}
-        {item && !restoringPower && <div className={s.interact}>
+        {layer===0 && !holdingBroom && canUseHandTool && carriesBlower(player.broom) &&
+          <div className={s.equipmentControls} data-equipment-controls="yard-blower">{blowerDischarge}</div>}
+        {layer===0 && item && (!handAction||holdingBroom) && !restoringPower && <div
+          className={holdingBroom || item==='rolling' ? s.equipmentControls : s.interact}
+          data-equipment-controls={holdingBroom || item==='rolling' ? 'yard' : undefined}>
           {holdingBroom ? <button key="broom-release" ref={broomButton} type="button" className={s.broomRelease}
-            aria-label={prompts[item]} aria-describedby="broom-hold-hint"
+            aria-label={holdingBlower?t('Удерживать: бросить воздуходувку','Hold to throw the blower'):prompts[item]} aria-describedby="broom-hold-hint"
             onPointerDown={ev=>{
               if(ev.button!==0)return
               ev.preventDefault()
@@ -828,8 +930,8 @@ function Game({language,changeLanguage}:{language:Language;changeLanguage:(langu
             onKeyUp={ev=>{if(ev.code==='Space'||ev.code==='Enter'){ev.preventDefault();releaseBroom('button')}}}
             onBlur={()=>{if(broomHold.owns('button'))cancelBroomHold()}}
             onClick={ev=>{if(ev.detail===0)putBroom()}}>
-            <ActionGesture touch={touch} inputKey="E" tap={prompts[item]} hold={t('Бросить','Throw')} labelId="broom-hold-hint"/>
-          </button> : item!=='rolling' && <button key="world-interaction" type="button" onPointerDown={ev=>{
+            <ActionGesture touch={touch} inputKey="E" tap={holdingBlower ? undefined : prompts[item]} hold={t('Бросить','Throw')} labelId="broom-hold-hint"/>
+          </button> : item!=='rolling' && <button key="world-interaction" type="button" aria-label={item==='doll'?t('Кукла · …','Doll · …'):undefined} onPointerDown={ev=>{
             if(ev.isPrimary || ev.pointerType!=='touch')return
             ev.preventDefault()
             interact()
@@ -837,16 +939,14 @@ function Game({language,changeLanguage}:{language:Language;changeLanguage:(langu
             {!touch && <kbd>E</kbd>}{prompts[item]}
             {item==='radio' && !enabled && <small>{t('Звук выкл','Sound off')}</small>}
           </button>}
-          {holdingBroom && <div className={s.broomActions} role="group" aria-label={t('Подметать','Sweep')}>
+          {holdingBlower && blowerDischarge}
+          {holdingBroom && player.broom.rack===0 && <div className={s.broomActions} role="group" aria-label={t('Подметать','Sweep')}>
             {([-1,1] as const).map(d=><button type="button" key={d}
               aria-label={d<0?t('Подмести влево','Sweep left'):t('Подмести вправо','Sweep right')}
               onPointerDown={ev=>{if(ev.pointerType==='touch' && !ev.isPrimary){ev.preventDefault();sweep(d)}}}
               onClick={()=>sweep(d)}>
               {!touch && <kbd>{d<0?t('ЛКМ','LMB'):t('ПКМ','RMB')}</kbd>}
-              <svg width="20" height="18" viewBox="0 0 20 18" fill="none" stroke="currentColor"
-                strokeWidth="1.5" aria-hidden="true" style={{transform:d<0?'scaleX(-1)':undefined}}>
-                <path d="M2 5c1 6 6 8 15 6m-4-4 4.5 4-4 4"/>
-              </svg>
+              {d<0?t('Мести влево','Sweep left'):t('Мести вправо','Sweep right')}
             </button>)}
           </div>}
           {!player.broom.held && (item==='tree' || item==='rolling') && <button type="button" className={s.cartAction}
@@ -871,7 +971,7 @@ function Game({language,changeLanguage}:{language:Language;changeLanguage:(langu
           </div>
           <div className={hudUi.context} data-hud-context="" data-revealed={hudContext.revealed} aria-hidden={!hudContext.revealed}>
             {location}
-            <div className={hudUi.contextLine}>{overviewGoal}</div>
+            <div className={`${hudUi.contextLine} ${hudUi.mainGoal}`}>{overviewGoal}</div>
           </div>
           {layer===1 && darkHud?.equipped && <div className={hudUi.contextLine}>{t('Светочи','Flares')} · {darkHud.remaining} / {capacity}</div>}
         </>}</div>

@@ -2,13 +2,13 @@ import { presses, pressure } from './presses.ts'
 import { clamp, smooth } from './route.ts'
 
 export type DarkAudioFrame = Readonly<{time:number,underwater:number,machineTime?:number,cut?:boolean,inHand?:boolean,lights?:readonly (Point & {y:number})[]}>
-export type DarkCue = 'land' | 'strike' | 'burn' | 'flare' | 'arc'
+export type DarkCue = 'land' | 'strike' | 'burn' | 'flare' | 'arc' | 'disperse'
 type Point = Readonly<{x:number,z:number}>
 type Voice = { source:OscillatorNode, level:GainNode }
 type Tail = { sources:AudioScheduledSourceNode[], level:GainNode, pan:StereoPannerNode, point?:Point, range:number, until:number, stopping:boolean }
 
-const hitSpacing:Record<DarkCue,number>={strike:.35,land:.16,burn:1,flare:.35,arc:.55}
-const tailsByCue:Record<DarkCue,number>={strike:.25,land:.28,burn:1.55,flare:1.04,arc:.33}
+const hitSpacing:Record<DarkCue,number>={strike:.35,land:.16,burn:1,flare:.35,arc:.55,disperse:.55}
+const tailsByCue:Record<DarkCue,number>={strike:.25,land:.28,burn:1.55,flare:1.04,arc:.33,disperse:1.18}
 
 function softCeiling() {
   const curve = new Float32Array(257)
@@ -142,8 +142,8 @@ export class DarkZoneAudio {
     if(!this.live || (this.nextCue[kind]??0)>now) return
     this.nextCue[kind]=now+hitSpacing[kind]
     // Нельзя наслоить произвольное число звуков даже при повторных событиях.
-    if(this.tails.size>=5) return
-    const tail=this.tail(now+tailsByCue[kind],point)
+    if(this.tails.size>=(kind==='disperse'?6:5))return
+    const tail=this.tail(now+tailsByCue[kind],point,kind==='disperse'?17:15)
     if(kind==='arc'){
       this.hiss(tail,now,.091,5800,.12,2100)
       this.hit(tail,now,.056,1800,127,.09,'triangle',.002)
@@ -151,6 +151,13 @@ export class DarkZoneAudio {
     }else if(kind==='land'){
       this.hit(tail,now,.16,493,164,.052,'triangle',.003)
       this.hit(tail,now+.071,.10,612,342,.021,'sine',.003)
+    }else if(kind==='disperse'){
+      // An inhaled whine folds into a falling breath, not the flare's
+      // prolonged combustion bed. The tail follows the dissipating cloud.
+      this.hit(tail,now,.53,780,157,.15,'sine',.051,.16)
+      this.hit(tail,now+.079,.92,119,42,.14,'triangle',.08)
+      this.hiss(tail,now+.027,.48,3130,.23,580,true,.072)
+      this.hiss(tail,now+.15,.93,1080,.097,246,true,.061)
     }else if(kind==='burn'){
       this.hiss(tail,now,1.34,2250,.19,173,true)
       this.hit(tail,now,.96,131,38,.103,'triangle',.06)

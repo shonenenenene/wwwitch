@@ -30,10 +30,8 @@
   z-index:-1;
   pointer-events:none;
   inset:-.32em -.24em;
-  background:
-    radial-gradient(ellipse 47% 54% at center,#381a0bc7 0%,#4c240fb1 39%,#70330f68 68%,#c368271d 86%,transparent 100%),
-    radial-gradient(ellipse 52% 51% at center,#bf63242d 0%,#d7782e21 52%,transparent 100%);
-  opacity:.44;
+  background:radial-gradient(ellipse 52% 59% at center,#000b 0%,#0007 46%,#0002 83%,transparent 100%);
+  opacity:.42;
   filter:blur(clamp(5px,.72vw,12px));
 }
 .line::after {

@@ -7,8 +7,9 @@ import { dollSite, relayAvailable, lanternSite, panelSite, servicePanelPoint } f
 import { finalLantern, lift } from './route.ts'
 import { kitTable, landingEnd } from './liftLanding.ts'
 import type { Player } from './motion.ts'
-import { facesInteractionPoint, type InteractionAim } from './interactionAim.ts'
-import { broomTarget,broomRacks,nearestBroom } from './yardSweeping.ts'
+import { facesInteractionPoint, interactionReachBonus, type InteractionAim, type InteractionInput } from './interactionAim.ts'
+import { broomTarget,broomRacks,carriesBlower,nearestBroom } from './yardSweeping.ts'
+import {questYardAction,type IntroQuest} from './introQuest.ts'
 import type { yardAction } from './yardActions.ts'
 
 export const scannerIds={
@@ -63,21 +64,35 @@ const lowerLanternFrame=[
   lanternSite.x+.066*Math.cos(lanternSite.yaw),lanternSite.y+.99,
   lanternSite.z-.066*Math.sin(lanternSite.yaw),
 ] as const
+const blowerRackTarget=(x:number,z:number)=>[
+  x-.10*Math.sin(repairShedSite.yaw),floor+.47,z-.10*Math.cos(repairShedSite.yaw),
+] as const
 const approachEye=new Vector3()
 function obstructed(id:Id,eye:Vector3,x:number,y:number,z:number){
   return obstacles.some(s=>(id!=='upperPanel'||s!==upperCabinet)&&
     (id!=='pylonPanel'||s!==lowerCabinet)&&intersects(s,eye,x,y,z))
 }
 
-export function aimedYardAction(item:YardAction,p:Player,aim:InteractionAim):YardAction{
-  const primary=visibleAction(item,p,aim)
+export function aimedQuestYardAction(quest:IntroQuest,p:Player,aim:InteractionAim,mode:InteractionInput){
+  const item=aimedYardAction(questYardAction(quest,p,mode),p,aim,interactionReachBonus(mode))
+  return item ?? (carriesBlower(p.broom) ? broomTarget(p.broom,p.x,p.z,p.grounded,p.y) : null)
+}
+
+export function blowerWorldAction(quest:IntroQuest,p:Player,aim:InteractionAim,mode:InteractionInput){
+  if(!carriesBlower(p.broom))return null
+  const action=aimedQuestYardAction(quest,p,aim,mode)
+  return action==='dropBroom'||action==='returnBroom' ? null : action
+}
+
+export function aimedYardAction(item:YardAction,p:Player,aim:InteractionAim,reachBonus=0):YardAction{
+  const primary=visibleAction(item,p,aim,reachBonus)
   // A broom is movable: an inactive switch must not hide a broom dropped beside
   // it, nor should a broom on the floor steal a working screen at eye height.
   if((!p.broom.drop && !p.broom.spareDrop) || p.broom.held || p.cart.held || item==='takeBroom' || (primary && aim.pitch>-.60))return primary
-  return broomTarget(p.broom,p.x,p.z,p.grounded,p.y)==='takeBroom'
-    ? visibleAction('takeBroom',p,aim) ?? primary : primary
+  return broomTarget(p.broom,p.x,p.z,p.grounded,p.y,reachBonus)==='takeBroom'
+    ? visibleAction('takeBroom',p,aim,reachBonus) ?? primary : primary
 }
-function visibleAction<T extends YardAction>(item:T,p:Player,aim:InteractionAim):T|null {
+function visibleAction<T extends YardAction>(item:T,p:Player,aim:InteractionAim,reachBonus:number):T|null {
   // Dropping a held cart and sweeping are actions on the hand, not on a world target.
   if(!item || item==='rolling' || item==='dropBroom' || item==='returnBroom')return item
   if(item==='doll')return facesInteractionPoint(p,aim,dollSite.x,dollSite.y+1,dollSite.z,.62)?item:null
@@ -88,9 +103,11 @@ function visibleAction<T extends YardAction>(item:T,p:Player,aim:InteractionAim)
     case 'radio':point=turntable;break
     case 'tree':point=[p.cart.x,floor+1.46,p.cart.z];break
     case 'takeBroom':{
-      const pick=nearestBroom(p.broom,p.x,p.z,p.y)
+      const pick=nearestBroom(p.broom,p.x,p.z,p.y,reachBonus)
       if(!pick)return null
-      point=[pick.x,(pick.rest?.y??floor)+(pick.rest ? .11 : 1.02),pick.z];break
+      point=pick.rack===1 && !pick.rest ? blowerRackTarget(pick.x,pick.z)
+        : [pick.x,(pick.rest?.y??floor)+(pick.rack===1 ? .21 : pick.rest ? .11 : 1.02),pick.z]
+      break
     }
     case 'upperPanel':point=[ux+uw*.5+.108,floor+1.15,uz];break
     case 'pylonPanel':point=[px,py,pz];break
@@ -143,9 +160,15 @@ export function pickScanTarget(camera:PerspectiveCamera,width:number,height:numb
   }
   if(layer===0){
     if(!p.broom.held && !p.broom.flight)for(let i=0;i<2;i++){
-      if(p.broom.lost[i])continue
+      if(p.broom.lost[i] || (i===1&&p.broom.inShaft))continue
       const rest=i===p.broom.rack?p.broom.drop:p.broom.spareDrop
       const [x,z]=broomRacks[i]
+      if(i===1){
+        if(rest && Math.abs(eye.y-1.7-rest.y)<2.1)
+          consider('takeBroom',rest.x,rest.y+.19,rest.z,.45,.38,.84,rest.yaw,9)
+        if(!rest && eye.y>=floor-2)consider('takeBroom',...blowerRackTarget(x,z),.27,.86,.39,repairShedSite.yaw,9)
+        continue
+      }
       if(rest && Math.abs(eye.y-1.7-rest.y)<2.1)consider('takeBroom',rest.x,rest.y+.12,rest.z,.43,.24,1.26,rest.yaw,9)
       if(!rest && eye.y>=floor-2)consider('takeBroom',x-.10,floor+.80,z-.15,.37,1.58,.32,0,9)
     }

@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { createIntroQuest,questYardAction } from '../src/shaft/introQuest.ts'
 import { spawn } from '../src/shaft/motion.ts'
 import { finalLantern,nearFinalLantern } from '../src/shaft/returnLantern.ts'
 import { nearServicePanel,servicePanelPoint } from '../src/shaft/serviceWalk.ts'
@@ -19,6 +20,19 @@ test('yard object actions give modest extra approach distance without leaking th
   assert.equal(yardAction(place(homeX+.73,homeZ-1.69)),'desk')
   const fringe=pivotPoint(yardTree,yardTree.x,yardTree.z+1.96)
   assert.equal(yardAction(place(...fringe)),'tree')
+})
+test('touch extends reach for grounded objects without letting players use them through a barrier',()=>{
+  const q=createIntroQuest()
+  const atTree=place(...pivotPoint(yardTree,yardTree.x,yardTree.z+2.42))
+  assert.notEqual(questYardAction(q,atTree,'keys'),'tree')
+  assert.equal(questYardAction(q,atTree,'touch'),'tree')
+  assert.notEqual(questYardAction(q,{...atTree,grounded:false},'touch'),'tree')
+  const relay=(d)=>{const [x,y,z]=servicePanelPoint(0,0,d);return place(x,z,y)}
+  assert.notEqual(questYardAction(q,relay(2.26),'keys'),'pylonPanel')
+  assert.equal(questYardAction(q,relay(2.26),'touch'),'pylonPanel')
+  assert.notEqual(questYardAction(q,relay(-1),'touch'),'pylonPanel')
+  q.reset('powered')
+  assert.notEqual(questYardAction(q,relay(2.26),'touch'),'pylonPanel')
 })
 test('top electrical cabinet can only be checked from the real door side while enabled',()=>{
   const [x,z]=yardProps.cabinet

@@ -2,7 +2,8 @@ import {
   BackSide, SphereGeometry, Data3DTexture, LinearFilter, Mesh, PlaneGeometry, RepeatWrapping, ShaderMaterial,
   Vector3, type PerspectiveCamera,
 } from 'three'
-import { engulfAt, recoverAt, shade, type DarkGear } from './darkGear.ts'
+import { engulfAt, recoverAt, type DarkGear } from './darkGear.ts'
+import { makeShades, shadeBase, shadeBurnDuration, shadeCoreScale, shadeDriftDuration } from './shadeEncounters.ts'
 import type { lightingUniforms } from '../components/Scene/ps1.ts'
 import { smooth } from './route.ts'
 
@@ -39,20 +40,22 @@ const fragmentShader = `
   uniform highp sampler3D soot;
   uniform mat4 projectionMatrix;
   uniform float time, power, storm, visibility, radius, restraint;
-  uniform vec3 lamp, ignition;
+  uniform vec3 lamp, ignition, draft;
+  uniform float shear, breakup, bodyScale;
+  const vec3 base=vec3(0.,${shadeBase.toFixed(2)},0.);
 
   float ember(vec3 ray,float side){
-    vec3 coal=vec3(.39*side,.19+.045*side,2.38)-vEye;
+    vec3 coal=base+(vec3(.39*side,.19+.045*side,2.38)-base)*bodyScale-vEye;
     float depth=dot(coal,ray);
     float d=length(coal-ray*depth);
     float width=min(.065,fwidth(d));
-    return (1.-smoothstep(.03-width,.085+width,d)+.22*exp(-16.*d*d))*step(.0,depth);
+    return (1.-smoothstep(.03*bodyScale-width,.085*bodyScale+width,d)+.22*exp(-16.*d*d/max(.15,bodyScale)))*step(.0,depth);
   }
   void main(){
     vec3 ray=normalize(vSurface-vEye);
     float eyes=ember(ray,-1.)+ember(ray,1.);
     float mid=-dot(vEye,ray);
-    float halfChord=sqrt(max(0.,18.49-dot(vEye+ray*mid,vEye+ray*mid)));
+    float halfChord=sqrt(max(0.,22.5625-dot(vEye+ray*mid,vEye+ray*mid)));
     // Рисуем дальнюю грань сферы даже изнутри; глубина и отсчёт — от ближней.
     float start=max(0.,mid-halfChord);
     float span=mid+halfChord-start;
@@ -64,14 +67,37 @@ const fragmentShader = `
     float jitter=.5+.24*(fract(dot(gl_FragCoord.xy,vec2(.75488,.56984)))-.5);
     vec3 p=vEye+ray*(start+jitter*stride);
     vec3 wind=vec3(.14,-.38,.22)*time;
+    float erosion=clamp(breakup,0.,1.);
+    float inverseScale=1./max(.17,bodyScale);
+    vec3 axis=length(draft)>.01 ? normalize(draft) : vec3(0.,0.,1.);
     vec3 colour=vec3(0.);
     float opacity=0.;
     for(int i=0;i<steps;i++,p+=ray*stride){
-      vec4 curl=texture(soot,(p*.91+wind)/32.)-.5;
-      vec4 lace=texture(soot,(p*3.1+curl.xyz*2.7+wind*2.2)/32.)-.5;
-      vec3 q=p+curl.xyz*.91+lace.zyw*.31;
+      // Backtrace density through a non-uniform draft. The upper/front
+      // billows pull out first; fast narrow streaks travel downstream.
+      float along=dot(p,axis);
+      vec3 crossflow=p-axis*along;
+      float lift=smoothstep(-2.70,2.1,p.y);
+      float streak=.48+.27*sin(crossflow.x*5.2+crossflow.y*4.1-time*8.)
+        +.24*sin(crossflow.y*9.3+crossflow.z*6.4+time*5.5);
+      vec3 swept=p-draft*(.27+.70*lift+.43*streak+max(0.,along)*.19);
+      // The dense body actually gets smaller around its base. Sparse
+      // filaments detach from the downstream edge instead of shrinking
+      // along with it, then break up in the outside air.
+      float streamers=shear*smoothstep(.03,2.1,along)*smoothstep(.48,.94,streak);
+      vec3 contracted=base+(swept-base)*inverseScale;
+      vec3 source=mix(contracted,swept,streamers*.89);
+      vec4 curl=texture(soot,(source*.91+wind-axis*shear*time*1.6)/32.)-.5;
+      vec4 lace=texture(soot,(source*3.1+curl.xyz*2.7+wind*2.2-axis*shear*(2.5*time+1.))/32.)-.5;
+      vec3 q=source+curl.xyz*(.91+.25*shear)+lace.zyw*(.31+.46*shear);
       float shell=length(q*vec3(.95,1.04,1.))+curl.w*.93+lace.x*.47;
       float density=(1.-smoothstep(1.86,3.83,shell))*smoothstep(-2.87,-1.89,p.y);
+      float shred=.62+.72*lace.r+.39*curl.z+.46*streak+.17*sin(along*6.4-time*8.6);
+      float filament=smoothstep(.35,1.08,shred)*(.72+.28*streak);
+      // Fray the silhouette early, but keep a readable little core until the final collapse.
+      float outer=smoothstep(.92,3.35,shell);
+      density*=mix(1.,filament,smoothstep(.08,.70,shear)*(.22+.78*outer));
+      density*=1.-smoothstep(.17,.95,erosion*(.79+.31*outer+.12*(1.-streak)));
       if(density<.004)continue;
       float fire=0.;
       if(radius>0.){
@@ -85,16 +111,18 @@ const fragmentShader = `
       float toward=max(.0,dot(q,delta)*inversesqrt(d2)*.34);
       float rim=.11+smoothstep(1.9,3.55,shell);
       float scatter=(.86+.71*curl.y+.57*lace.x)*rim;
-      vec3 light=vec3(1.,.139,.058)*power*(.08+(.42+2.7*toward)/(1.+.098*d2));
+      // A flare reddens the contours without turning black smoke into a red wall.
+      vec3 light=vec3(.69,.139,.071)*power*(.038+(.28+1.53*toward)/(1.+.118*d2));
       light+=vec3(.18,.22,.29)*(.44+storm*(1.71+.36*q.y));
       vec3 glow=mix(vec3(1.,.094,.009),vec3(1.,.86,.45),smoothstep(.48,1.42,fire));
-      vec3 rgb=light*scatter+glow*fire*restraint;
+      vec3 draggedRim=vec3(.13,.15,.17)*shear*scatter*max(0.,streak-.32)*(1.-erosion*.76);
+      vec3 rgb=light*scatter+glow*fire*restraint+draggedRim;
       float a=1.-exp2(-2.4*density*stride);
       colour+=(1.-opacity)*a*rgb;
       opacity+=(1.-opacity)*a;
       if(opacity>.992)break;
     }
-    eyes*=(1.-smoothstep(.04,1.98,radius))*smoothstep(.1,.78,vEye.z/max(.001,length(vEye)));
+    eyes*=(1.-smoothstep(.12,.9,erosion+shear*.55))*(1.-smoothstep(.04,1.98,radius))*smoothstep(.1,.78,vEye.z/max(.001,length(vEye)));
     colour+=vec3(1.,.65,.32)*eyes;
     gl_FragColor=vec4(colour,max(opacity,min(1.,eyes)))*visibility;
   }`
@@ -121,20 +149,27 @@ const veilShader=`
     gl_FragColor=vec4(vec3(.061,.049,.063)*sootRim,cover);
   }`
 
+const makeUniforms=(soot:ReturnType<typeof sootField>)=>({
+  soot:{value:soot},time:{value:0},power:{value:0},storm:{value:0},lamp:{value:new Vector3()},ignition:{value:new Vector3()},
+  visibility:{value:0},radius:{value:0},restraint:{value:1},draft:{value:new Vector3()},shear:{value:0},breakup:{value:0},
+  bodyScale:{value:1},
+})
+
 export function createShadowVisual(){
-  const u={
-    soot:{value:sootField()},time:{value:0},power:{value:0},storm:{value:0},
-    lamp:{value:new Vector3()},ignition:{value:new Vector3()},
-    visibility:{value:0},radius:{value:0},restraint:{value:1},
-  }
-  const material=new ShaderMaterial({
-    uniforms:u,vertexShader,fragmentShader,side:BackSide,transparent:true,premultipliedAlpha:true,depthWrite:false,toneMapped:false,
+  const soot=sootField(),geometry=new SphereGeometry(4.79,22,16)
+  const draws=makeShades().map(a=>{
+    const uniforms=makeUniforms(soot)
+    const material=new ShaderMaterial({
+      uniforms,vertexShader,fragmentShader,side:BackSide,transparent:true,premultipliedAlpha:true,depthWrite:false,toneMapped:false,
+    })
+    const mesh=new Mesh(geometry,material)
+    mesh.name=a.id===0?'AshShade':'AshShade-'+(a.id+1)
+    mesh.position.set(a.x,a.y,a.z)
+    mesh.visible=false
+    return {mesh,uniforms}
   })
-  const root=new Mesh(new SphereGeometry(4.38,22,16),material)
-  root.name='AshShade'
-  root.position.set(shade.x,shade.y,shade.z)
-  root.visible=false
-  const cover={soot:u.soot,amount:{value:0},curl:{value:0},aspect:{value:1}}
+  const nodes=draws.map(d=>d.mesh),root=nodes[0]
+  const cover={soot:draws[0].uniforms.soot,amount:{value:0},curl:{value:0},aspect:{value:1}}
   const veil=new Mesh(new PlaneGeometry(2,2),new ShaderMaterial({
     uniforms:cover,transparent:true,depthTest:false,depthWrite:false,toneMapped:false,
     vertexShader:'varying vec2 edge; void main(){edge=position.xy;gl_Position=vec4(edge,0.,1.);}',
@@ -150,26 +185,39 @@ export function createShadowVisual(){
     cover.amount.value=smooth(0,engulfAt-.1,t)*(1-smooth(engulfAt+.08,recoverAt,t))
     cover.curl.value=reduced || t>=engulfAt ? 0 : 1
     cover.aspect.value=camera.aspect
-    const dist=root.position.distanceTo(camera.position)
-    u.visibility.value=1-smooth(24,36,dist)
-    root.visible=cover.amount.value<1 && u.visibility.value>0 && (!g.burn || g.burn.age<1.6)
-    if(!root.visible)return
-    if(!reduced)u.time.value+=dt
-    u.storm.value=reduced ? 0 : storm
-    u.restraint.value=reduced ? .46 : 1
-    u.radius.value=g.burn ? 8.3*smooth(0,1.6,g.burn.age) : 0
-    if(g.burn)u.ignition.value.set(g.burn.x,g.burn.y,g.burn.z)
-    // Выбор источника один раз на кадр, не в каждом шаге луча.
-    let best=0
-    u.power.value=0
-    for(let i=-1;i<lighting.lampCount.value;i++){
-      const l=i<0 ? lighting.flare.value : lighting.lamps.value[i]
-      const x=l.x-shade.x,y=l.y-shade.y,z=l.z-shade.z
-      const weight=l.w/(1+x*x+y*y+z*z)
-      if(weight<=best)continue
-      best=weight
-      u.lamp.value.set(x,y,z)
-      u.power.value=l.w
+    const legacyBurn=!g.active ? g.burn : null
+    for(let i=0;i<draws.length;i++){
+      const {mesh,uniforms:u}=draws[i],a=g.shades[i],burn=a.burn??(i===0?legacyBurn:null)
+      mesh.position.set(a.x,a.y,a.z)
+      const dist=mesh.position.distanceTo(camera.position)
+      const fade=1-smooth(23,33,dist)
+      const awake=g.active ? smooth(.008,.94,a.activation) : fade
+      const residue=a.dispersed?smooth(0,shadeDriftDuration,a.airAge):0
+      u.visibility.value=fade*awake*(1-residue)
+      u.bodyScale.value=burn?1:shadeCoreScale(a.air,residue)
+      mesh.visible=cover.amount.value<1&&u.visibility.value>.002&&(!burn||burn.age<shadeBurnDuration)
+      if(!mesh.visible)continue
+      if(!reduced)u.time.value+=dt
+      u.storm.value=reduced ? 0 : storm
+      u.restraint.value=reduced ? .46 : 1
+      u.radius.value=burn ? 8.9*smooth(0,shadeBurnDuration,burn.age) : 0
+      if(burn)u.ignition.value.set(burn.x,burn.y,burn.z)
+      const stream=a.dispersed?.96+residue*1.32:a.air*.62+a.impulse*1.16
+      const tail=reduced?0:stream
+      u.draft.value.set(a.flowX*tail,a.flowY*tail,a.flowZ*tail)
+      u.shear.value=reduced?0:a.dispersed?1-residue*.28:Math.min(1,.95*a.impulse+.61*a.air)
+      u.breakup.value=a.dispersed?.74+.26*residue:.69*smooth(.36,1,a.air)
+      let best=0
+      u.power.value=0
+      for(let j=-1;j<lighting.lampCount.value;j++){
+        const l=j<0 ? lighting.flare.value : lighting.lamps.value[j]
+        const x=l.x-a.x,y=l.y-a.y,z=l.z-a.z
+        const score=l.w/(1+x*x+y*y+z*z)
+        if(score<=best)continue
+        best=score
+        u.lamp.value.set(x,y,z)
+        u.power.value=l.w
+      }
     }
   }
 
@@ -177,10 +225,12 @@ export function createShadowVisual(){
     veil.removeFromParent()
     veil.geometry.dispose()
     veil.material.dispose()
-    root.removeFromParent()
-    root.geometry.dispose()
-    material.dispose()
-    u.soot.value.dispose()
+    for(const node of nodes){
+      node.removeFromParent()
+      node.material.dispose()
+    }
+    geometry.dispose()
+    soot.dispose()
   }
-  return {root,veil,update,dispose}
+  return {root,nodes,veil,update,dispose}
 }

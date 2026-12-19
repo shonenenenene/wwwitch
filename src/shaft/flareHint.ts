@@ -9,11 +9,13 @@ const english:Record<string,string>={
   'E · Подобрать светоч':'E · Pick up flare',
   'Сумка пуста':'The bag is empty',
   'ЛКМ · Бросьте светоч сквозь тень':'LMB · Throw a flare through the shadow',
+  'ПКМ · Бросьте светоч сквозь тень':'RMB · Throw a flare through the shadow',
+  'ПКМ · Зажечь светоч':'RMB · Light flare',
 }
 const refill='E · Пополнить до 9 · осталось пополнений — '
 export function localizedFlareHint(prompt:string,language:Language,touch:boolean){
   const copy=language==='ru' ? prompt : prompt.startsWith(refill)
     ? 'E · Restock to 9 · refills left: '+prompt.slice(refill.length)
     : english[prompt]??prompt
-  return touch?copy.replace(/^(?:E|ЛКМ|LMB) · /u,''):copy
+  return touch?copy.replace(/^(?:E|ЛКМ|LMB|ПКМ|RMB) · /u,''):copy
 }

@@ -6,6 +6,7 @@ import type { Player } from './motion.ts'
 import { deckHeight, homeX, homeZ } from './starter.ts'
 import { nearDoll,relayAvailable } from './serviceWalk.ts'
 import { yardAction } from './yardActions.ts'
+import { interactionReachBonus, type InteractionInput } from './interactionAim.ts'
 import { restoreTravelSeconds } from './gridTimeline.ts'
 export { restoreTravelSeconds } from './gridTimeline.ts'
 
@@ -42,15 +43,13 @@ const feeder:CaptionLine[]=[
   {group:'feeder',ru:'Надо проверить реле у опоры.',en:'I should check it at the pylon.'},
 ]
 const cabinLines:CaptionLine[]=introDialogue.map((l,i)=>({group:'cabin',ru:l.text,en:dialogueEn[i]}))
-const computer:CaptionLine={group:'computer',ru:'Компьютер не включается. Сначала нужно восстановить питание.',en:'The computer won’t turn on. I need to restore power first.'}
 const lantern:CaptionLine[]=[
-  {group:'lantern',ru:'Почему-то от этого фонаря пахнет кровью.',en:'For some reason, this lantern smells like blood.'},
-  {group:'lantern',ru:'Кто-то оставил его гореть. Как будто ждёт, что сюда вернутся.',en:'Someone left it burning. As if they expected someone to come back.'},
+  {group:'lantern',ru:'Кто его тут оставил? На вид ему не один десяток лет.',en:'Who left it here? Looks like it’s been here for decades.'},
+  {group:'lantern',ru:'Пахнет кровью',en:'Smells like blood.'},
 ]
 const radio:CaptionLine={group:'radio',ru:'Здравствуй, добрый охотник.',en:platformDollGreeting,voiceSeconds:platformDollVoiceSeconds,minSeconds:platformDollCaptionSeconds}
 export const treeInspectionSeconds=readingTime(tree,'ru')
 export const lanternInspectionSeconds=lantern.reduce((t,l)=>t+readingTime(l,'ru'),0)
-const deadComputerCooldownSeconds=4.6
 const elapsed=(seconds:number,dt:number)=>seconds-dt<=1e-8?0:seconds-dt
 function inCabin(p:Position) {
   return Math.abs(p.x-homeX)<cabin.half-.12 &&
@@ -62,7 +61,7 @@ function inCabin(p:Position) {
 // Queued inspections never erase another observation. Only the visible radio line may start audio.
 export function createIntroQuest(){
   let phase:Phase='life', stageLeft=0, restoreCue=false, lamp=false, treeSeen=false
-  let greeted=false, heardRadio=0, feederQueued=false, deadCooldown=0
+  let greeted=false, heardRadio=0, feederQueued=false
   let lanternElapsed=0
   const lines=createCaptionLane(line=>{
     if(line.group==='tree' && phase==='life')phase='search'
@@ -79,6 +78,7 @@ export function createIntroQuest(){
     get phase(){return phase}, get goalId(){return goalId()},get powered(){return powered()},
     get gridLive(){return powered()||phase==='restoring'},get lamp(){return lamp},get radioCaption(){return radioCaption()},
     get restorationAge(){return phase==='restoring'?Math.max(0,restoreSeconds-stageLeft):0},get diagnosisAge(){return diagnoseAge()},
+    get dollInteractionActive(){return lines.has('doll')},
     get lanternCaptionActive(){return lines.current?.line.group==='lantern'},
     get lanternInspectionActive(){return lines.has('lantern')},
     get lanternInspectionAge(){
@@ -118,18 +118,13 @@ export function createIntroQuest(){
       return true
     },
     skipCaption(id?:number){return lines.skip(id)},
-    tryDeadComputer(){
-      if(powered()||treeExitLocked()||phase==='diagnosing'||phase==='restoring'||deadCooldown>0||lines.has('computer'))return false
-      deadCooldown=deadComputerCooldownSeconds;lines.add(computer);return true
-    },
     reset(initial:'life'|'search'|'powered'|'read'='life'){
       phase=initial;lamp=initial==='powered'||initial==='read';lines.clear()
-      stageLeft=deadCooldown=lanternElapsed=0;restoreCue=treeSeen=greeted=feederQueued=false
+      stageLeft=lanternElapsed=0;restoreCue=treeSeen=greeted=feederQueued=false
     },
     frame(p:Position,dt:number){
       const before=phase,goal=goalId(),id=lines.current?.id,queued=lines.count
       const delta=Math.max(0,dt)
-      deadCooldown=elapsed(deadCooldown,delta)
       if(before==='search'&&inCabin(p)){
         phase='fault';cabinLines.forEach(lines.add)
       }
@@ -173,9 +168,8 @@ export function createIntroQuest(){
 }
 export type IntroQuest=ReturnType<typeof createIntroQuest>
 
-export function questYardAction(quest:IntroQuest,player:Player){
-  const item=yardAction(player,quest.phase==='fault')
-  if((item==='radio' || item==='serviceLantern' || item==='doll') && !quest.powered)return null
-  if(item==='pylonPanel' && !relayAvailable(quest.phase))return null
-  return item
+export function questYardAction(quest:IntroQuest,player:Player,mode:InteractionInput='keys'){
+  return yardAction(player,quest.phase==='fault',{
+    reachBonus:interactionReachBonus(mode),online:quest.powered,relayUsable:relayAvailable(quest.phase),
+  })
 }

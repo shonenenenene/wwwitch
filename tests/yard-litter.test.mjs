@@ -1,3 +1,4 @@
+import { garageScrapSurface,garageScraps } from '../src/shaft/layers/garageLitter.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { MeshBasicMaterial } from 'three'
@@ -47,16 +48,16 @@ test('wind tugs only the free end of tied cloth and leaves the reduced-motion me
   assert.notDeepEqual(moving,still)
   update(7.7,true)
   assert.deepEqual(Array.from(p.array),still)
-  assert.ok(p.count<=720 && mesh.geometry.index.count<=5760)
+  assert.ok(p.count<=720+garageScraps.length*36 && mesh.geometry.index.count<=5760+garageScraps.length*288)
   mesh.geometry.dispose(); m.dispose()
 })
 
 test('loose folds stay above the steps and rest on the slab in reduced motion',async()=>{
-  const {yardLitter,fallout,ribbons}=await layer()
+  const {yardLitter,fallout,ribbons,garageLitterStart}=await layer()
   const m=new MeshBasicMaterial()
   const {mesh,update}=yardLitter(m), p=mesh.geometry.attributes.position
   const stride=36, fixedStart=fallout.length*stride, fixedEnd=p.count-ribbons.length*stride
-  const clearance=i=>p.getY(i)+deckHeight-starterHeight(p.getX(i),p.getZ(i))
+  const clearance=i=>p.getY(i)+deckHeight-starterHeight(p.getX(i),p.getZ(i))-(i>=garageLitterStart*stride?garageScrapSurface(p.getX(i),p.getZ(i)):0)
   update(15,true)
   for(let i=fixedStart;i<fixedEnd;i+=stride){
     const fixed=Array.from({length:stride},(_,n)=>clearance(i+n))

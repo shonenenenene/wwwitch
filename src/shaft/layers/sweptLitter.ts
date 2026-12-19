@@ -1,9 +1,10 @@
+import { blowerStrength } from '../blowerAir.ts'
 import { broomGround,collideBroom,type CartLocation } from '../broomCollision.ts'
 import { deckHeight } from '../starter.ts'
 import { insideSweep,type BroomState } from '../yardSweeping.ts'
 
 function body(){
-  return {moved:false,lost:false,falling:false,heavy:false,hit:-1,generation:0,
+  return {moved:false,lost:false,falling:false,heavy:false,clearance:.026,hit:-1,generation:0,
     x:0,y:0,z:0,vx:0,vz:0,turn:0,age:0,stack:0}
 }
 
@@ -11,14 +12,14 @@ function body(){
 // bristles' arc, leaving small offsets so adjacent sheets can overlap.
 export function sweptLitter(count:number){
   const pool=Array.from({length:count},body)
-  let last=0,sound=0,heard=-1,played=0
+  let last=0,airDt=0,sound=0,heard=-1,played=0
   function reset(time:number){
     for(const p of pool)Object.assign(p,body())
     last=time;sound=0;heard=-1;played=0
   }
   function advance(time:number,cart?:CartLocation){
     const elapsed=Math.min(3,Math.max(0,time-last))
-    last=time
+    airDt=Math.min(.09,elapsed);last=time
     let moving=false
     for(const p of pool){
       if(!p.moved || p.lost || (!p.falling && !p.vx && !p.vz))continue
@@ -37,7 +38,7 @@ export function sweptLitter(count:number){
         const dx=p.vx*(1-k)/drag,dz=p.vz*(1-k)/drag
         const floor=broomGround(p.x+dx,p.z+dz)
         if(floor!==null && floor>=p.y-.19){
-          if(floor>p.y+.09 || collideBroom({x:p.x,y:p.y+.15,z:p.z},dx,0,dz,.026,cart)){
+          if(floor>p.y+.09 || collideBroom({x:p.x,y:p.y+.15,z:p.z},dx,0,dz,p.clearance,cart)){
             p.vx=p.vz=0;break
           }
           p.y=floor
@@ -60,12 +61,20 @@ export function sweptLitter(count:number){
     if(heard!==b.strokes){heard=b.strokes;played=0;sound|=1}
   }
   function sample(id:number,generation:number,x:number,z:number,landed:boolean,heavy:boolean,
-    b:BroomState|undefined,from:number,to:number,cart?:CartLocation){
+    b:BroomState|undefined,from:number,to:number,cart?:CartLocation,clearance=.026){
     const p=pool[id]
     if(p.lost && p.generation!==generation)Object.assign(p,body())
+    p.clearance=clearance
     const ox=x,oz=z
     if(p.moved){x=p.x;z=p.z}
-    if(b && (landed||p.moved) && !p.falling && p.hit!==b.strokes && insideSweep(b,x,z,from,to,cart)){
+    const jet=b && (landed||p.moved) && !p.falling && !p.lost ? blowerStrength(b,x,z,cart) : 0
+    if(b && jet>0 && airDt>0){
+      if(!p.moved){p.generation=generation;p.heavy=heavy;p.y=broomGround(x,z)??b.y;b.collected++}
+      p.moved=true;p.x=x;p.z=z;p.stack=0
+      const spread=.10*Math.sin(id*9.41+p.turn*.24)
+      const k=(heavy?24:105)*jet*airDt
+      p.vx-=Math.sin(b.yaw+spread)*k;p.vz-=Math.cos(b.yaw+spread)*k
+    }else if(b && b.rack!==1 && (landed||p.moved) && !p.falling && p.hit!==b.strokes && insideSweep(b,x,z,from,to,cart)){
       const c=Math.cos(b.yaw),s=Math.sin(b.yaw)
       const side=b.direction*(.72+.115*Math.sin(id*17)),front=b.sweepAt!+.24+.106*Math.cos(id*9)
       const drag=heavy?7:9

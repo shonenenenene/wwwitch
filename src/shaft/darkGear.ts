@@ -1,6 +1,8 @@
 import { clamp, drain, lift, routeAt, smooth } from './route.ts'
 import { kitTable, landingEnd } from './liftLanding.ts'
 import type { FlareCollision } from './flareCollision.ts'
+import type { BlowerJet } from './blowerAir.ts'
+import { freshShade, makeShades, shadeBase, shadeCoreScale, stepShade, type ShadeBurn, type ShadeState } from './shadeEncounters.ts'
 import { facesInteractionPoint, type InteractionAim } from './interactionAim.ts'
 
 export const flareBag=kitTable
@@ -14,19 +16,20 @@ export const releasePose={x:-.177,y:.047,z:-.636,turn:-.62,phase:-.8}
 const holdSeconds=1.15
 // В полностью чёрном кадре переносим игрока в нижнюю кабину, затем проявляем её.
 export const engulfAt=.92, recoverAt=1.46
-const landing=routeAt(134)
-export const shade={x:landing.x,y:landing.y+2.55,z:-134,radius:3.1}
+/** Original anchor retained for route/debug consumers. */
+export const shade=makeShades()[0]
 type Traveller={x:number,y:number,z:number,liftProgress:number}
-type Action={take?:boolean,holding?:boolean,release?:boolean,cancel?:boolean,yaw?:number,pitch?:number}
+type Action={take?:boolean,ignite?:boolean,holding?:boolean,release?:boolean,cancel?:boolean,yaw?:number,pitch?:number}
 type Light={x:number,y:number,z:number,vx:number,vy:number,vz:number,age:number,rest:boolean,roll:number,yaw:number,spin:number}
-type Burn={x:number,y:number,z:number,age:number}
+type Burn=ShadeBurn
 
 export function createDarkGear(){
   return {
     active:false,nearBag:false,requiresFlare:false,equipped:false,hasFlare:false,
-    remaining:0,refills:refillLimit,charge:0,sincePickup:0,sinceLight:0,drawDelay:0,
-    swing:0,power:0,releaseYaw:0,releasePitch:0,lit:false,struck:false,recovered:false,
-    lights:[] as Light[],burn:null as Burn|null,engulf:0,
+    remaining:0,refills:refillLimit,charge:0,sincePickup:0,sinceLight:0,heldAge:0,drawDelay:0,
+    swing:0,power:0,releaseYaw:0,releasePitch:0,lit:false,igniting:false,struck:false,recovered:false,
+    lights:[] as Light[],burn:null as Burn|null,engulf:0,hasBlower:false,
+    shades:makeShades(),hitShade:null as ShadeState|null,dispersedShade:null as ShadeState|null,engulfShade:null as ShadeState|null,
     ignited:false,hit:false,landed:null as Light|null,prompt:'',
   }
 }
@@ -88,26 +91,32 @@ function deflectInHall(l:Light){
   }
 }
 
-function ignite(g:DarkGear,x:number,y:number,z:number){
-  g.burn={x,y,z,age:0}
+function ignite(g:DarkGear,shadow:ShadeState,x:number,y:number,z:number){
+  shadow.burn=g.burn={x,y,z,age:0}
+  shadow.activation=1
+  shadow.air=shadow.impulse=0
+  g.hitShade=shadow
   g.hit=true
 }
 
 // Светоч на настиле под облаком поджигает его снизу. Огонь, падающий
 // в бездну за краем или под настилом, не считается попаданием.
 function igniteFromDeck(g:DarkGear,light:Light){
-  if(g.burn || Math.hypot(light.x-shade.x,light.z-shade.z)>shade.radius)return
+  if(!g.shades.some(a=>freshShade(a)&&Math.abs(light.z-a.z)<a.radius))return
   const road=routeAt(-light.z,1)
   if(Math.abs(light.x-road.x)>road.width*.5 || Math.abs(light.y-road.y-.035)>.075)return
-  ignite(g,light.x-shade.x,light.y-shade.y,light.z-shade.z)
+  for(const a of g.shades)if(freshShade(a)&&Math.hypot(light.x-a.x,light.z-a.z)<a.radius)
+    ignite(g,a,light.x-a.x,light.y-a.y,light.z-a.z)
 }
 
 // Проверяем весь отрезок, чтобы быстрый бросок не проскочил облако на слабом ПК.
 function pierce(g:DarkGear,l:Light,dx:number,dy:number,dz:number){
-  const x=l.x-shade.x,y=l.y-shade.y,z=l.z-shade.z
-  const u=clamp(-(x*dx+y*dy+z*dz)/Math.max(1e-8,dx*dx+dy*dy+dz*dz))
-  if(Math.hypot(x+dx*u,y+dy*u,z+dz*u)<shade.radius){
-    ignite(g,x+dx*u,y+dy*u,z+dz*u)
+  const d2=Math.max(1e-8,dx*dx+dy*dy+dz*dz)
+  for(const a of g.shades){
+    if(!freshShade(a)||Math.abs(l.z-a.z)>a.radius+Math.abs(dz))continue
+    const x=l.x-a.x,y=l.y-a.y,z=l.z-a.z
+    const u=clamp(-(x*dx+y*dy+z*dz)/d2)
+    if(Math.hypot(x+dx*u,y+dy*u,z+dz*u)<a.radius)ignite(g,a,x+dx*u,y+dy*u,z+dz*u)
   }
 }
 
@@ -117,7 +126,7 @@ function travelInShaft(g:DarkGear,l:Light,h:number,collision:FlareCollision){
     const dx=l.vx*h,dy=h*(l.vy-4.9*h),dz=l.vz*h
     const hit=collision(l,dx,dy,dz)
     const t=hit?.t ?? 1
-    if(!g.burn && Math.abs(l.z-shade.z)<4)pierce(g,l,dx*t,dy*t,dz*t)
+    pierce(g,l,dx*t,dy*t,dz*t)
     l.x+=dx*t
     l.y+=dy*t
     l.z+=dz*t
@@ -160,7 +169,7 @@ function fly(g:DarkGear,l:Light,dt:number,collision?:FlareCollision){
       continue
     }
     const dx=l.vx*h,dy=h*(l.vy-4.9*h),dz=l.vz*h
-    if(!g.burn && Math.abs(l.z-shade.z)<4)pierce(g,l,dx,dy,dz)
+    pierce(g,l,dx,dy,dz)
     const previous=l.y
     const inside=-l.z<=landingEnd && -l.z>=lift.entry && Math.abs(l.x)<=lift.width/2
       && previous>=lift.bottom-.02 && previous<lift.bottom+3.62
@@ -206,31 +215,32 @@ function nearby(g:DarkGear,p:Traveller,aim?:InteractionAim,collision?:FlareColli
 }
 
 function hint(g:DarkGear,p:Traveller,inBagRange:boolean,pickup:boolean){
-  if(g.requiresFlare){
+  if(g.requiresFlare || (!g.equipped && g.nearBag)){
     if(g.nearBag)return 'E · Взять 9 светочей'
     if(inBagRange)return ''
     return -p.z>flareBag.s ? 'Сумка со светочами позади' : 'Справа на столе · сумка со светочами'
   }
-  if(!g.equipped || g.charge || g.swing || g.drawDelay)return ''
+  if(!g.equipped || g.charge || g.swing || g.drawDelay || g.igniting)return ''
   if(g.remaining<capacity && pickup)return 'E · Подобрать светоч'
   if(g.nearBag && g.remaining<capacity){
     return g.refills ? 'E · Пополнить до 9 · осталось пополнений — '+g.refills : 'Сумка пуста'
   }
-  if(!g.remaining)return ''
-  if(!g.burn && p.z-shade.z>3 && p.z-shade.z<20)return 'ЛКМ · Бросьте светоч сквозь тень'
+  if(!g.remaining || !g.lit)return ''
+  if(!g.hasBlower && g.shades.some(a=>freshShade(a)&&p.z-a.z>3&&p.z-a.z<20))return 'ПКМ · Бросьте светоч сквозь тень'
   return ''
 }
 
 function hand(g:DarkGear,dt:number,p:Traveller,input:Action,fell:boolean,collision?:FlareCollision){
   if(fell || input.cancel){
     g.charge=g.swing=0
+    if(g.igniting)return
   }
   if(g.swing){
     g.swing=Math.max(0,g.swing-dt)
     if(!g.swing){
       g.lights.push(cast(p,{yaw:g.releaseYaw,pitch:g.releasePitch},g.power,collision))
       g.remaining--
-      g.hasFlare=g.lit=false
+      g.hasFlare=g.lit=g.igniting=false
       g.drawDelay=drawTime
       g.charge=0
     }
@@ -239,16 +249,28 @@ function hand(g:DarkGear,dt:number,p:Traveller,input:Action,fell:boolean,collisi
   g.drawDelay=Math.max(0,g.drawDelay-dt)
   if(!g.hasFlare && g.remaining && !g.drawDelay){
     g.hasFlare=true
-    g.recovered=false
-    g.sinceLight=0
+    g.recovered=g.lit=g.igniting=false
+    g.sinceLight=g.heldAge=0
   }
   if(!g.hasFlare)return
-  const prev=g.sinceLight
-  g.sinceLight+=dt
-  g.struck=!g.recovered && prev<strikeAt && g.sinceLight>=strikeAt
-  g.ignited=!g.recovered && prev<igniteAt && g.sinceLight>=igniteAt
-  g.lit=g.recovered || g.sinceLight>=igniteAt
+  g.heldAge=Math.min(1,g.heldAge+dt)
+  if(!g.lit && !g.igniting && input.ignite && !fell && !input.cancel){
+    g.igniting=true
+    g.sinceLight=0
+  }
+  if(g.igniting){
+    const prev=g.sinceLight
+    g.sinceLight+=dt
+    g.struck=prev<strikeAt && g.sinceLight>=strikeAt
+    if(g.sinceLight>=igniteAt){
+      g.lit=g.ignited=true
+      g.igniting=false
+    }
+    // Consume this frame as ignition even if another input edge just arrived.
+    return
+  }
   if(!g.lit || fell || input.cancel)return
+  g.sinceLight+=dt
   if(input.release){
     g.swing=swingTime
     g.power=g.charge
@@ -258,7 +280,6 @@ function hand(g:DarkGear,dt:number,p:Traveller,input:Action,fell:boolean,collisi
 }
 
 function advanceFlares(g:DarkGear,dt:number,collision?:FlareCollision){
-  if(g.burn)g.burn.age+=dt
   for(let i=g.lights.length-1;i>=0;i--){
     const light=g.lights[i]
     if(light.rest)igniteFromDeck(g,light)
@@ -268,51 +289,65 @@ function advanceFlares(g:DarkGear,dt:number,collision?:FlareCollision){
 }
 
 // Возвращает true ровно один раз за захват: пора сбросить игрока вместе со снаряжением.
-export function stepDarkGear(g:DarkGear,dt:number,p:Traveller,input:Action,fell=false,collision?:FlareCollision){
+export function stepDarkGear(g:DarkGear,dt:number,p:Traveller,input:Action,fell=false,collision?:FlareCollision,reachBonus=0,air?:BlowerJet|null,hasBlower=false){
   const s=-p.z
   g.hit=g.struck=g.ignited=false
+  g.hitShade=g.dispersedShade=null
+  g.hasBlower=hasBlower
   g.landed=null
   g.active=p.liftProgress===1 && s>=lift.entry && s<drain
   if(!g.active){
     g.engulf=g.charge=g.swing=0
+    g.igniting=false
+    g.engulfShade=null
     g.prompt=''
     return false
   }
-  if(!g.engulf || g.engulf<engulfAt)advanceFlares(g,dt,collision)
-  if(g.engulf && g.burn)g.engulf=0
+  if(!g.engulf || g.engulf<engulfAt){
+    for(const a of g.shades)if(stepShade(a,p,dt,air,collision))g.dispersedShade=a
+    advanceFlares(g,dt,collision)
+  }
+  if(g.engulf && (g.engulfShade ? !freshShade(g.engulfShade) : g.hit)){g.engulf=0;g.engulfShade=null}
   if(g.engulf){
     const t=g.engulf+dt
     const restart=g.engulf<engulfAt && t>=engulfAt
     if(restart){
       resetDarkGear(g)
-      g.active=true
+      g.active=true;g.hasBlower=hasBlower
     }
     g.engulf=t>=recoverAt ? 0 : t
+    if(!g.engulf)g.engulfShade=null
     return restart
   }
   const aim=input.yaw===undefined?undefined:{yaw:input.yaw,pitch:input.pitch??0}
-  const inBagRange=Math.abs(p.x)<lift.width*.47 && Math.hypot(s-flareBag.s,p.x-flareBag.x)<3.42 && Math.abs(p.y-lift.bottom)<1.9
+  const inBagRange=Math.abs(p.x)<lift.width*.47 && Math.hypot(s-flareBag.s,p.x-flareBag.x)<3.42+reachBonus && Math.abs(p.y-lift.bottom)<1.9
   g.nearBag=inBagRange && (!aim || facesInteractionPoint(p,aim,flareBag.x,lift.bottom+flareBag.height+.15,-flareBag.s))
-  g.requiresFlare=!g.equipped && s>=lift.exit && s<flareGate+2
+  g.requiresFlare=!g.equipped && !hasBlower && s>=lift.exit && s<flareGate+2
 
   // Брошенный огонь проверяется первым: попадание в последний кадр спасает.
-  if(!g.burn && Math.abs(p.z-shade.z)<shade.radius &&
-    Math.hypot(p.x-shade.x,p.y+1.7-shade.y,p.z-shade.z)<shade.radius){
+  const contact=g.shades.find(a=>{
+    if(!freshShade(a)||Math.abs(p.z-a.z)>=a.radius)return false
+    const scale=shadeCoreScale(a.air),center=a.y+shadeBase*(1-scale)
+    return Math.hypot(p.x-a.x,p.y+1.7-center,p.z-a.z)<a.radius*scale
+  })
+  if(contact){
+    g.engulfShade=contact
     g.engulf=Math.max(dt,Number.EPSILON)
     g.charge=g.swing=0
     g.prompt=''
     return false
   }
-  const canTake=!g.swing && !g.charge && !g.drawDelay && g.remaining<capacity
+  const canTake=!g.swing && !g.charge && !g.drawDelay && !g.igniting && g.remaining<capacity
   let pickup=canTake ? nearby(g,p,aim,collision) : -1
   if(input.take && !fell && canTake){
     if(pickup>=0){
       g.lights.splice(pickup,1)
       pickup=-1
-      if(!g.remaining){
+      if(!g.lit){
         // Поднятый с пола светоч уже горит.
         g.hasFlare=g.lit=g.recovered=true
-        g.sinceLight=0
+        g.igniting=false
+        g.sinceLight=g.heldAge=0
       }
       g.remaining++
     }else if(g.nearBag && (!g.equipped || g.refills>0)){

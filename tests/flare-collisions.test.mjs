@@ -67,7 +67,8 @@ test('Бросок игровым управлением с моста пере�
     for(let i=0;i<frames;i++)stepDarkGear(g,1/60,p,input,false,collision)
   }
   run(1,atBag,{take:true})
-  run(35,atBag)
+  run(1,atBag,{ignite:true})
+  run(34,atBag)
   run(38,current,{holding:true,yaw,pitch})
   run(1,current,{release:true,yaw,pitch})
   run(95,current)
@@ -92,6 +93,7 @@ test('У близкой стены светоч не возникает за н�
   const here={x:0,z:-74,y:lift.bottom,liftProgress:1}
   const yaw=-Math.PI/2
   stepDarkGear(g,.016,atBag,{take:true},false,wall)
+  stepDarkGear(g,.016,atBag,{ignite:true},false,wall)
   for(let i=0;i<32;i++)stepDarkGear(g,.016,atBag,{},false,wall)
   for(let i=0;i<74;i++)stepDarkGear(g,.016,here,{holding:true,yaw},false,wall)
   stepDarkGear(g,.016,here,{release:true,yaw},false,wall)

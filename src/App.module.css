@@ -211,12 +211,46 @@
   min-height: 48px;
   white-space: nowrap;
 }
-.broomActions { display: flex; gap: 4px }
-.interact .broomRelease {
-  position: relative; display: grid; justify-items: start; gap: 4px; padding-block: 6px;
-  touch-action: none; user-select: none; -webkit-touch-callout: none;
+.equipmentControls {
+  --ui-ink: #fffbef;
+  --ui-amber: var(--optic-accent);
+  position: absolute;
+  z-index: 3;
+  left: var(--control-left);
+  bottom: max(24px, calc(env(safe-area-inset-bottom) + 10px));
+  display: grid;
+  justify-items: start;
+  max-width: min(304px, calc(100vw - var(--control-left) - var(--control-right)));
+  font: 300 clamp(12px, .92vw, 15px)/1.35 var(--sans);
+  color: var(--ui-ink);
+  text-shadow: 0 1px 3px #000, 0 2px 6px #000;
+  letter-spacing: .05em;
+  text-transform: none;
+  pointer-events: none;
 }
-.broomActions button { touch-action: manipulation; min-width: 46px; justify-content: center }
+.app[data-input=touch] .equipmentControls { bottom: calc(var(--control-floor) + 122px) }
+.equipmentControls button {
+  min-height: 38px;
+  padding: 3px 4px 3px 0;
+  text-align: left;
+  background: transparent;
+  border: 0;
+  text-shadow: inherit;
+  pointer-events: auto;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+.app[data-input=touch] .equipmentControls button { min-height: 44px }
+.equipmentControls button:active, .equipmentControls .blowerTrigger[data-running] { color: var(--ui-amber) }
+.equipmentControls button:focus-visible { outline-offset: 3px }
+.equipmentControls kbd { color: var(--ui-amber); font: inherit }
+.equipmentControls kbd::after { content: ' ·'; opacity: .63 }
+.equipmentHint { padding-block: 2px; margin: 0; pointer-events: none }
+.equipmentControls .broomRelease, .equipmentControls .shaftBlowerThrow { display: grid; justify-items: start }
+.app[data-input=touch] .shaftBlowerThrow { min-width: 128px }
+.broomActions { display: flex; flex-wrap: wrap; column-gap: 13px }
 .interact kbd { font: inherit; color: var(--orange); border: 1px solid; padding: 3px 7px }
 .app[data-input=touch] .interact .cartAction {
     min-width: 94px;
@@ -386,7 +420,6 @@
 .darkHint { margin:0; max-width:100%; padding:8px 13px; color:#f4d0b1; background:#14110fed; border:1px solid #e7875544;
   text-align:center; font-size:12px; line-height:1.35; letter-spacing:.03em; text-wrap:balance }
 button.darkHint { pointer-events:auto; min-height:44px }
-.flareCommands { padding: .4em .65em; color: var(--ui-ink); background: #10151180; border-left: 1px solid var(--ui-line) }
 .darkPanel[data-touch=true] { bottom:calc(var(--control-floor) + 120px); max-width:calc(100% - 164px) }
 .darkTouch {
   --throw-gap: 28px;
@@ -502,7 +535,7 @@ button.darkHint { pointer-events:auto; min-height:44px }
 .subgoal {
   color: var(--optic-text, #fffbef);
   padding-top: 0;
-  font: 500 17px/1.26 var(--sans, sans-serif);
+  font: 280 17px/1.26 var(--sans, sans-serif);
   letter-spacing: .005em;
 }
 .hud .tools button { min-height: 44px }
@@ -650,3 +683,16 @@ button.darkHint { pointer-events:auto; min-height:44px }
 @media(max-width:670px) and (orientation:portrait) {
   .menuShell { --drone-dossier-size:min(48vw,38svh) }
 }
+
+.app[data-input=touch] .interact.shaftBlowerPickup { bottom: max(29%, calc(var(--control-floor) + 188px)); z-index: 4 }
+
+.darkPanel[data-touch=true][data-with-blower=true] { bottom: max(42%, calc(var(--control-floor) + 225px)); z-index: 4 }
+
+.shaftEquipment { row-gap: 5px }
+.shaftEquipment .equipmentHint { line-height: 1.45 }
+.shaftFlareHelp { display: grid; justify-items: start; padding-top: 3px }
+.darkTouch .shaftFlareLabel {
+  position: absolute; inset: auto -16px -19px; text-align: center; white-space: nowrap;
+  color: #ffdfc5; text-shadow: 0 1px 5px #000; pointer-events: none; font: 300 11px/1.1 var(--sans);
+}
+.darkTouch button:disabled { opacity: .63 }

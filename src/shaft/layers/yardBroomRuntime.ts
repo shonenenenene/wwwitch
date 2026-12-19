@@ -1,9 +1,13 @@
+import { blowerCentre } from '../blowerFlight.ts'
+import { buildGarageBlower, setGarageBlowerTrigger, LEFT_GRIP, BL_BASE_Y, blowerOutlet } from './garageBlower.ts'
 import { Euler, Quaternion, Vector3, type Mesh, type BufferGeometry, type Camera, type PerspectiveCamera, type Material } from 'three'
 import { sweptLitter } from './sweptLitter.ts'
 import { deckHeight } from '../starter.ts'
 import { aimStroke, broomBalance, broomGravity, broomHalfWidth, broomLength, broomRadius, broomStrokeSeconds, broomRacks, sweepEnd, sweepFront,
   sweepSide, sweepSpan, sweepStart, type BroomState, type BroomRest } from '../yardSweeping.ts'
-import { broomGround } from '../broomCollision.ts'
+import { blowerObstructed,broomGround } from '../broomCollision.ts'
+import { traceBlowerJet } from './yardToolAir.ts'
+import type { FlareCollision } from '../flareCollision.ts'
 import { repairShedSite } from '../repairYard.ts'
 import type { Player, Input } from '../motion.ts'
 import { sorghumBroom } from './sorghumBroom.ts'
@@ -13,7 +17,7 @@ const saturate=(t:number)=>Math.max(0,Math.min(1,t))
 const smooth=(t:number)=>{t=saturate(t);return t*t*(3-2*t)}
 const mix=(a:number,b:number,t:number)=>a+(b-a)*t
 
-/** The two brooms share geometry. Only the active one uses first-person depth. */
+/** One physical yard broom and one garage blower. Each keeps its own rest/drop state. */
 export function yardBroomRuntime(material:Material, slots:number) {
   const brush=sorghumBroom(material),manipulator=yardBroomHands()
   const heldDepth={value:0}
@@ -23,26 +27,113 @@ export function yardBroomRuntime(material:Material, slots:number) {
   const flightRotation=new Quaternion(), spinAxis=new Vector3(), launchOffset=new Vector3()
   const floorRotation=new Quaternion(),edge=new Vector3()
   brush.name='CourtBroom'
-  const spare=brush.clone(),extra=spare.children[0] as Mesh<BufferGeometry,Material>
-  extra.material=material
-  spare.name='GarageBroom'
+  const spare=buildGarageBlower(material),blowerDepth={value:0}
+  broomViewDepth((spare.children[0] as Mesh<BufferGeometry,Material>).material,blowerDepth)
   const litter=sweptLitter(slots)
   const rackRotation=new Quaternion().setFromEuler(new Euler(-.21,.17,-.03,'YXZ'))
-  // The garage jamb is rotated with the shed. Rest the grip just inside it,
-  // not in it; the yard stand keeps its original steeper lean.
-  const garageRackRotation=new Quaternion().setFromEuler(new Euler(-.089,repairShedSite.yaw,-.035,'YXZ'))
-  function rack(index=0,model=brush){
-    const [x,z]=broomRacks[index]
-    model.position.set(x,.004,z);model.quaternion.copy(index===1?garageRackRotation:rackRotation)
+  function rack(_index=0){const [x,z]=broomRacks[0];brush.position.set(x,.004,z);brush.quaternion.copy(rackRotation)}
+  const blowerPivot=new Vector3()
+  function parkedBlower(rest:BroomRest|null){
+    const [x,z]=broomRacks[1]
+    spare.position.set(rest?.x??x,rest ? rest.y-deckHeight-BL_BASE_Y+.003 : .222056,rest?.z??z)
+    spare.rotation.set(rest?0:1.22,rest?.yaw??repairShedSite.yaw,0,'YXZ')
+    if(rest?.balanced)spare.position.sub(blowerPivot.set(blowerCentre[0],0,blowerCentre[2]).applyQuaternion(spare.quaternion))
   }
-  rack();rack(1,spare)
+  rack();parkedBlower(null)
+  const blowerStart=new Vector3(),blowerFrom=new Quaternion(),blowerPose=new Vector3()
+  let blowerState:BroomState|undefined,wasBlowerHeld=false,blowerCatch=-100,blowerRest:BroomRest|null=null,blowerFlight=false
+  const outlet={origin:new Vector3(),direction:new Vector3(),length:0,power:0}
+  const airWorldOrigin=new Vector3(),measuredAir={origin:airWorldOrigin,direction:outlet.direction}
+  const brushDrift=new Vector3()
+  let dustPoint:Vector3|null=null
+  const pathToTool=new Vector3()
+  let pressure=0,lastPressureTime=-1
+  function renderBlower(b:BroomState,camera:Camera,time:number,active:boolean,reduced:boolean,owner?:Player,input?:Input,
+    shaftCarry=false,shaftCollision?:FlareCollision){
+    outlet.power=outlet.length=0;dustPoint=null;b.airJet=null
+    if(b!==blowerState){pressure=0;blowerState=b;wasBlowerHeld=false;blowerFlight=false;blowerCatch=-100;blowerRest=null}
+    const holding=b.rack===1&&b.held
+    const rest=b.rack===1?b.drop:b.spareDrop
+    const flight=b.rack===1?b.flight:null
+    spare.visible=!b.lost[1]&&(!holding||active)
+    blowerDepth.value=Number(holding&&active)
+    const dt=Math.max(0,Math.min(.1,time-lastPressureTime));lastPressureTime=time
+    const aim=Number(holding&&active&&b.blowing&&!b.charge)
+    pressure=holding&&active ? (reduced?aim:mix(pressure,aim,1-Math.exp(-dt*23))) : 0
+    setGarageBlowerTrigger(spare,pressure)
+    if(holding && active){
+      const aspect=(camera as PerspectiveCamera).aspect??1,wide=smooth((aspect-.4)/.85)
+      const charge=smooth(b.charge),wave=reduced?0:Math.sin(time*1.72)*.003
+      if(!wasBlowerHeld)blowerCatch=time
+      const lift=reduced?1:smooth((time-blowerCatch)/.23)
+      const tremor=reduced||!b.blowing?0:Math.sin(time*45)*.0016
+      blowerPose.set(.116+.149*wide+(shaftCarry?.018:0),-.196-.07*wide-(1-lift)*.24+.07*charge+wave,-.64+.16*wide+.09*charge)
+      spare.position.copy(blowerPose).applyQuaternion(camera.quaternion)
+      spare.position.add(pivot.set(camera.position.x,camera.position.y-deckHeight,camera.position.z))
+      viewRotation.setFromEuler(euler.set(-.12+.32*charge+tremor,shaftCarry?.063:.176+.012*wide,.094-.11*charge,'YXZ'))
+      spare.quaternion.multiplyQuaternions(camera.quaternion,viewRotation)
+      manipulator.hold(camera,spare.position,spare.quaternion,aspect,.7*(1-lift),LEFT_GRIP,pressure,shaftCarry)
+      if(owner&&input){b.airAspect=aspect;b.x=owner.x;b.y=owner.y;b.z=owner.z;b.yaw=input.yaw;b.airPitch=input.pitch}
+      if(pressure>.025){
+        outlet.direction.set(0,0,-1).applyQuaternion(spare.quaternion)
+        outlet.origin.set(...blowerOutlet).applyQuaternion(spare.quaternion).add(spare.position)
+        airWorldOrigin.copy(outlet.origin);airWorldOrigin.y+=deckHeight
+        if(aim)b.airJet=measuredAir
+        // The first-person mesh can be rendered over a nearby wall. Do not
+        // emit a world-space effect from the other side of that wall.
+        if(shaftCarry){
+          pathToTool.subVectors(airWorldOrigin,camera.position)
+          const wall=shaftCollision?.lampProbe
+          if(!wall || wall(camera.position,pathToTool.x,pathToTool.y,pathToTool.z)>.968){
+            const {x,y,z}=outlet.direction
+            outlet.length=2.1*(wall?.(airWorldOrigin,x*2.1,y*2.1,z*2.1)??1);outlet.power=pressure
+          }
+        }else if(!blowerObstructed(camera.position,airWorldOrigin,owner?.cart)){
+          const cast=traceBlowerJet(outlet.origin,outlet.direction,owner?.cart)
+          outlet.length=cast.length;outlet.power=pressure
+          if(aim)dustPoint=cast.floor
+        }
+      }
+      wasBlowerHeld=true;blowerRest=null;blowerFlight=false
+      return
+    }
+    if(wasBlowerHeld){
+      manipulator.release(camera)
+      blowerStart.copy(spare.position);blowerFrom.copy(spare.quaternion);blowerCatch=flight ? time-flight.age : time
+    }
+    const age=flight?.age??time-blowerCatch
+    if(b.rack===1){
+      if((active||b.inShaft)&&!reduced&&(wasBlowerHeld||blowerFlight)&&age<.23)manipulator.recoil(camera,age/.23,!!flight)
+      else manipulator.rig.visible=false
+    }
+    if(flight?.blower){
+      blowerFlight=true
+      spare.rotation.set(flight.pitch,flight.yaw,flight.blower.bank,'YXZ')
+      spare.position.set(flight.x,flight.y-deckHeight,flight.z)
+        .sub(blowerPivot.set(...blowerCentre).applyQuaternion(spare.quaternion))
+      if(b.inShaft&&!reduced){
+        const handoff=smooth(flight.age/.12)
+        spare.position.lerp(blowerStart,1-handoff)
+        spare.quaternion.slerp(blowerFrom,1-handoff)
+      }
+    }else{
+      const settling=!!rest && rest!==blowerRest && blowerFlight
+      if(settling){blowerStart.copy(spare.position);blowerFrom.copy(spare.quaternion);blowerCatch=time}
+      parkedBlower(rest)
+      const k=reduced||b.rack!==1?1:smooth((time-blowerCatch)/.21)
+      if(k<1){spare.position.lerp(blowerStart,1-k);spare.quaternion.slerp(blowerFrom,1-k)}
+      blowerRest=rest;blowerFlight=false
+    }
+    wasBlowerHeld=false
+  }
   const releasePosition=new Vector3(),targetPosition=new Vector3()
   const releaseRotation=new Quaternion(),targetRotation=new Quaternion(),euler=new Euler()
   let current:BroomState|undefined,stroke=0,clock=0,strokeStart=-Infinity,contact=false,revision=0
   let previous=1,from=0,to=0,player:Player|undefined
   let lastDrop:BroomRest|null=null, dropTime=-Infinity, dropDuration=.32
   let wasHeld=false, launched=false, releaseAt=-Infinity, pickedAt=-Infinity, rackAt=-Infinity, chargedRelease=false
-  function frame(state:BroomState,camera:Camera,time:number,active:boolean,reduced:boolean,owner?:Player,input?:Input){
+  function frame(state:BroomState,camera:Camera,time:number,active:boolean,reduced:boolean,owner?:Player,input?:Input,
+    shaftCarry=false,shaftCollision?:FlareCollision){
     clock=time;player=owner
     flex[0]=flex[1]=0
     if(state!==current){
@@ -53,13 +144,18 @@ export function yardBroomRuntime(material:Material, slots:number) {
       litter.reset(time);revision++
     }
     if(litter.advance(time,owner?.cart))revision++
-    spare.visible=!state.lost[1-state.rack]
-    const rest=state.spareDrop
-    extra.position.y=rest?.balanced?-broomBalance:0
-    if(rest){
-      spare.position.set(rest.x,rest.y-deckHeight+.032,rest.z)
-      spare.rotation.set(Math.PI/2,rest.yaw,0,'YXZ')
-    }else rack(1-state.rack,spare)
+    renderBlower(state,camera,time,active||shaftCarry,reduced,owner,input,shaftCarry,shaftCollision)
+    if(state.rack===1){
+      heldDepth.value=0;wasHeld=false;strokeStart=-Infinity;previous=1
+      brush.visible=!state.lost[0]
+      const rest=state.spareDrop
+      straw.position.y=rest?.balanced?-broomBalance:0
+      if(rest){brush.position.set(rest.x,rest.y-deckHeight+.032,rest.z);brush.rotation.set(Math.PI/2,rest.yaw,0,'YXZ')}
+      else rack()
+      contact=!!(active && owner?.grounded && state.held && state.blowing && !state.charge)
+      if(contact)revision++
+      return
+    }
     if(state.strokes!==stroke){
       stroke=state.strokes;strokeStart=time;previous=0
     }
@@ -205,9 +301,13 @@ export function yardBroomRuntime(material:Material, slots:number) {
     }
     manipulator.hold(camera,brush.position,brush.quaternion,aspect,.81*dip)
   }
-  function slot(id:number,generation:number,x:number,z:number,landed:boolean,_reduced:boolean,heavy=false){
-    return litter.sample(id,generation,x,z,landed,heavy,contact?current:undefined,from,to,player?.cart)
+  function slot(id:number,generation:number,x:number,z:number,landed:boolean,_reduced:boolean,heavy=false,clearance=.026){
+    return litter.sample(id,generation,x,z,landed,heavy,contact?current:undefined,from,to,player?.cart,clearance)
   }
   return {brush,spare,hand:manipulator.rig,frame,slot,version:()=>revision,time:()=>clock,
-    placed:litter.placed,takeSound:litter.takeSound,contact:()=>contact?brush.position:null}
+    placed:litter.placed,takeSound:litter.takeSound,
+    effectJet:()=>outlet.power>.025?outlet:null,
+    effectFloor:()=>current?.rack===1?dustPoint:contact?brush.position:null,
+    effectDrift:()=>current?.rack===1?outlet.direction:
+      brushDrift.set(Math.cos(current?.yaw??0),0,-Math.sin(current?.yaw??0)).multiplyScalar(current?.direction??1)}
 }

@@ -1,4 +1,4 @@
-import { BufferGeometry, DynamicDrawUsage, Float32BufferAttribute, Mesh, type Material } from 'three'
+import { BufferGeometry, DynamicDrawUsage, Float32BufferAttribute, Mesh, Vector3, type Material } from 'three'
 import type { Batch, XYZ } from '../batch.ts'
 import { cabin } from '../home.ts'
 import { homeX, homeZ, spineZ, deckHeight } from '../starter.ts'
@@ -94,17 +94,18 @@ export function yardWind(metal:Batch,wireMaterial:Material,foliage:Material,canv
   const wires=new Mesh(geometry,wireMaterial)
   wires.add(lead.mesh)
   const gust={value:0},clock={value:0}
+  const foliageJet={value:new Vector3()},tarpJet={value:new Vector3()}
   const grade=foliage.onBeforeCompile
   foliage.customProgramCacheKey=()=> 'ps1-yard-leaves'
   foliage.onBeforeCompile=(shader,renderer)=>{
     grade(shader,renderer)
-    Object.assign(shader.uniforms,{gust,windTime:clock})
+    Object.assign(shader.uniforms,{gust,windTime:clock,foliageJet})
     // Срезы, проволока и внутренние грани кроны оставлены однотонными.
     shader.vertexShader=shader.vertexShader.replace('#include <uv_vertex>',
       `#include <uv_vertex>
        if (uv.x<=0. || uv.x>=1.) vMapUv=vec2(.92,.12);`)
     // Порывы ветра шевелят хвою, ствол и открытые корни неподвижны.
-    shader.vertexShader='uniform float gust,windTime;\n'+shader.vertexShader.replace(
+    shader.vertexShader='uniform float gust,windTime;\nuniform vec3 foliageJet;\n'+shader.vertexShader.replace(
       '#include <begin_vertex>',
       `#include <begin_vertex>
        float needles = step(color.r+.002,color.g)*smoothstep(1.25,2.47,position.y)*.455;
@@ -112,7 +113,10 @@ export function yardWind(metal:Batch,wireMaterial:Material,foliage:Material,canv
        float flutter=sin(phase*2.38+position.y*4.3);
        transformed.x+=needles*gust*(.069+.043*sin(phase)+.013*flutter);
        transformed.y+=needles*gust*(.025*cos(phase)+.016*flutter);
-       transformed.z+=needles*gust*.044*cos(phase*.72);`)
+       transformed.z+=needles*gust*.044*cos(phase*.72);
+       float jetWeight=needles*(.34+.08*sin(windTime*17.-position.y*12.+position.x*5.));
+       transformed+=foliageJet*jetWeight;
+       transformed.y+=length(foliageJet)*needles*.031*flutter;`)
   }
 
   // Координаты относительно рамы. На перегибе и у двух завязок ткань неподвижна.
@@ -120,8 +124,8 @@ export function yardWind(metal:Batch,wireMaterial:Material,foliage:Material,canv
   canvas.customProgramCacheKey=()=> 'ps1-tree-tarp'
   canvas.onBeforeCompile=(shader,renderer)=>{
     canvasGrade(shader,renderer)
-    Object.assign(shader.uniforms,{gust,windTime:clock})
-    shader.vertexShader='uniform float gust,windTime;\n'+shader.vertexShader.replace(
+    Object.assign(shader.uniforms,{gust,windTime:clock,tarpJet})
+    shader.vertexShader='uniform float gust,windTime;\nuniform vec3 tarpJet;\n'+shader.vertexShader.replace(
       '#include <begin_vertex>',
       `#include <begin_vertex>
        vec3 p=position-vec3(${yardTree.x},0.,${yardTree.z});
@@ -135,11 +139,16 @@ export function yardWind(metal:Batch,wireMaterial:Material,foliage:Material,canv
        float billow=.15+.105*wave+.043*ripple;
        transformed.x-=gust*flap*billow;
        transformed.y+=gust*(roof*(.054+.042*wave+.017*ripple)+flap*(.23*billow+.018*ripple)+rear*.027*fold);
-       transformed.z+=gust*(flap*(.058*wave+.021*ripple)-rear*(.091+.067*fold+.022*ripple));`)
+       transformed.z+=gust*(flap*(.058*wave+.021*ripple)-rear*(.091+.067*fold+.022*ripple));
+       float pressure=length(tarpJet),gustFold=sin(windTime*10.6-p.y*8.6+p.z*6.4);
+       transformed+=tarpJet*(flap*.24+rear*.17+roof*.085)*(.80+.2*gustFold);
+       transformed.y+=pressure*(flap*.095+rear*.07+roof*.05)*(.78+.22*ripple);`)
   }
 
   const point:XYZ=[0,0,0]
-  return {wires,gridSpans:spans,update(t:number,reduced:boolean,cart?:Pivot) {
+  return {wires,gridSpans:spans,update(t:number,reduced:boolean,cart?:Pivot,jet?:{foliage:Vector3;tarp:Vector3}) {
+    if(jet&&!reduced){foliageJet.value.copy(jet.foliage);tarpJet.value.copy(jet.tarp)}
+    else{foliageJet.value.set(0,0,0);tarpJet.value.set(0,0,0)}
     const power=reduced ? 0 : breeze(t)
     const payout=lead.update(cart,power*Math.sin(t*1.81))
     if(reduced && gust.value===0)return payout

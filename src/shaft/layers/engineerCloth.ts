@@ -1,4 +1,4 @@
-import { BufferGeometry, Color, DataTexture, Float32BufferAttribute, LinearMipmapLinearFilter, Mesh, RepeatWrapping, type Material } from 'three'
+import { BufferGeometry, Color, DataTexture, Float32BufferAttribute, LinearMipmapLinearFilter, Mesh, RepeatWrapping, type Material, type Vector3 } from 'three'
 import { type XYZ } from '../batch.ts'
 import { randomSequence } from '../random.ts'
 import { breeze } from '../yardLife.ts'
@@ -26,7 +26,7 @@ export function canvasWeave(){
 export function engineerCloth(material:Material){
   const rand=randomSequence(408), color=new Color()
   const positions:number[]=[],colors:number[]=[],indices:number[]=[],uv:number[]=[]
-  const gust:number[]=[],wave:number[]=[],curl:number[]=[]
+  const gust:number[]=[],wave:number[]=[],curl:number[]=[],jetX:number[]=[],jetY:number[]=[],jetZ:number[]=[]
   function tape([x,y,z]:XYZ,a:number,length:number,width:number,spread:number,wind:number){
     const base=positions.length/3,rows=7,cols=4
     const dye=sand[Math.floor(rand()*sand.length)]
@@ -51,6 +51,7 @@ export function engineerCloth(material:Material){
         // deflects the gust along the body past the elbows and knees.
         const acrossWind=x<0 ? .74 : .29
         gust.push(-acrossWind*weight,.34*weight,(x<0 ? .22 : .54)*weight)
+        jetX.push(weight*.52,0,0);jetY.push(0,weight*.34,0);jetZ.push(0,0,weight*.42)
         for(const [k,buffer] of [wave,curl].entries()){
           const phi=ripple+k*Math.PI/2+s*.76
           buffer.push(weight*.145*Math.sin(phi),weight*.145*Math.cos(phi),weight*.165*Math.cos(phi+.62))
@@ -106,16 +107,21 @@ export function engineerCloth(material:Material){
   geo.setAttribute('uv',new Float32BufferAttribute(uv,2))
   geo.setIndex(indices)
   geo.morphTargetsRelative=true
-  geo.morphAttributes.position=[gust,wave,curl].map(a=>new Float32BufferAttribute(a,3))
+  geo.morphAttributes.position=[gust,wave,curl,jetX,jetY,jetZ].map(a=>new Float32BufferAttribute(a,3))
   const mesh=new Mesh(geo,material)
   mesh.name='Engineer • wind strips'
   const weights=mesh.morphTargetInfluences!
-  function update(time:number,still:boolean){
+  function update(time:number,still:boolean,jet?:Vector3){
     const power=still ? 0 : Math.sqrt(breeze(time))
-    const phase=5.1*time+.67*Math.sin(time*1.87)
+    const q=still?0:jet?.length()??0
+    const phase=5.1*time+.67*Math.sin(time*1.87)+q*.51*Math.sin(time*9.3)
+    const flutter=power+.3*q
     weights[0]=power
-    weights[1]=power*Math.cos(phase)
-    weights[2]=power*Math.sin(phase)
+    weights[1]=flutter*Math.cos(phase)
+    weights[2]=flutter*Math.sin(phase)
+    weights[3]=still?0:jet?.x??0
+    weights[4]=still?0:Math.max(-.1,jet?.y??0)+.43*q
+    weights[5]=still?0:jet?.z??0
   }
   return {mesh,update}
 }

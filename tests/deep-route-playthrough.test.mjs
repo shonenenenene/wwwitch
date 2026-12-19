@@ -45,7 +45,8 @@ test('Playable route: ride, lamp barrier, one drifting shadow, glass disposal tu
   keys.yaw=Math.atan2(-bagDX,-bagDZ)
   keys.pitch=Math.atan2(lift.bottom+flareBag.height+.15-p.y-1.7,Math.hypot(bagDX,bagDZ))
   frame({take:true})
-  assert.ok(gear.equipped && gear.hasFlare)
+  assert.ok(gear.equipped && gear.hasFlare && !gear.lit)
+  frame({ignite:true})
   keys.pitch=0
   go(92)
   frame({release:true})
@@ -53,6 +54,8 @@ test('Playable route: ride, lamp barrier, one drifting shadow, glass disposal tu
   assert.ok(gear.lights.length===1 && gear.remaining===8)
   go(-shade.z-13)
   keys.yaw=0
+  frame({ignite:true})
+  for(let i=0;i<100;i++)frame()
   for(let i=0;i<150;i++)frame({holding:true})
   frame({release:true})
   go(567.5)

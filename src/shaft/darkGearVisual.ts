@@ -151,7 +151,7 @@ export function createDarkGearVisual(lighting:ReturnType<typeof lightingUniforms
     applyPS1Material(mesh.material,{shaft:true,lighting,colorLevels:46})
   }
   const fire=createFlareFx(lighting.overcast.value), shadow=createShadowVisual()
-  activeKit.add(rig,fire.root,shadow.root,ground,shadow.veil)
+  activeKit.add(rig,fire.root,...shadow.nodes,ground,shadow.veil)
   const tip=new Vector3()
   let clock=0
   root.visible=false
@@ -172,7 +172,7 @@ export function createDarkGearVisual(lighting:ReturnType<typeof lightingUniforms
     }
     clock+=dt
     const t=reduced ? 0 : clock
-    gate.rotation.z=g.equipped ? smooth(0,reduced ? .001 : .77,g.sincePickup)*Math.PI*.5 : 0
+    gate.rotation.z=(g.hasBlower ? 1 : g.equipped ? smooth(0,reduced ? .001 : .77,g.sincePickup) : 0)*Math.PI*.5
     rig.visible=g.hasFlare || (!reduced && g.drawDelay>0)
     stick.visible=g.hasFlare
     rig.position.copy(camera.position)
@@ -180,6 +180,7 @@ export function createDarkGearVisual(lighting:ReturnType<typeof lightingUniforms
     const a=Math.min(1,camera.aspect/.91)
     const life=g.sinceLight
     animateThrow(left,cap,g,camera.aspect,t,reduced)
+    cap.visible=cap.visible&&!g.hasBlower
     right.visible=cap.visible
     if(cap.visible){
       right.position.set(...wrist).multiply(grip.scale).add(grip.position)

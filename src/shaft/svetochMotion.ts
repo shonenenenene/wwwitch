@@ -10,6 +10,7 @@ export function animateThrow(left:Object3D,cap:Object3D,g:DarkGear,aspect:number
   const a=Math.min(1,aspect/.91)
   const life=g.sinceLight
   const sway=reduced ? 0 : Math.sin(t*2.7)*.004
+  const idleUnlit=g.hasFlare&&!g.lit&&!g.igniting
   const restX=-.254*Math.min(1.7,aspect), restY=.069+.073*(1-a)-sway
   const loose=g.drawDelay>0
   const phase=loose ? 1 : g.swing ? 1-g.swing/swingTime : 0
@@ -26,10 +27,15 @@ export function animateThrow(left:Object3D,cap:Object3D,g:DarkGear,aspect:number
   const align=smooth(0,strikeAt-.055,life)
   const scrape=smooth(strikeAt+.012,igniteAt,life)
   const rise=reduced ? 1 : g.recovered ? smooth(0,.39,life) : smooth(igniteAt+.04,igniteAt+.42,life)
-  const startX=g.recovered ? -.29*a : a*(-.37+.08*align-.142*scrape)
-  const startY=g.recovered ? -.72 : -.68+(.398-.088*a)*align+.027*scrape
-  const startTwist=g.recovered ? -1.02 : -1.33+.31*align-.13*scrape
-  cap.visible=!reduced && !g.recovered && g.hasFlare && life<igniteAt+.16 && !g.swing
+  // A fresh light is visibly held but stays dark. The scrape moves down
+  // to the side from that pose instead of starting from off-screen.
+  const unlitLift=reduced?1:smooth(0,.29,g.heldAge)
+  const unlitX=restX-.048*a,unlitY=mix(-.69,restY-.153,unlitLift)
+  const scrapeIn=smooth(0,.14,life)
+  const startX=g.recovered ? -.29*a : mix(unlitX,a*(-.37+.08*align-.142*scrape),scrapeIn)
+  const startY=g.recovered ? -.72 : mix(unlitY,-.68+(.398-.088*a)*align+.027*scrape,scrapeIn)
+  const startTwist=g.recovered ? -1.02 : mix(-.87,-1.33+.31*align-.13*scrape,scrapeIn)
+  cap.visible=!reduced && !idleUnlit && !g.recovered && g.hasFlare && life<igniteAt+.16 && !g.swing
   if(cap.visible){
     const approach=1-smooth(.015,strikeAt-.016,life)
     const away=smooth(strikeAt+.012,igniteAt+.16,life)
@@ -40,8 +46,8 @@ export function animateThrow(left:Object3D,cap:Object3D,g:DarkGear,aspect:number
 
   // Сначала локоть отводится в сторону, потом кисть поднимается к уху.
   const dip=Math.sin(Math.PI*pull)
-  const x=mix(startX,restX,rise)-a*(.113*dip+.063*pull)
-  const y=mix(startY,restY,rise)-.103*dip+.046*pull
+  const x=(idleUnlit ? unlitX : mix(startX,restX,rise))-a*(.113*dip+.063*pull)
+  const y=(idleUnlit ? unlitY : mix(startY,restY,rise))-.103*dip+.046*pull
   const z=-.55+.682*pull
   const pitch=mix(-.08,-.19,rise)+.78*pull
   const turn=mix(0,.09,rise)+.53*pull

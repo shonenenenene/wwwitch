@@ -1,8 +1,10 @@
-import { BufferGeometry, Float32BufferAttribute, Mesh, ShaderMaterial } from 'three'
+import { BufferGeometry, DynamicDrawUsage, Float32BufferAttribute, Mesh, ShaderMaterial, Vector4 } from 'three'
 import type { XYZ } from '../batch.ts'
 import { apron, apronX, apronZ, descent, descentPoint, dollSite, panelSite, servicePoint, stairYaw } from '../serviceWalk.ts'
 import { deckHeight } from '../starter.ts'
 import { towerYaw } from './transmissionTower.ts'
+import { collideBroom } from '../broomCollision.ts'
+import type { BlowerJet } from '../blowerAir.ts'
 
 const [stepX,,stepZ]=descentPoint(0,0,0)
 const vec2=(x:number,z:number)=>`vec2(${x.toFixed(7)},${z.toFixed(7)})`
@@ -31,12 +33,91 @@ export function createServiceMist(){
     const up=.32+i*.64, y=descent.bottom+up/descent.run*(deckHeight-descent.bottom)
     wisp(descentPoint(up,y+.39+.075*i,.16*Math.sin(i*2.7)),1.28+.17*Math.sin(i),.48+i*.025,2)
   }
-  geo.setAttribute('position',new Float32BufferAttribute(positions,3))
+  const centers=new Float32BufferAttribute(positions,3).setUsage(DynamicDrawUsage)
+  geo.setAttribute('position',centers)
   geo.setAttribute('uv',new Float32BufferAttribute(uvs,2))
   geo.setAttribute('shape',new Float32BufferAttribute(shapes,4));geo.setIndex(index)
-  geo.computeBoundingSphere();if(geo.boundingSphere)geo.boundingSphere.radius+=4.4
-  const clock={value:0}
-  const mesh=new Mesh(geo,new ShaderMaterial({transparent:true,depthWrite:false,uniforms:{clock},
+  geo.computeBoundingSphere();if(geo.boundingSphere)geo.boundingSphere.radius+=8.7
+  const clock={value:0},fogFloorJet={value:0},fogAirOrigin={value:new Vector4()},fogAirAxis={value:new Vector4(0,0,-1,0)}
+  const c=Math.cos(towerYaw),s=Math.sin(towerYaw),reach=7.6
+  // Finite banks retain separate wakes when the player turns. Only the 39
+  // floor wisps move; their existing 156 vertices stay in the same draw call.
+  const wake=new Float32Array(positions.length/4)
+  let moving=false, previous=-Infinity
+  const soft=(n:number)=>{const a=Math.max(0,Math.min(1,n));return a*a*(3-2*a)}
+  function moveBanks(dt:number,active:boolean,reset:boolean){
+    if(!moving&&!active)return
+    const o=fogAirOrigin.value,d=fogAirAxis.value,flat=Math.hypot(d.x,d.z)
+    const fx=flat>.05?d.x/flat:0,fz=flat>.05?d.z/flat:0
+    const floor=!!fogFloorJet.value
+    let hasWake=false,dirty=false
+    for(let i=0;i<positions.length/12;i++){
+      const n=i*12,j=i*3,oldX=wake[j],oldY=wake[j+1],oldZ=wake[j+2]
+      if(shapes[16*i+3]>1.5)continue // keep the flight of stairs outside this volume
+      let tx=0,ty=0,tz=0,power=0
+      if(active){
+        const dx=positions[n]-o.x,dy=positions[n+1]-o.y,dz=positions[n+2]-o.z
+        const along=dx*d.x+dy*d.y+dz*d.z,side=-dx*fz+dz*fx
+        const ahead=dx*fx+dz*fz,width=1.65+.26*Math.max(0,along)
+        const cross=Math.max(0,dx*dx+dy*dy+dz*dz-along*along)
+        // Each bank spans several metres; its centre needn't lie inside the
+        // narrow core to feel the gust. Stop the far reach at solid surfaces.
+        const end=o.w+(floor?2.45:.38)
+        power=soft((along+.82)/1.4)*soft((end+.56-along)/1.53)*soft(1-cross/(width*width))
+        if(floor && flat>.12){
+          const roll=ahead-o.w*flat,skirt=1-soft((dy+o.y-descent.bottom-.38)/1.1)
+          power=Math.max(power,soft((roll+.95)/1.25)*soft((3.25-roll)/1.65)*soft(1-Math.abs(side)/(1.75+.27*Math.max(0,roll)))*skirt)
+        }
+        const outward=Math.max(-1,Math.min(1,side/.85))
+        const taper=1-.18*soft((along-1)/5)
+        // A rolling pressure front travels in the jet direction; the bank
+        // does not freeze once it has reached its displaced position.
+        const phase=previous*1.86-ahead*.94+side*.37
+        const surge=3.8*taper+.23*Math.sin(phase)
+        const spread=outward*(2.15+.32*Math.sin(phase+.8))
+        tx=power*(fx*surge-fz*spread)
+        tz=power*(fz*surge+fx*spread)
+        ty=power*(.35+.40*Math.abs(outward)+.13*Math.cos(phase))
+      }
+      // A soft push builds over a fraction of a second; the surrounding
+      // banks refill in several seconds, even after aiming somewhere else.
+      const k=reset?1:1-Math.exp(-dt*(power>.01?3.7:.43))
+      let x=oldX+(tx-oldX)*k,y=oldY+(ty-oldY)*k,z=oldZ+(tz-oldZ)*k
+      if(!power && Math.max(Math.abs(x),Math.abs(y),Math.abs(z))<.003)x=y=z=0
+      hasWake=hasWake||x!==0||y!==0||z!==0
+      if(x===oldX && y===oldY && z===oldZ)continue
+      wake[j]=x;wake[j+1]=y;wake[j+2]=z;dirty=true
+      for(let v=n;v<n+12;v+=3){
+        centers.array[v]=positions[n]+x;centers.array[v+1]=positions[n+1]+y;centers.array[v+2]=positions[n+2]+z
+      }
+    }
+    moving=hasWake
+    if(dirty)centers.needsUpdate=true
+  }
+  function updateAir(time:number,reduced:boolean,jet?:BlowerJet|null){
+    const dt=Number.isFinite(previous)?Math.max(0,time-previous):0;previous=time
+    const axis=fogAirAxis.value,source=fogAirOrigin.value
+    if(reduced){axis.w=0;moveBanks(dt,false,true);return}
+    let target=0
+    if(jet){
+      const {origin:o,direction:d}=jet,dx=o.x-apronX,dz=o.z-apronZ,y=o.y-descent.bottom
+      const a=dx*c-dz*s,b=dx*s+dz*c
+      if(y>-.32 && y<2.8 && a>apron.right-1 && a<apron.left+1 && b>apron.front-1 && b<apron.back+1){
+        const block=collideBroom(o,d.x*reach,d.y*reach,d.z*reach,.016)
+        const span=reach*(block?.t??1)
+        if(span>.22){
+          source.set(o.x,o.y,o.z,span)
+          fogFloorJet.value=Number(block?.ny===1 && Math.abs(y+d.y*span)<.23)
+          axis.x=d.x;axis.y=d.y;axis.z=d.z
+          target=1
+        }
+      }
+    }
+    moveBanks(dt,target>0,false)
+    axis.w+=(target-axis.w)*(1-Math.exp(-dt*(target>0?6.6:.70)))
+    if(!target && axis.w<.004)axis.w=0
+  }
+  const mesh=new Mesh(geo,new ShaderMaterial({transparent:true,depthWrite:false,uniforms:{clock,fogAirOrigin,fogAirAxis,fogFloorJet},
     vertexShader:`attribute vec4 shape;uniform float clock;
     varying vec2 p;varying vec3 world;varying float seed,tier,density;
     void main(){
@@ -51,6 +132,8 @@ export function createServiceMist(){
       view.xy+=offset;gl_Position=projectionMatrix*view;
     }`,
     fragmentShader:`uniform float clock;
+    uniform vec4 fogAirOrigin,fogAirAxis;
+    uniform float fogFloorJet;
     varying vec2 p;varying vec3 world;varying float seed,tier,density;
     float hash(vec2 v){
       vec3 q=fract(vec3(v.xyx)*.1031);
@@ -80,7 +163,37 @@ export function createServiceMist(){
       float clarityPanel=mix(.54,1.,smoothstep(.55,1.7,distance(world.xz,${vec2(panelSite.x,panelSite.z)})));
       float limits=density*edge*smoothstep(.02,.23,y)*head*min(clarityDoll,clarityPanel);
       if(limits<.006) discard;
-      vec2 drift=p*vec2(2.1,1.62)+vec2(seed,seed*.67)-clock*vec2(.081,.012);
+      vec2 shift=vec2(0.);
+      if(fogAirAxis.w>.004 && tier<1.5){
+        vec3 delta=world-fogAirOrigin.xyz;
+        vec3 air=fogAirAxis.xyz;
+        float along=dot(delta,air);
+        float width=.65+.41*max(0.,along);
+        float range=smoothstep(.00,.38,along)*(1.-smoothstep(max(.22,fogAirOrigin.w-.62),fogAirOrigin.w+.28,along));
+        float crosswind=length(delta-air*along)/width;
+        float wake=range*fogAirAxis.w;
+        float gap=(1.-smoothstep(.49,1.10,crosswind))*wake;
+        float bank=smoothstep(.59,.98,crosswind)*(1.-smoothstep(1.02,1.43,crosswind))*wake;
+        // The narrow cone breaks against the grating and spreads for another
+        // short step as a shallow fan. Keep the effect local and below knee height.
+        if(fogFloorJet>.5 && dot(air.xz,air.xz)>.0169){
+          vec2 outwards=air.xz/max(length(air.xz),.01);
+          vec2 floorDelta=delta.xz-air.xz*fogAirOrigin.w;
+          float roll=dot(floorDelta,outwards);
+          float side=abs(dot(floorDelta,vec2(-outwards.y,outwards.x)));
+          float forward=smoothstep(-1.28,-.05,roll)*(1.-smoothstep(.94,2.95,roll));
+          float skirt=1.-smoothstep(.68,1.43,y);
+          float wide=.86+.48*max(0.,roll);
+          float floorWake=forward*skirt*fogAirAxis.w;
+          gap=max(gap,.98*floorWake*(1.-smoothstep(.28*wide,wide,side)));
+          bank+=.82*floorWake*smoothstep(.56*wide,wide,side)*(1.-smoothstep(wide,1.54*wide,side));
+        }
+        // Loosen the core and gather part of it on the rim, advecting the
+        // same low mist texture along the jet instead of drawing a new cloud.
+        limits*=1.-.98*gap+.83*bank;
+        shift=-vec2(dot(air,vec3(viewMatrix[0][0],viewMatrix[1][0],viewMatrix[2][0])),air.y+.34)*(1.21*gap+.82*bank);
+      }
+      vec2 drift=p*vec2(2.1,1.62)+vec2(seed,seed*.67)-clock*vec2(.081,.012)+shift;
       float n=noise(drift), detail=noise(drift*2.61+vec2(clock*.055,clock*.024));
       float cloud=.74*n+.26*detail;
       vec2 contour=vec2(p.x,p.y+.35*(n-.5)+.16*(detail-.5));
@@ -91,5 +204,8 @@ export function createServiceMist(){
     }`,
   }))
   mesh.name='Under-pylon ground mist';mesh.renderOrder=2
-  return {mesh,update(time:number,reduced:boolean){clock.value=reduced?0:time}}
+  return {mesh,update(time:number,reduced:boolean,jet?:BlowerJet|null){
+    clock.value=reduced?0:time
+    updateAir(time,reduced,jet)
+  }}
 }

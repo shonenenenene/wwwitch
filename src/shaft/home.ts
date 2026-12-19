@@ -71,11 +71,11 @@ export function jumpLimit(x: number, z: number) {
   return Infinity
 }
 
-export function nearby(x: number, z: number, cart?:TreeCart) {
+export function nearby(x: number, z: number, cart?:TreeCart,reachBonus=0) {
   if(cart?.held)return 'rolling'
   const local = x-homeX, localZ = z-homeZ
   if (localZ > front && localZ < back && Math.abs(local) < half) {
-    return Math.hypot(local-desk.x,localZ-desk.z)<3.08 ? 'desk' : null
+    return Math.hypot(local-desk.x,localZ-desk.z)<3.08+reachBonus ? 'desk' : null
   }
-  return yardInteraction(x,z,cart)
+  return yardInteraction(x,z,cart,reachBonus)
 }

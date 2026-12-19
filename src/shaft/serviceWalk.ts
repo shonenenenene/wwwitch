@@ -108,8 +108,8 @@ export function serviceFloorHeight(x:number,z:number):number|null {
   if(Math.hypot(a-dv,b-dd)<.49 || Math.hypot(a-kneeV,b-kneeD)<.47 || Math.hypot(a-lv,b-ld)<.43)return null
   return bottom
 }
-export function nearServicePanel(p:{x:number;y:number;z:number}){
+export function nearServicePanel(p:{x:number;y:number;z:number},reachBonus=0){
   // You operate the switch from the face, not through the cabinet or from the stairs above.
   const dx=p.x-panelSite.x,dz=p.z-panelSite.z
-  return Math.abs(p.y-panelSite.y)<1.02 && dx*panelSin+dz*panelCos>.25 && Math.hypot(dx,dz)<1.83
+  return Math.abs(p.y-panelSite.y)<1.02 && dx*panelSin+dz*panelCos>.25 && Math.hypot(dx,dz)<1.83+reachBonus
 }

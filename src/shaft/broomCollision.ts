@@ -1,5 +1,5 @@
 import { cabin,homeWalls } from './home.ts'
-import { engineerSeat,repairShedSite,yardWalls,yardTree } from './repairYard.ts'
+import { engineerSeat,pivotPoint,repairShedSite,seatPivot,seatArmOffset,yardWalls,yardProps,yardTree } from './repairYard.ts'
 import { approach,deckHeight,homeX,homeZ,starterHeight,starterFloor,islandRadius } from './starter.ts'
 import { islandRailPaths } from './layers/islandDeck.ts'
 import { apron,apronRailInset,apronPortal,descent,descentPoint,panelSite,serviceFloorHeight,servicePoint } from './serviceWalk.ts'
@@ -77,6 +77,39 @@ function hitBox(b:Shape,source:Body,dx:number,dy:number,dz:number,r:number,best:
   }
   if(axis<0 || (axis!==1 && enter<=.00001 && exit<=1e-8))return null
   return {t:enter,nx:axis===0?sign*c:axis===2?sign*s:0,ny:axis===1?sign:0,nz:axis===0?-sign*s:axis===2?sign*c:0}
+}
+export type AirflowTarget='bonsai'|'scarf'|'engineer'
+// The walk/throw proxy fills the entire seat. Air needs to pass through the
+// openings below the grating and around the stone feet.
+const benchShape=(u:number,y:number,d:number,w:number,h:number,l:number)=>{
+  const [x,z]=pivotPoint(seatPivot,seatPivot.x+u,seatPivot.z+d)
+  return shape(x,deckHeight+y,z,w,h,l,seatPivot.yaw)
+}
+const benchSolid=[
+  benchShape(0,.456,.06,2.24,.088,.64),
+  benchShape(0,.865,-.283,2.24,.32,.16),
+  ...[-1,1].map(s=>benchShape(s*(seatArmOffset-.08),.19,.027,.388,.38,.616)),
+]
+const apronObjectsStart=homeWalls.length+1
+const benchIndex=apronObjectsStart+yardWalls.findIndex(w=>w[0]===yardProps.seat[0]&&w[1]===yardProps.seat[1])
+const engineerIndex=apronObjectsStart+yardWalls.indexOf(engineerSeat)
+export function blowerObstructed(a:Body,b:Body,cart?:CartLocation,target?:AirflowTarget){
+  const dx=b.x-a.x,dy=b.y-a.y,dz=b.z-a.z
+  const hits=(s:Shape)=>Math.abs(a.x-s[0])<=s[3]+s[5]+Math.abs(dx) &&
+    Math.abs(a.y-s[1])<=s[4]+Math.abs(dy) &&
+    Math.abs(a.z-s[2])<=s[3]+s[5]+Math.abs(dz) &&
+    !!hitBox(s,a,dx,dy,dz,0,.993)
+  for(let i=0;i<fixed.length;i++){
+    if(i===benchIndex || i===engineerIndex&&target==='engineer')continue
+    if(hits(fixed[i]))return true
+  }
+  for(const s of benchSolid)if(hits(s))return true
+  if(cart){
+    // FLORA-11 is open above its planter, except for the side curtain target.
+    const bottom=target==='bonsai'?.70:2.7
+    if(hits(shape(cart.x,deckHeight+bottom*.5,cart.z,yardTree.width,bottom,yardTree.depth,cart.yaw)))return true
+  }
+  return false
 }
 // The broom may need to swivel as it settles. Only check the nearby props
 // at this height when testing the horizontal rays for candidate poses.

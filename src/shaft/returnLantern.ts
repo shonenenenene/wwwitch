@@ -4,17 +4,17 @@ import { dollSite, lanternSite } from './serviceWalk.ts'
 
 export { finalLantern }
 
-export function nearFinalLantern(p:Player){
+export function nearFinalLantern(p:Player,reachBonus=0){
   return p.grounded && p.liftProgress===1 && Math.abs(p.y-finalLantern.y)<.55 &&
-    Math.hypot(p.x-finalLantern.x,p.z-finalLantern.z)<2.68
+    Math.hypot(p.x-finalLantern.x,p.z-finalLantern.z)<2.68+reachBonus
 }
 
 // Arrive on the approach side. Both the lantern and the doll lie ahead,
 // but the player is clear of the lantern base and the service switch.
 const dx=dollSite.x-lanternSite.x,dz=dollSite.z-lanternSite.z,len=Math.hypot(dx,dz)
 const arrival={x:lanternSite.x-2.1*dx/len,y:lanternSite.y,z:lanternSite.z-2.1*dz/len}
-export function returnToTower(p:Player,input:Input){
-  if(!nearFinalLantern(p))return false
+export function returnToTower(p:Player,input:Input,reachBonus=0){
+  if(!nearFinalLantern(p,reachBonus))return false
   const {cart,broom,serviceLamp}=p
   reset(p,input,0)
   Object.assign(p,arrival,{cart,broom,serviceLamp})

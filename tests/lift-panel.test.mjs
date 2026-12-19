@@ -50,6 +50,26 @@ test('Из остановленной кабины можно выйти и ве
   assert.equal(p.y,lift.bottom)
 })
 
+test('the blower rides the powered lift and follows a shaft checkpoint, without letting the broom through',()=>{
+  const {p,keys,move}=board()
+  p.broom.held=true
+  assert.equal(liftPanel(p),null)
+  move(lift.seconds+.5)
+  assert.equal(p.liftProgress,0)
+  p.broom.rack=1
+  assert.equal(liftPanel(p,false),'offline')
+  assert.notEqual(liftPanel(p,true),null)
+  selectLiftFloor(p,1)
+  keys.forward=0
+  move(lift.seconds+.2)
+  assert.equal(p.liftProgress,1)
+  assert.ok(p.broom.held)
+  p.broom.blowing=true
+  reset(p,keys,1)
+  assert.ok(p.broom.held && !p.broom.blowing)
+  reset(p,keys,0)
+  assert.equal(p.broom.held,false)
+})
 test('Табло показывает текущую отметку кабины, не время и не высоту глаз',()=>{
   for (const progress of [0,.02,.45,.6,.81,1,.32,0]){
     const {y,descent}=liftPose(progress)

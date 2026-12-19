@@ -1,15 +1,14 @@
 .commands {
   --charge: var(--broom-charge, var(--flare-charge, 0));
   display: inline-grid; gap: .33em; justify-items: start;
-  text-align: start; font: 500 clamp(10px, .82vw, 13px)/1.2 var(--mono);
+  text-align: start; font: inherit;
   color: var(--ui-ink, #ffe2cc); letter-spacing: .025em; text-transform: none;
 }
 .row { display: flex; align-items: center; gap: .55em }
 .key { color: var(--ui-amber, #edac77); font: inherit }
 .key::after { content: ' ·'; opacity: .65 }
 .meter {
-  display: inline-block; flex: none; position: relative; width: 2.45em; height: .42em;
-  background: #d7b08752; mask-image: repeating-linear-gradient(to right,#000 0 15%,transparent 15% 20%);
+  display: inline-block; flex: none; position: relative; width: 2.45em; height: 2px;
 }
 .meter::before {
   content: ''; position: absolute; inset: 0; background: var(--ui-amber, #edac77);

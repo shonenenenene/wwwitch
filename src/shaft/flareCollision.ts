@@ -1,10 +1,12 @@
-import { Box3, Line3, Vector3, type BufferGeometry } from 'three'
+import { Box3, DoubleSide, Line3, Ray, Vector3, type BufferGeometry } from 'three'
 import { MeshBVH, type ExtendedTriangle } from 'three-mesh-bvh'
 
-const radius=.034, skin=.002
+const flareRadius=.034, skin=.002
 type Position={ x:number, y:number, z:number }
 type Hit={ t:number, nx:number, ny:number, nz:number, push:number }
-export type FlareCollision=(p:Position,dx:number,dy:number,dz:number)=>Hit|null
+export type FlareCollision=((p:Position,dx:number,dy:number,dz:number,r?:number)=>Hit|null) & {
+  lampProbe?:(p:Position,dx:number,dy:number,dz:number)=>number
+}
 
 // Те же треугольники, что и у видимых плит, лестниц и прутьев.
 // Непрямой индекс не переставляет грани отрисовки. Никаких объектов на каждый бросок.
@@ -15,7 +17,7 @@ export function createFlareCollision(geometry:readonly BufferGeometry[]):FlareCo
   const face=new Vector3(),center=new Vector3(),closest=new Vector3(),n=new Vector3()
   const toward=new Vector3(),section=new Line3(),segmentPoint=new Vector3()
   const hit:Hit={t:1,nx:0,ny:0,nz:0,push:0}
-  let best=Infinity, len2=0
+  let best=Infinity, len2=0, radius=flareRadius
 
   function accept(t:number,normal:Vector3,extra=0){
     if(t<0 || t>1 || t>=best || normal.dot(delta)>=-1e-8)return
@@ -73,7 +75,8 @@ export function createFlareCollision(geometry:readonly BufferGeometry[]):FlareCo
   }
 
   const query={intersectsBounds:(box:Box3)=>box.intersectsBox(sweep),intersectsTriangle:triangle}
-  return (p,dx,dy,dz)=>{
+  const trace:FlareCollision=(p,dx,dy,dz,r=flareRadius)=>{
+    radius=r
     delta.set(dx,dy,dz)
     len2=delta.lengthSq()
     if(len2<1e-12)return null
@@ -85,4 +88,18 @@ export function createFlareCollision(geometry:readonly BufferGeometry[]):FlareCo
     for(const tree of index)tree.shapecast(query)
     return Number.isFinite(best) ? hit : null
   }
+  const beam=new Ray()
+  trace.lampProbe=(p,dx,dy,dz)=>{
+    beam.origin.set(p.x,p.y,p.z);beam.direction.set(dx,dy,dz)
+    const reach=beam.direction.length()
+    if(reach<1.e-6)return 1
+    beam.direction.divideScalar(reach)
+    let nearest=reach
+    for(const tree of index){
+      const stop=tree.raycastFirst(beam,DoubleSide,.002,nearest)
+      if(stop)nearest=Math.min(nearest,stop.distance)
+    }
+    return nearest/reach
+  }
+  return trace
 }

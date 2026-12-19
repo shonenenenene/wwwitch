@@ -6,8 +6,10 @@ import { drain, smooth, stairTop, end, lift, waterfall, sections, routeAt, final
 import type { Weather } from './journey'
 import { waterFeatures } from './water'
 import { createGridRelay, createGridCorona } from './layers/gridPower'
+import { makeYardAirflow } from './blowerProps'
 import { yardWind } from './layers/yardWind'
 import { yardLitter } from './layers/yardLitter'
+import { sampleDollBreeze } from './layers/dollBreeze'
 import { mountServiceLanding } from './layers/serviceLanding'
 import { serviceMaxZ } from './serviceWalk'
 import { mountTowerLantern } from './layers/serviceLantern'
@@ -214,7 +216,10 @@ export function buildShaft(atlas: CabinAtlas, model: Garage, room: BufferGeometr
   fittings.attach(court,mats.plain)
   localLenses.attach(court,lensFinish)
   benchGlass.attach(bench,lensFinish)
-  const litter=yardLitter(mats.plain)
+  const litter=yardLitter(mats.plain,mats.lighting.homeLight),yardAir=makeYardAirflow()
+  let yardTool:Parameters<typeof litter.broomFrame>[0]|undefined
+  const shaftToolScope=new Group();shaftToolScope.name='Shaft | carried maintenance tool'
+  shaftToolScope.position.y=deckHeight;root.add(shaftToolScope)
   const corona=createGridCorona(wind.gridSpans)
   court.add(wind.wires,litter.mesh,corona.root)
   island.add(court)
@@ -230,15 +235,15 @@ export function buildShaft(atlas: CabinAtlas, model: Garage, room: BufferGeometr
   const chargeGlass = new MeshBasicMaterial({vertexColors:true, color:0xb8a290, toneMapped:false})
   const updateCar = mountLiftCar(station,mats.plain,chargeGlass)
   const landing = zone(lift.entry, 69, 0, landingHall, mats.shaftConcrete)
-  landing.add(landingPoster(mats.lighting))
   // The lower canyon wall would close the fog slit behind the upper footbridge.
   const blackGeometry = zone(lift.entry, 620, 0, kit => {
     blackDeck(kit)
     canyon(kit)
   }, mats.shaftConcrete)
   const flareCollision=createFlareCollision(
-    blackGeometry.children.flatMap(o=>o instanceof Mesh ? [o.geometry] : [])
+    [...blackGeometry.children,...landing.children].flatMap(o=>o instanceof Mesh ? [o.geometry] : [])
   )
+  landing.add(landingPoster(mats.lighting))
   const intake=createPoolIntake(true)
   const disposal=createDisposal()
   root.add(intake.root,disposal.root)
@@ -260,7 +265,15 @@ export function buildShaft(atlas: CabinAtlas, model: Garage, room: BufferGeometr
   return {
     root,
     updateRobot: robot.update,
-    updateBroom: litter.broomFrame,
+    updateBroom(state:Parameters<typeof litter.broomFrame>[0],camera:Parameters<typeof litter.broomFrame>[1],
+      time:number,active:boolean,reduced:boolean,player?:Parameters<typeof litter.broomFrame>[5],
+      input?:Parameters<typeof litter.broomFrame>[6],shaftCarry=false){
+      yardTool=active?state:undefined
+      const carry=shaftCarry&&state.rack===1&&state.held
+      const toolParent=carry||state.inShaft?shaftToolScope:litter.mesh
+      if(litter.blower.parent!==toolParent)toolParent.add(litter.blower,litter.broomHands,litter.blowerJet)
+      litter.broomFrame(state,camera,time,active,reduced,player,input,carry,flareCollision)
+    },
     takeSweepSound: litter.takeSweepSound,
     broomHands: litter.broomHands,
     setServiceLamp(on:boolean) { serviceLamp=on },
@@ -280,7 +293,10 @@ export function buildShaft(atlas: CabinAtlas, model: Garage, room: BufferGeometr
       updateCar(w,voltage)
       for (const z of zones) z.group.visible = z.near <= s && s <= z.far
       island.visible=home.visible || court.visible
-      if(courtyardZone.visible) serviceLanding.update(time,reduced,serviceLamp)
+      if(courtyardZone.visible){
+        sampleDollBreeze(mats.porcelainBreeze.value,time,reduced)
+        serviceLanding.update(time,reduced,serviceLamp,yardTool?.airJet)
+      }
       if(sunrise.visible) returnLight.update(time,reduced,true)
       if(home.visible || garage.visible){
         const now=new Date()
@@ -297,9 +313,10 @@ export function buildShaft(atlas: CabinAtlas, model: Garage, room: BufferGeometr
         specimenPower(voltage)
         clock.mesh.visible=voltage>.5
         moveTree(cart)
-        updateScarf(time,reduced)
-        engineer.update(time,reduced)
-        const payout=wind.update(time,reduced,cart)
+        yardAir.update(time,reduced,yardTool,cart)
+        updateScarf(time,reduced,yardAir.scarf)
+        engineer.update(time,reduced,yardAir.engineer)
+        const payout=wind.update(time,reduced,cart,yardAir)
         turnReel(payout)
         litter.update(time,reduced)
         updateGarage(time,reduced,record,motion,voltage,houseLight)

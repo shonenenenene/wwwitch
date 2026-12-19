@@ -118,6 +118,31 @@ export class Soundscape {
     this.gridFault.update(active,time,camera.matrixWorld.elements,diagnosisAge,this.recordedGridArc,air,this.recordedCabinetSpark)
   }
 
+  private blowerStop?:()=>void
+  blower(on:boolean){
+    if(!on){this.blowerStop?.();this.blowerStop=undefined;return}
+    const ctx=this.ctx,bus=this.master,air=this.air
+    if(!ctx||!bus||!air||!this.playing||this.blowerStop)return
+    const noise=ctx.createBufferSource(),whine=ctx.createOscillator(),filter=ctx.createBiquadFilter(),amp=ctx.createGain(),trim=ctx.createGain()
+    const now=ctx.currentTime
+    noise.buffer=air;noise.loop=true;filter.type='bandpass';filter.frequency.value=1040;filter.Q.value=.65
+    noise.connect(filter).connect(amp);whine.type='triangle';whine.frequency.setValueAtTime(82,now)
+    whine.frequency.exponentialRampToValueAtTime(258,now+.20);trim.gain.value=.18
+    whine.connect(trim).connect(amp);amp.connect(bus);amp.gain.value=0;amp.gain.setTargetAtTime(.22,now,.082)
+    noise.start();whine.start()
+    this.blowerStop=()=>{
+      const t=ctx.currentTime
+      const hold=(p:AudioParam)=>{
+        if(typeof p.cancelAndHoldAtTime==='function')p.cancelAndHoldAtTime(t)
+        else {const v=p.value;p.cancelScheduledValues(t);p.setValueAtTime(v,t)}
+      }
+      hold(amp.gain);amp.gain.setTargetAtTime(0,t,.057)
+      hold(whine.frequency);whine.frequency.setTargetAtTime(78,t,.092)
+      noise.stop(t+.32);whine.stop(t+.32)
+      whine.onended=()=>{for(const n of [noise,whine,filter,amp,trim])n.disconnect()}
+    }
+  }
+
   sweep(mask:number){
     const ctx=this.ctx,bus=this.master,buffer=this.air
     if(!this.playing||!ctx||!bus||!buffer)return
@@ -464,6 +489,7 @@ export class Soundscape {
   }
 
   toggle(enabled: boolean, record?: VinylRecord | null) {
+    if(!enabled)this.blower(false)
     const cold = !this.ctx
     if (enabled && cold) this.init()
     const { ctx, master } = this
@@ -537,6 +563,7 @@ export class Soundscape {
   }
 
   close() {
+    this.blower(false)
     this.clearRadioGreeting()
     this.gridFault?.silence()
     this.gridFault=undefined

@@ -1,4 +1,5 @@
-import { BufferGeometry,Color,DynamicDrawUsage,Float32BufferAttribute,Group,InstancedMesh,Mesh,Object3D,Points,ShaderMaterial,type Material,type Vector3 } from 'three'
+import { clearDebrisSite } from './garageLitter.ts'
+import { Color,DynamicDrawUsage,Group,InstancedMesh,Mesh,Object3D,type Material } from 'three'
 import { Batch } from '../batch.ts'
 import { deckHeight,starterHeight } from '../starter.ts'
 import type { yardBroomRuntime } from './yardBroomRuntime.ts'
@@ -28,23 +29,22 @@ function wrapper(m:Batch){
 // Clusters on open concrete, with gaps along the footpaths.
 const patches=[[29.7,5.3],[31.7,5.8],[26.3,6.1],[23.6,7.7],[21.4,5.8],[18.9,5.4],
   [17.9,-2.1],[20.7,-5.7],[22.8,-7.2],[26.6,-9],[28.7,-6.2],[32.5,-6.3],
-  [33.7,-1.7],[35.55,1.3],[24,10.5]]
-export const debrisCount=patches.length*4
+  [33.7,-1.7],[35.55,1.3],[24,10.5],
+  [18.8,-1.56],[17.25,-2.62],[19.85,-3.3],[21.0,-2.25],[25.5,-4.01],
+  [23.65,-5.22],[27.83,-7.2],[32.6,1.2],[30.9,7.62],[21.84,8.52],
+  [24.9,5.51],[20.33,1.71]]
+export const groundPieces=patches.flatMap(([x,z],i)=>Array.from({length:4},(_,j)=>{
+  const id=i*4+j
+  return {x:x+.68*Math.sin(id*13.9),z:z+.54*Math.cos(id*17.27),kind:id%11===5?2:id%2}
+})).filter(({x,z})=>clearDebrisSite(x,z,.13))
+export const debrisCount=groundPieces.length
 export function yardDebris(parent:Mesh,material:Material,rig:ReturnType<typeof yardBroomRuntime>,base:number,can:(m:Batch)=>void){
   const pose=new Object3D()
   const batches=[news,wrapper,can].map((build,k)=>{
     const holder=new Group(),batch=new Batch()
     build(batch);batch.attach(holder,material)
     const geo=(holder.children[0] as Mesh).geometry
-    const pieces=[]
-    for(let i=0;i<patches.length;i++){
-      const [x,z]=patches[i]
-      for(let j=0;j<4;j++){
-        const id=i*4+j
-        if((id%11===5?2:id%2)!==k)continue
-        pieces.push({id,x:x+.68*Math.sin(id*13.9),z:z+.54*Math.cos(id*17.27)})
-      }
-    }
+    const pieces=groundPieces.map((piece,id)=>({...piece,id})).filter(piece=>piece.kind===k)
     const mesh=new InstancedMesh(geo,material,pieces.length)
     const palette=k===0?[0xfffdfa,0xd3c6b7,0xd3e0de]:[0xffefcf,0x80eaff,0xffac98,0xb5ffb3]
     pieces.forEach(({id},i)=>mesh.setColorAt(i,new Color(palette[(id*7+i)%palette.length])))
@@ -72,43 +72,5 @@ export function yardDebris(parent:Mesh,material:Material,rig:ReturnType<typeof y
       }
       if(changed)mesh.instanceMatrix.needsUpdate=true
     }
-  }
-}
-
-export function sweepDust(parent:Mesh){
-  const n=48,geo=new BufferGeometry()
-  const pos=new Float32BufferAttribute(new Float32Array(n*3),3)
-  const life=new Float32BufferAttribute(new Float32Array(n),1)
-  geo.setAttribute('position',pos);geo.setAttribute('life',life)
-  const cloud=new Points(geo,new ShaderMaterial({
-    transparent:true,depthWrite:false,
-    vertexShader:`attribute float life;varying float alpha;
-      void main(){
-        gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
-        gl_PointSize=clamp((46.-life*29.)/gl_Position.w,1.,64.);
-        alpha=life*.22;
-      }`,
-    fragmentShader:`varying float alpha;
-      void main(){
-        gl_FragColor=vec4(.59,.43,.27,alpha*(1.-smoothstep(.0,.5,length(gl_PointCoord-.5))));
-        #include <colorspace_fragment>
-      }`
-  }))
-  cloud.frustumCulled=false;cloud.name='Sand';parent.add(cloud)
-  let cursor=0,last=0
-  return (time:number,edge:Vector3|null,still:boolean)=>{
-    const dt=Math.max(0,time-last);last=time
-    cloud.visible=false
-    if(edge && !still && dt<.2)for(let j=0;j<Math.min(8,Math.round(dt*92));j++){
-      const i=cursor++%n
-      pos.setXYZ(i,edge.x+.09*Math.sin(i*8),edge.y+.023,edge.z+.061*Math.cos(i*13))
-      life.setX(i,1)
-    }
-    for(let i=0;i<n;i++)if(life.getX(i)>0){
-      life.setX(i,still?0:Math.max(0,life.getX(i)-dt*(1.55+.32*Math.sin(i))))
-      pos.setXYZ(i,pos.getX(i)+dt*(.17+.31*Math.cos(i)),pos.getY(i)+dt*.27,pos.getZ(i)+dt*.11*Math.sin(i))
-      cloud.visible=true
-    }
-    if(cloud.visible)pos.needsUpdate=life.needsUpdate=true
   }
 }

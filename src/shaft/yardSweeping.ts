@@ -1,3 +1,6 @@
+import type { FlareCollision } from './flareCollision.ts'
+import type { BlowerJet } from './blowerAir.ts'
+import { simulateBlower,throwBlower,type BlowerBody } from './blowerFlight.ts'
 import { pivotPoint,repairShedSite,shedFront,yardProps, underShed, yardTree } from './repairYard.ts'
 import { deckHeight, homeX, homeZ, starterFloor, starterHeight } from './starter.ts'
 import { clearCabinReach } from './home.ts'
@@ -16,21 +19,47 @@ export const broomGravity=15
 export const broomStrokeSeconds=.61
 export type SweepDirection=-1|1
 export type BroomRest={x:number;y:number;z:number;yaw:number;balanced?:boolean}
-export type BroomFlight=BroomRest & {vx:number;vy:number;vz:number;spin:number;roll:number;age:number;pitch:number;settling:number;support:number|null}
+export type BroomFlight=BroomRest & {vx:number;vy:number;vz:number;spin:number;roll:number;age:number;pitch:number;settling:number;support:number|null;blower?:BlowerBody}
 export const broomHoldMs=820
 const tapMs=245
 const cap=(n:number)=>Math.max(0,Math.min(1,n))
+type Position={x:number;y:number;z:number}
+type ShaftLaunch=Position & {yaw:number;pitch:number;strength:number}
 export function createBroom(){
-  return {rack:0,lost:[false,false],spareDrop:null as BroomRest|null,held:false,charge:0,flight:null as BroomFlight|null,drop:null as BroomRest|null,direction:-1 as SweepDirection,strokes:0,x:0,y:deckHeight,z:0,yaw:0,readyAt:-Infinity,collected:0,sweepAt:null as number|null}
+  return {rack:0,blowing:false,inShaft:false,shaftLaunch:null as ShaftLaunch|null,airPitch:0,airAspect:1.55,airJet:null as BlowerJet|null,lost:[false,false],spareDrop:null as BroomRest|null,held:false,charge:0,flight:null as BroomFlight|null,drop:null as BroomRest|null,direction:-1 as SweepDirection,strokes:0,x:0,y:deckHeight,z:0,yaw:0,readyAt:-Infinity,collected:0,sweepAt:null as number|null}
 }
 export type BroomState=ReturnType<typeof createBroom>
+export const carriesBlower=(b:Pick<BroomState,'held'|'rack'>)=>b.held && b.rack===1
 export type BroomAction='takeBroom'|'dropBroom'|'returnBroom'
-export const broomRacks=[yardProps.sweeper,pivotPoint(repairShedSite,repairShedSite.x-1.49,shedFront+.24)]
+export const broomRacks=[yardProps.sweeper,pivotPoint(repairShedSite,repairShedSite.x-1.50,shedFront+.448)]
 
-export function nearestBroom(b:BroomState,x:number,z:number,y:number){
-  let nearest=null,best=1.62
+export function throwShaftBlower(b:BroomState,p:Position,yaw:number,pitch:number,strength:number){
+  if(!carriesBlower(b) || !(strength>0))return false
+  b.inShaft=true;b.shaftLaunch={x:p.x,y:p.y,z:p.z,yaw,pitch,strength}
+  b.drop=null;b.held=false;b.blowing=false;b.airJet=null;b.charge=0;b.readyAt=-Infinity
+  return true
+}
+
+export function nearShaftBlower(b:BroomState,p:Position,yaw:number,reachBonus=0,wall?:FlareCollision){
+  const rest=b.drop
+  if(!b.inShaft || b.held || b.flight || !rest)return false
+  const dx=rest.x-p.x,dz=rest.z-p.z,dy=rest.y-p.y
+  const d=Math.hypot(dx,dz)
+  if(Math.abs(dy)>.7 || d>1.47+reachBonus || (d>.22&&-dx*Math.sin(yaw)-dz*Math.cos(yaw)<.25*d))return false
+  const eye={x:p.x,y:p.y+1.55,z:p.z}
+  return (wall?.lampProbe?.(eye,dx,dy-1.26,dz)??1)>.98
+}
+
+export function takeShaftBlower(b:BroomState,p:Position,yaw:number,reachBonus=0){
+  if(!nearShaftBlower(b,p,yaw,reachBonus))return false
+  b.drop=null;b.held=true
+  return true
+}
+
+export function nearestBroom(b:BroomState,x:number,z:number,y:number,reachBonus=0){
+  let nearest=null,best=1.62+reachBonus
   for(let rack=0;rack<2;rack++){
-    if(b.lost[rack])continue
+    if(b.lost[rack] || (rack===1&&b.inShaft))continue
     const rest=rack===b.rack?b.drop:b.spareDrop
     if(!rest && (rack===1 ? !underShed(x,z) : underShed(x,z)||(Math.abs(x-homeX)<4.58 && z>homeZ-2.22 && z<homeZ+1.47)))continue
     const ox=rest?.x??broomRacks[rack][0],oz=rest?.z??broomRacks[rack][1]
@@ -50,7 +79,7 @@ function onGround(x:number,z:number,y:number){
   return h!==null && Math.abs(h-y)<.65
 }
 
-export function broomTarget(b:BroomState,x:number,z:number,grounded:boolean,y=deckHeight):BroomAction|null {
+export function broomTarget(b:BroomState,x:number,z:number,grounded:boolean,y=deckHeight,reachBonus=0):BroomAction|null {
   if(!grounded || b.flight)return null
   if(b.held){
     if(!onGround(x,z,y))return null
@@ -58,7 +87,15 @@ export function broomTarget(b:BroomState,x:number,z:number,grounded:boolean,y=de
     return (!b.rack || underShed(x,z)) && Math.hypot(x-rackX,z-rackZ)<1.62 && Math.abs(y-deckHeight)<.6 && clearCabinReach(x,z,rackX,rackZ)
       ? 'returnBroom' : 'dropBroom'
   }
-  return nearestBroom(b,x,z,y)?'takeBroom':null
+  return nearestBroom(b,x,z,y,reachBonus)?'takeBroom':null
+}
+
+export function heldToolRelease(b:BroomState,x:number,z:number,y:number,strength:number):BroomAction|'throw'|null{
+  if(!b.held)return null
+  if(strength>0)return 'throw'
+  const target=broomTarget(b,x,z,true,y)
+  // The blower can be returned to its wall but cannot be accidentally dropped by a tap.
+  return b.rack===1 && target==='dropBroom' ? null : target
 }
 
 function solidAt(x:number,z:number,y:number,cart?:CartLocation){
@@ -85,10 +122,15 @@ function restPoint(x:number,z:number,y:number,yaw:number,cart?:CartLocation):Bro
   return rest
 }
 export function useBroom(b:BroomState,target:BroomAction|'sweep'|'throw',x:number,z:number,yaw:number,
-  now=performance.now(),direction:SweepDirection=-1,y=deckHeight,cart?:CartLocation,strength=0,pitch=0){
+  now=performance.now(),direction:SweepDirection=-1,y=deckHeight,cart?:CartLocation,strength=0,pitch=0,reachBonus=0){
   if(target==='throw'){
     if(!b.held || !onGround(x,z,y))return false
     const amount=cap(strength),floor=ground(x,z)!
+    if(b.rack===1){
+      b.flight=throwBlower(x,z,floor,yaw,pitch,amount,b.airAspect,cart)
+      b.held=false;b.blowing=false;b.charge=0;b.readyAt=-Infinity
+      return true
+    }
     // The flight tracks the balance point, between the heavy straw and hands.
     const c=Math.cos(yaw),s=Math.sin(yaw),ct=Math.cos(pitch),st=Math.sin(pitch)
     const forward=.95*ct-.44*st,ox=-.31*c-forward*s,oz=.31*s-forward*c
@@ -99,19 +141,19 @@ export function useBroom(b:BroomState,target:BroomAction|'sweep'|'throw',x:numbe
     const speed=4.2+amount*6.8
     b.flight={x:x+ox*path,y:eye.y+vertical*path,z:z+oz*path,yaw,pitch,age:0,
       vx:-s*ct*speed,vy:st*speed,vz:-c*ct*speed,spin:0,roll:3.4+amount*6.3,settling:0,support:null}
-    b.held=false;b.charge=0;b.readyAt=-Infinity
+    b.held=false;b.blowing=false;b.charge=0;b.readyAt=-Infinity
     return true
   }
   if(target==='sweep'){
-    if(!b.held || b.charge>0 || now<b.readyAt || !onGround(x,z,y))return false
+    if(b.rack===1 || !b.held || b.charge>0 || now<b.readyAt || !onGround(x,z,y))return false
     b.readyAt=now+broomStrokeSeconds*1000
     b.strokes++;b.direction=direction
     aimStroke(b,x,y,z,yaw,pitch,cart)
     return true
   }
-  if(broomTarget(b,x,z,true,y)!==target)return false
+  if(broomTarget(b,x,z,true,y,reachBonus)!==target)return false
   if(target==='takeBroom'){
-    const selected=nearestBroom(b,x,z,y)!
+    const selected=nearestBroom(b,x,z,y,reachBonus)!
     if(selected.rack!==b.rack){b.spareDrop=b.drop;b.rack=selected.rack}
   }
   if(target==='dropBroom'){
@@ -119,7 +161,7 @@ export function useBroom(b:BroomState,target:BroomAction|'sweep'|'throw',x:numbe
     if(!place)return false
     b.drop=place
   }else b.drop=null
-  b.held=target==='takeBroom';b.charge=0;b.readyAt=-Infinity
+  b.held=target==='takeBroom';b.blowing=false;b.charge=0;b.readyAt=-Infinity
   return true
 }
 
@@ -158,9 +200,22 @@ function landing(f:BroomFlight,y:number,cart?:CartLocation):BroomRest{
 // High throws pass above the rails; low throws meet the actual posts, bars
 // and finite slab edges. Retain the single physical item unless it falls
 // below all reachable geometry.
-export function stepBroom(b:BroomState,dt:number,cart?:CartLocation){
+export function stepBroom(b:BroomState,dt:number,cart?:CartLocation,shaft?:FlareCollision){
+  if(b.shaftLaunch&&shaft){
+    const {x,y,z,yaw,pitch,strength}=b.shaftLaunch
+    b.shaftLaunch=null;b.flight=throwBlower(x,z,y,yaw,pitch,strength,b.airAspect,undefined,shaft)
+  }
   const f=b.flight
   if(!f || !(dt>0))return
+  if(f.blower){
+    // Keep the same live body throughout its physical route and on release.
+    const floor=b.inShaft?shaft:undefined
+    if(b.inShaft&&!floor)return
+    const rest=simulateBlower(f as typeof f & {blower:BlowerBody},dt,cart,floor)
+    if(rest){b.drop=rest;b.flight=null}
+    else if(f.y<(b.inShaft?-158:descent.bottom-7)){b.lost[b.rack]=true;b.flight=null}
+    return
+  }
   const span=Math.min(.25,dt),n=Math.ceil(span*120),h=span/n, r=broomRadius
   for(let i=0;i<n;i++){
     f.vy-=broomGravity*h

@@ -78,11 +78,20 @@ function digit(m:Batch,points:XYZ[],r:number){
 
 // open=0 wraps around the tool's local Y axis. Opening also extends the
 // middle and distal phalanges and fans the fingertips apart.
-export function clawFingers(m:Batch,open=0){
+export function clawFingers(m:Batch,open=0,triggerTravel?:number){
   for(let i=0;i<4;i++){
     const y=-.03-.023*i,short=i===3?.84:1
     const spread=(1.5-i)*.014*open
     const points:XYZ[]=[[-.043,y,-.021]]
+    if(i===0&&triggerTravel!==undefined){
+      // In blower mode the index reaches around the guard first; only its
+      // distal hinges curl towards the squeezed trigger. The other digits
+      // remain wrapped around the rubber grip.
+      points.push([-.022,-.036,-.052+.18*triggerTravel],[.001,-.043,-.077+.53*triggerTravel],
+        [.016,-.048,-.081+.80*triggerTravel],[.012,-.048,-.071+triggerTravel])
+      digit(m,points,.0118)
+      continue
+    }
     const lengths=[.043,.033,.027,.02],angles=[-.48,.41,1.31,2.25]
     for(let j=0;j<4;j++){
       const [x,,z]=points[j],angle=angles[j]*(1-open)+(-1.06+.21*j)*open

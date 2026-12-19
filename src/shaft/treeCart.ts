@@ -15,14 +15,14 @@ export function parkedCart(){
 export type TreeCart=ReturnType<typeof parkedCart>
 
 // Проверка у подсказки и у самого действия должна совпадать, в том числе у лестницы.
-export function reachableItem(p:Player){
-  const item=nearby(p.x,p.z,p.cart)
+export function reachableItem(p:Player,reachBonus=0){
+  const item=nearby(p.x,p.z,p.cart,reachBonus)
   if(item==='tree' && (!p.grounded || !onDeck(p.x,p.z)))return null
   return item
 }
 
-export function toggleCart(p:Player){
-  if(p.cart.held || reachableItem(p)==='tree'){
+export function toggleCart(p:Player,reachBonus=0){
+  if(p.cart.held || reachableItem(p,reachBonus)==='tree'){
     p.cart.held=!p.cart.held
     p.vx=p.vz=0
   }

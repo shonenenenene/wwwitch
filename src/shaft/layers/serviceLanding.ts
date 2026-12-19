@@ -7,6 +7,7 @@ import { createServiceMist } from './serviceMist.ts'
 import { buildPlatformDoll } from './platformDoll.ts'
 import { buildDollRadio } from './dollRadio.ts'
 import { mountTowerLantern } from './serviceLantern.ts'
+import type { BlowerJet } from '../blowerAir.ts'
 
 export function mountServiceLanding(parent:Group,finish?:Material,porcelain=finish){
   const root=new Group();root.name='Pylon service landing';parent.add(root)
@@ -48,8 +49,8 @@ export function mountServiceLanding(parent:Group,finish?:Material,porcelain=fini
   const spill=new Mesh(new PlaneGeometry(3.55,3.54),material);spill.name='Inspection lamp floor spill'
   spill.rotation.order='YXZ';spill.rotation.set(-Math.PI/2,panelSite.yaw,0,'YXZ')
   spill.position.set(...servicePanelPoint(0,.017,.89));spill.visible=false;root.add(spill)
-  return {update(time:number,reduced:boolean,on=false){
-    fog.update(time,reduced)
+  return {update(time:number,reduced:boolean,on=false,jet?:BlowerJet|null){
+    fog.update(time,reduced,jet)
     lantern.update(time,reduced,on)
     if(on===spill.visible)return
     spill.visible=on;lens.color.setHex(on?0xffdda4:0x626959);pilot.color.setHex(on?0xb7d79d:0x784c35)

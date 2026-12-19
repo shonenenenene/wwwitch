@@ -248,7 +248,7 @@ export function seatedEngineer(base:Material,faceMaterial:Material,shoes:Materia
     const {position:p,uv}=part.geometry.attributes
     for(let i=0;i<p.count;i++)uv.setXY(i,(p.getX(i)+.69*p.getZ(i))*3,(p.getY(i)+.48*p.getZ(i))*3)
   })
-  function update(seconds:number,still:boolean){
+  function update(seconds:number,still:boolean,jet?:import('three').Vector3){
     const t=still ? 0 : seconds
     const breath=.78*sin(t*1.54)+.22*sin(t*3.08)
     torso.rotation.x=.009*breath
@@ -258,7 +258,7 @@ export function seatedEngineer(base:Material,faceMaterial:Material,shoes:Materia
     hands[0].rotation.x=-.079*flex
     hands[0].rotation.z=.055*flex
     hands[1].rotation.z=.023*sin(t*1.5)
-    cloth.update(t,still)
+    cloth.update(t,still,jet)
   }
   update(0,true)
   return {root,update}

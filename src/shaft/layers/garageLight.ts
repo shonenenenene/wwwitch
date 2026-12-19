@@ -1,11 +1,12 @@
+import { garageLightFieldGLSL } from './garageLightField.ts'
 import {
   AdditiveBlending, SphereGeometry, MeshBasicMaterial, Vector2, BufferGeometry, CanvasTexture, Float32BufferAttribute, Mesh, Points, PointsMaterial,
   type Group,
 } from 'three'
 import { facadeLamps, practicalLens } from './yardPracticals.ts'
 import { Batch, type XYZ } from '../batch.ts'
-import { addRecordFloorLamp, recordCorner } from './recordFloorLamp.ts'
-import { addRecordDeskLamp, recordDeskLightGLSL, recordDeskSource } from './recordDeskLamp.ts'
+import { addRecordFloorLamp } from './recordFloorLamp.ts'
+import { addRecordDeskLamp } from './recordDeskLamp.ts'
 import { benchDust } from './benchDust.ts'
 import { print } from './garagePrints.ts'
 import { recordDisplay } from './recordPrint.ts'
@@ -13,7 +14,7 @@ import type { RecordMotion } from '../turntable.ts'
 import { deckMechanism, woofer, wooferZ } from './turntable.ts'
 import type { VinylRecord } from '../vinyl.ts'
 import { dark, iron, steel, wire } from './machinery.ts'
-import { garageTaskLights, garageWorktops, lightVector, practicalHousing, taskConeAt, taskLightGLSL } from './taskLights.ts'
+import { garageTaskLights, lightVector, practicalHousing } from './taskLights.ts'
 
 // Лампы остаются в системе координат мастерской при её повороте.
 // Свет считаем только на четырёх материалах гаража, без дополнительных проходов теней.
@@ -22,7 +23,6 @@ export function garageLight(garage:Group,bulbs:XYZ[],indicator:XYZ,posters:MeshB
   addRecordFloorLamp(hardware,glass)
   addRecordDeskLamp(hardware,glass)
   const [main,side]=garageTaskLights
-  const [bench,press]=garageWorktops
   const [x,y,z]=main.at,[u,h,v]=side.at
   practicalHousing(hardware,glass,main,1.58,.36)
   practicalHousing(hardware,glass,side,.82,.258,true)
@@ -86,34 +86,15 @@ export function garageLight(garage:Group,bulbs:XYZ[],indicator:XYZ,posters:MeshB
            }
          ` : ''}
          vBay=transformed;`)
-      shader.fragmentShader='uniform vec2 strands; uniform float bayVoltage; varying vec3 vBay;\n'+taskLightGLSL+recordDeskLightGLSL+shader.fragmentShader.replace(
+      shader.fragmentShader='uniform vec2 strands; uniform float bayVoltage; varying vec3 vBay;\n'+garageLightFieldGLSL+shader.fragmentShader.replace(
         '#include <colorspace_fragment>',
         `#include <colorspace_fragment>
         {
         vec3 q=vBay;
         float inside=(1.-smoothstep(2.04,2.18,max(abs(q.z),abs(q.x))))*(1.-smoothstep(2.78,2.86,q.y+.11*q.z));
-        float work=${taskConeAt(main,'q')}*practicalFace(q,${lightVector(main.at)}-q)*
-          worktopShade(q,${lightVector(main.at)},${lightVector(bench.center)},${lightVector(bench.half)});
-        float sideLight=${taskConeAt(side,'q')}*practicalFace(q,${lightVector(side.at)}-q)*
-          worktopShade(q,${lightVector(side.at)},${lightVector(press.center)},${lightVector(press.half)});
-        float edge=min(2.08-abs(q.x),2.09-q.z);
-        float contact=min(edge,q.y);
-        float shade=.68+.32*smoothstep(-.06,.32,contact);
-        float floorAo=smoothstep(.03,.34,q.y);
-        shade*=mix(.45+.55*smoothstep(.13,.96,edge),1.,floorAo);
         float value=dot(gl_FragColor.rgb,vec3(.2126,.7152,.0722));
         vec3 metal=mix(vec3(value),gl_FragColor.rgb,.76);
-        vec3 ambient=metal*mix(vec3(.26,.31,.32),vec3(.58,.61,.59),bayVoltage)*shade;
-        vec3 key=bayVoltage*(metal+.11)*(work*vec3(1.63,1.31,.86)+sideLight*vec3(1.08,1.03,.86));
-        // Local bounce on the stool, wall and floor. Only the powered shed material receives it.
-        vec3 fromShade=vec3(${recordCorner.x},${recordCorner.bulbY},${recordCorner.z})-q;
-        vec3 dShade=fromShade*vec3(.69,.64,.69);
-        float warmth=clamp(1.-dot(dShade,dShade),0.,1.);
-        warmth*=warmth*bayVoltage*(1.-smoothstep(2.035,2.088,max(abs(q.x),abs(q.z))));
-        key+=warmth*(metal+.15)*vec3(.92,.398,.121)*practicalFace(q,fromShade);
-        float deskBeam=recordDeskFalloff(q)*practicalFace(q,${lightVector(recordDeskSource)}-q);
-        key+=deskBeam*bayVoltage*(metal+.12)*vec3(.56,.36,.15);
-        gl_FragColor.rgb=mix(mix(gl_FragColor.rgb,metal,.51),ambient+key,inside);
+        gl_FragColor.rgb=mix(mix(gl_FragColor.rgb,metal,.51),garageField(q,gl_FragColor.rgb,bayVoltage),inside);
         // Local masks follow the sagging cables. The glass itself emits light.
         float cableZ=q.z-.087*sin(6.28*(q.x+2.)*.25);
         float stringLamp=1.-smoothstep(.045,.065,min(abs(cableZ+1.77),abs(cableZ-.70)));

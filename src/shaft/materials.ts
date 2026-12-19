@@ -1,5 +1,5 @@
 import {
-  DoubleSide, CanvasTexture, TextureLoader, type Texture, MeshBasicMaterial, NearestMipmapLinearFilter, RepeatWrapping, SRGBColorSpace,
+  DoubleSide, CanvasTexture, TextureLoader, Vector2, type Texture, MeshBasicMaterial, NearestMipmapLinearFilter, RepeatWrapping, SRGBColorSpace,
 } from 'three'
 import { applyPS1Material, applyPS1TextureFiltering, lightingUniforms } from '@/components/Scene/ps1'
 import { displayName } from '../profile'
@@ -16,6 +16,7 @@ import { applyDawnDamMist } from './layers/dawnDamMist'
 import porcelainUrl from './layers/porcelain.jpg?inline'
 import engineerUrl from './layers/engineer-face.jpg?inline'
 import { spidrwalkAtlas } from './layers/spidrwalkAtlas'
+import { dollBreezeVertex } from './layers/dollBreeze'
 import { dollMouthShader } from './layers/dollPorcelain'
 
 function surface(size: number) {
@@ -221,10 +222,13 @@ export function makeMaterials() {
   porcelain.side = DoubleSide
   // Use the weave and the hair strands as monochrome relief. Vertex colours
   // set the dye per garment, leaving the painted face and lace intact.
+  const porcelainBreeze={value:new Vector2()}
   const compilePorcelain = porcelain.onBeforeCompile
-  porcelain.customProgramCacheKey = () => 'ps1-porcelain'
+  porcelain.customProgramCacheKey = () => 'ps1-porcelain-hair-wind'
   porcelain.onBeforeCompile = (shader,renderer) => {
     compilePorcelain(shader,renderer)
+    shader.uniforms.porcelainBreeze=porcelainBreeze
+    shader.vertexShader=dollBreezeVertex(shader.vertexShader)
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>',`#include <common>\n${dollMouthShader}`)
     shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>',`
       vec3 texel = texture2D(map,vMapUv).rgb;
@@ -258,7 +262,7 @@ export function makeMaterials() {
   const terminal=material(lighting,screen)
   applyMonitorPower(terminal,lighting.yardVoltage)
   return {
-    lighting, leaves, canvas, porcelain, engineerFace, engineerShoes, terminal, plain: material(lighting), stone: material(lighting, concreteSurface(), true),
+    lighting, leaves, canvas, porcelain, porcelainBreeze, engineerFace, engineerShoes, terminal, plain: material(lighting), stone: material(lighting, concreteSurface(), true),
     shaftConcrete: material(lighting,shaftSurface,true),
     castConcrete, damConcrete, damSteel,
     numbers: [station04, '02', '03'].map(n => stencil(lighting, n)),

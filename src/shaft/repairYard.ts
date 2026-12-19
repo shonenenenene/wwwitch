@@ -101,14 +101,14 @@ export function underShed(x:number,z:number) {
   return Math.abs(u-shed.x)<shed.width/2+.1 && v>shedFront-.33 && v<shed.z+shed.depth/2+.14
 }
 
-export function yardInteraction(x:number,z:number,tree:Pivot=yardTree) {
+export function yardInteraction(x:number,z:number,tree:Pivot=yardTree,reachBonus=0) {
   const [u,v] = pivotPoint(shed,x,z,true)
   // Подсказка появляется уже в проходе гаража, но не снаружи и не у верстака.
   if (u<shed.x+1.4 && v>shedFront+.13 && v<shed.z+.82 &&
-    Math.hypot(u-receiver.x,(v-receiver.z)*.84)<1.58) return 'radio'
+    Math.hypot(u-receiver.x,(v-receiver.z)*.84)<1.58+reachBonus) return 'radio'
   const [tx,tz]=pivotPoint(tree,x,z,true)
   const dx=Math.max(0,Math.abs(tx-tree.x)-yardTree.width/2)
   const dz=Math.max(0,Math.abs(tz-tree.z)-yardTree.depth/2)
-  if (Math.hypot(dx,dz)<1.24) return 'tree'
+  if (Math.hypot(dx,dz)<1.24+reachBonus) return 'tree'
   return null
 }

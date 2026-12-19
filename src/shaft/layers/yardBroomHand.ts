@@ -2,6 +2,7 @@ import { DoubleSide, Group, Mesh, MeshBasicMaterial, Quaternion, Vector3, type C
 import { Batch } from '../batch.ts'
 import { clawFingers, clawPalm, clawThumb, forearm, upperArm, wrist } from '../robotManipulator.ts'
 import { deckHeight } from '../starter.ts'
+import { BLOWER_TRIGGER_TRAVEL } from './garageBlower.ts'
 
 const down=new Vector3(0,-1,0), up=new Vector3(0,1,0)
 const palmAxis=new Vector3(0,-.064,0)
@@ -29,18 +30,35 @@ export function yardBroomHands(){
   broomViewDepth(material,{value:1})
   const cameraOrigin=new Vector3(),lowerBody=new Vector3(),span=new Vector3(),bend=new Vector3()
   const roll=new Quaternion(), inverse=new Quaternion()
-  const build=(parent:Group,name:string,draw:(batch:Batch,open?:number)=>void,hingeX=0)=>{
+  const build=(parent:Group,name:string,draw:(batch:Batch,open?:number)=>void,hingeX=0,triggerIndex=false)=>{
     const part=new Group(),batch=new Batch()
     part.name=name;part.position.x=hingeX
     draw(batch);batch.attach(part,material)
     const mesh=part.children[0] as Mesh
     mesh.geometry.translate(-hingeX,0,0)
     if(hingeX){
-      const open=new Batch(),target=new Group()
-      draw(open,1);open.attach(target,material)
-      const shape=(target.children[0] as Mesh).geometry
-      shape.translate(-hingeX,0,0)
-      mesh.geometry.morphAttributes.position=[shape.attributes.position]
+      const bake=(paint:(target:Batch)=>void)=>{
+        const target=new Group(),batch=new Batch()
+        paint(batch);batch.attach(target,material)
+        const shape=(target.children[0] as Mesh).geometry
+        shape.translate(-hingeX,0,0)
+        const attr=shape.attributes.position
+        shape.dispose()
+        return attr
+      }
+      const rest=mesh.geometry.attributes.position
+      const linearDelta=(to:typeof rest,from:typeof rest)=>{
+        for(let i=0;i<to.count;i++)to.setXYZ(i,to.getX(i)-from.getX(i),to.getY(i)-from.getY(i),to.getZ(i)-from.getZ(i))
+        return to
+      }
+      const morph=[linearDelta(bake(b=>draw(b,1)),rest)]
+      if(triggerIndex){
+        const reach=bake(b=>clawFingers(b,0,0))
+        morph.push(linearDelta(bake(b=>clawFingers(b,0,BLOWER_TRIGGER_TRAVEL)),reach))
+        morph.splice(1,0,linearDelta(reach,rest))
+      }
+      mesh.geometry.morphTargetsRelative=true
+      mesh.geometry.morphAttributes.position=morph
       mesh.updateMorphTargets()
     }
     parent.add(part)
@@ -52,7 +70,7 @@ export function yardBroomHands(){
     grip.name='BroomGrip'+label;grip.scale.x=-sign
     rig.add(grip)
     build(grip,'BroomPalm'+label,clawPalm)
-    const fingers=build(grip,'BroomFingers'+label,clawFingers,-.043)
+    const fingers=build(grip,'BroomFingers'+label,clawFingers,-.043,index===1)
     const thumb=build(grip,'BroomThumb'+label,clawThumb,-.044)
     const arm=build(rig,'BroomForearm'+label,forearm)
     const upper=build(rig,'BroomElbow'+label,upperArm)
@@ -67,11 +85,15 @@ export function yardBroomHands(){
     link.scale.y=Math.max(.001,span.length())/.4
     link.quaternion.setFromUnitVectors(down,span.normalize()).premultiply(camera.quaternion)
   }
-  function pose(a:typeof arms[number],camera:Camera,open:number){
+  function pose(a:typeof arms[number],camera:Camera,open:number,pressure?:number){
     const {grip,fingers,thumb,arm,upper,point,orientation,sign}=a
     grip.quaternion.copy(orientation)
     grip.position.copy(palmAxis).applyQuaternion(orientation).negate().add(point)
     a.fingerCurl[0]=open
+    if(sign>0){
+      a.fingerCurl[1]=pressure===undefined?0:1-open
+      a.fingerCurl[2]=pressure===undefined?0:(1-open)*Math.max(0,Math.min(1,pressure))
+    }
     a.thumbCurl[0]=Math.min(1,open*1.35)
     fingers.rotation.y=.44*open
     thumb.rotation.y=-.26*open
@@ -92,12 +114,16 @@ export function yardBroomHands(){
     cameraOrigin.set(camera.position.x,camera.position.y-deckHeight,camera.position.z)
     inverse.copy(camera.quaternion).invert()
   }
-  function hold(camera:Camera,position:Vector3,rotation:Quaternion,viewAspect:number,open=0){
+  function hold(camera:Camera,position:Vector3,rotation:Quaternion,viewAspect:number,open=0,toolGrip?:Vector3,pressure=0,oneHanded=false){
     aspect=viewAspect;origin(camera)
     for(const a of arms){
-      a.point.copy(a.axis).applyQuaternion(rotation).add(position)
+      const show=!oneHanded||a.sign>0
+      a.grip.visible=a.arm.visible=show
+      if(!show){a.upper.visible=false;continue}
+      if(toolGrip){if(a.sign<0)a.point.copy(toolGrip);else a.point.set(0,0,0)}else a.point.copy(a.axis)
+      a.point.applyQuaternion(rotation).add(position)
       a.orientation.copy(rotation).multiply(roll.setFromAxisAngle(up,a.sign<0?.79:-.07))
-      pose(a,camera,Math.min(1,open*(a.sign<0?1.32:1)))
+      pose(a,camera,Math.min(1,open*(a.sign<0?1.32:1)),toolGrip?pressure:undefined)
     }
     rig.visible=true
   }

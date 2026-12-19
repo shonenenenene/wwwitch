@@ -1,5 +1,5 @@
 import {
-  BoxGeometry, BufferGeometry, Color, CylinderGeometry, DoubleSide, Euler, Float32BufferAttribute,
+  BoxGeometry, BufferGeometry, Color, CylinderGeometry, DoubleSide, Euler, Float32BufferAttribute, Uint8BufferAttribute,
   Group, Matrix4, Mesh, MeshBasicMaterial, Quaternion, SphereGeometry, Vector3, type Material,
 } from 'three'
 
@@ -29,10 +29,10 @@ const hair:Patch=(u,v)=>[387+122*u,131+121*v]
 export function buildPlatformDoll(material?:Material) {
   const root = new Group()
   root.name = 'porcelain-service-doll'
-  const positions:number[]=[],colors:number[]=[],indices:number[]=[],uvs:number[]=[]
+  const positions:number[]=[],colors:number[]=[],indices:number[]=[],uvs:number[]=[],flex:number[]=[]
   const matrix=new Matrix4(), color=new Color(), p=new Vector3(), n=new Vector3()
   function vertex(point:Point,tint:number,shade:number,[u,v]:UV=plain(0,0)) {
-    positions.push(...point);color.setHex(tint)
+    positions.push(...point);flex.push(0);color.setHex(tint)
     colors.push(color.r*shade,color.g*shade,color.b*shade)
     uvs.push(u/512,1-v/256)
   }
@@ -240,6 +240,16 @@ export function buildPlatformDoll(material?:Material) {
     head([.00095*w*cos(t*PI),.00092*(122-y),z*.001-w*.0011*sin(t*PI)])))
   surface(skull,hair,0xdbbca2,()=>.75)
 
+  // Paint flexibility along individual locks, not by atlas coordinates: the
+  // skull also uses the hair tile. Keep crown roots and attachments rigid.
+  function freeLength(start:number,columns:number,path:Point[]){
+    const end=path.length-1,reach=Math.min(1,Math.abs(path[0][1]-path[end][1])/.32)
+    for(let i=1;i<=end;i++){
+      const along=Math.max(0,(i/end-.17)/.83)
+      const w=Math.round(255*reach*along*along)
+      for(let k=0;k<columns;k++)flex[start+i*columns+k]=w
+    }
+  }
   // Thin tapered ribbons break the silhouette around the curled, solid locks.
   function strand(path:Point[],width:number,tint:number){
     const rows=path.map(([x,y,z],i)=>{
@@ -248,7 +258,9 @@ export function buildPlatformDoll(material?:Material) {
       const r=width*(1-(i/(path.length-1))**2)
       return [-1,0,1].map(k=>head([x-k*r*sin(angle),y+k*r*cos(angle),z+(1-Math.abs(k))*r*.47]))
     })
+    const start=flex.length
     surface(rows,hair,tint,(_,i)=>i===1?1.32:.78)
+    freeLength(start,3,path)
   }
   for(const s of [-1,1]){
     const sweep=strip(7,(t)=>strip(7,(u):Point=>{
@@ -265,7 +277,9 @@ export function buildPlatformDoll(material?:Material) {
           .112-t*(.348+k*.031+s*.016),.07-.031*k+.012*cos(curl)+.04*t*t-.021*crown]
       })
       const lock=locks.map(([x,y,z],i):Band=>[y,x,z,.023*(1-(i/11)**2),.03*(1-(i/11)**2)])
+      const start=flex.length
       garment(lock,5,hair,.06,head,k===0?flax:0xc2b39f)
+      freeLength(start,6,locks)
       if(k===0)strand(locks.map(([x,y,z],i)=>[x+s*.009,y,z+.031*(1-(i/11)**2)]),.006,ivory)
     }
     // Offset part and soft fringe. Leave the eyes visible from above.
@@ -324,6 +338,7 @@ export function buildPlatformDoll(material?:Material) {
   geo.setAttribute('position',new Float32BufferAttribute(positions,3))
   geo.setAttribute('color',new Float32BufferAttribute(colors,3))
   geo.setAttribute('uv',new Float32BufferAttribute(uvs,2))
+  geo.setAttribute('hairFlex',new Uint8BufferAttribute(flex,1,true))
   geo.setIndex(indices)
   root.add(new Mesh(geo,material??new MeshBasicMaterial({vertexColors:true,side:DoubleSide,toneMapped:false})))
   return root

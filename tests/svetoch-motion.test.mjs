@@ -34,6 +34,11 @@ test('В раскрывающихся дверях видны только су�
   assert.ok(Math.abs(bag.rotation.y+Math.PI/2)<.18)
   frame(.01,{take:true})
   for(let i=0;i<42;i++)frame()
+  assert.equal(lights.flare.value.w,0)
+  assert.ok(v.root.getObjectByName('HandLight').visible)
+  assert.ok(!v.root.getObjectByName('IgnitionCap').visible)
+  frame(.01,{ignite:true})
+  for(let i=0;i<42;i++)frame()
   assert.ok(lights.flare.value.w>0)
   v.update(camera,.02,null,false,0,true)
   const names=[]
@@ -49,6 +54,7 @@ test('Чирканье остаётся внизу сбоку, после нег
   for(const a of [16/9,390/710]){
     const {g,hand,frame,tip}=setup(t,a)
     frame(.01,{take:true})
+    frame(.01,{ignite:true})
     const cap=hand.parent.getObjectByName('IgnitionCap')
     let strike,ignition
     for(let i=0;i<60;i++){
@@ -75,6 +81,7 @@ test('Взмах отпускает светоч без скачка; кувыр
   for(const charge of [0,.5,1.2]){
     const {p,g,hand,frame,ground,camera}=setup(t)
     frame(.01,{take:true})
+    frame(.01,{ignite:true})
     for(let i=0;i<60;i++)frame()
     p.z=-74;p.y=routeAt(74).y
     for(let i=0;i<charge*60;i++)frame(1/60,{holding:true})
@@ -112,6 +119,7 @@ test('Взмах отпускает светоч без скачка; кувыр
 test('Уже горящий светоч поднимается из-за края кадра без повторного чирканья',t=>{
   const {g,frame,tip}=setup(t)
   frame(.01,{take:true})
+  frame(.01,{ignite:true})
   for(let i=0;i<60;i++)frame()
   g.remaining=1
   frame(.01,{release:true})
@@ -133,6 +141,7 @@ test('При замахе фитиль уходит за плечо и возв�
   for(const a of [16/9,390/710]){
     const {v,hand,frame,camera,tip}=setup(t,a)
     frame(.01,{take:true})
+    frame(.01,{ignite:true})
     for(let i=0;i<60;i++)frame()
     for(let i=0;i<80;i++)frame(1/60,{holding:true})
     frame(.01,{release:true})
@@ -155,6 +164,7 @@ test('При замахе фитиль уходит за плечо и возв�
 test('Упавший на край столешницы огонь не проваливается на настил',t=>{
   const {p,frame,g}=setup(t)
   frame(.01,{take:true})
+  frame(.01,{ignite:true})
   for(let i=0;i<60;i++)frame()
   p.z=-flareBag.s
   p.x=flareBag.left-.31
@@ -182,6 +192,7 @@ test('Стены, потолок и задняя створка удержива
   for(const [x,s,yaw,pitch] of [[0,41.5,Math.PI/2,0],[2,38,-Math.PI/2,0],[0,lift.entry+.6,Math.PI,0],[0,36,0,1.3],[0,74,Math.PI/2,0]]){
     const {p,frame,g}=setup(t)
     frame(.01,{take:true})
+    frame(.01,{ignite:true})
     p.x=x;p.z=-s;p.y=routeAt(s,1).y
     for(let i=0;i<30;i++)frame(.1,{holding:true,yaw,pitch})
     frame(.01,{release:true,yaw,pitch})
@@ -201,6 +212,8 @@ test('Стены, потолок и задняя створка удержива
 test('Камера мягко кивает, совпадает с прицелом в момент выпуска и успокаивается',t=>{
   const {g,frame}=setup(t)
   frame(.01,{take:true})
+  frame(.01,{ignite:true})
+  for(let i=0;i<48;i++)frame()
   for(let i=0;i<144;i++)frame(1/60,{holding:true})
   frame(.01,{release:true})
   frame(swingTime/2)

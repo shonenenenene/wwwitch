@@ -1,5 +1,9 @@
 type Point={x:number;y:number;z:number}
 export type InteractionAim={yaw:number;pitch:number}
+export type InteractionInput='keys'|'touch'
+
+// Horizontal reach only; facing, occlusion and floor checks still apply.
+export const interactionReachBonus=(mode:InteractionInput)=>mode==='touch'?.62:.24
 
 // Camera yaw/pitch are YXZ. A broad forward cone tolerates the nearby edges of
 // an object, but no horizontal rotation can turn a rear action into a valid one.

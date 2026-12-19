@@ -363,3 +363,20 @@ test('objective update sounds like a brief three-part signal with no late attack
   assert.equal(nodes.length,after)
   sound.close()
 })
+
+test('shade dispersal has a separate directional, descending sound once per pulse and honors mute',t=>{
+  const {sound,nodes,at,camera}=setup(t)
+  sound.toggle(true);at(1)
+  const point={x:camera.position.x+4,z:camera.position.z-7},before=nodes.length
+  sound.darkCue('disperse',point)
+  const layers=nodes.slice(before),voice=layers.filter(n=>n.kind==='osc'),air=layers.filter(n=>n.kind==='buffer')
+  assert.equal(voice.length,2)
+  assert.equal(air.length,2)
+  assert.ok(voice[0].frequency.ramps[0][0]>300)
+  assert.ok(voice[0].frequency.ramps.at(-1)[0]<voice[0].frequency.ramps[0][0]*.5)
+  assert.ok(layers.some(n=>n.kind==='pan'&&n.pan.value>.3))
+  const after=nodes.length
+  sound.darkCue('disperse',point);assert.equal(nodes.length,after)
+  sound.toggle(false);at(4);sound.darkCue('disperse',point);assert.equal(nodes.length,after)
+  sound.close()
+})

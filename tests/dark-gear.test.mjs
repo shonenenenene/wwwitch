@@ -11,13 +11,18 @@ function at(s,x=routeAt(s).x){return {x,y:routeAt(s).y,z:-s,liftProgress:1}}
 function equip(){
   const g=createDarkGear()
   stepDarkGear(g,.01,at(flareBag.s),{take:true})
-  tick(g,.67,at(flareBag.s))
+  light(g,at(flareBag.s))
   return g
 }
 function tick(g,seconds,p,input={},fps=60){
   for(let i=0;i<Math.round(seconds*fps);i++)stepDarkGear(g,1/fps,p,input)
 }
+function light(g,p,fps=60){
+  stepDarkGear(g,1/fps,p,{ignite:true})
+  tick(g,.9,p,{},fps)
+}
 function launch(g,p,time=0,yaw=0,fps=60){
+  if(g.hasFlare&&!g.lit)light(g,p,fps)
   tick(g,time,p,{holding:true,yaw},fps)
   stepDarkGear(g,1/fps,p,{release:true,yaw})
   tick(g,.2,p,{},fps)
@@ -33,7 +38,7 @@ test('Внизу лифта берём девять светочей, первы
   assert.ok(g.requiresFlare && !g.equipped)
   tick(g,.5,p,{take:true})
   assert.equal(g.remaining,9)
-  assert.ok(g.hasFlare)
+  assert.ok(g.hasFlare && !g.lit)
   launch(g,p)
   tick(g,1,p,{})
   assert.equal(g.remaining,8)
@@ -222,6 +227,7 @@ test('Огонь появляется на чирканье, перед брос
   const g=createDarkGear(),p=at(flareBag.s)
   stepDarkGear(g,.01,p,{take:true})
   assert.ok(!g.ignited && !g.lit)
+  stepDarkGear(g,.016,p,{ignite:true})
   let strike=0,light=0
   for(let i=0;i<60;i++){
     stepDarkGear(g,1/60,p,{})

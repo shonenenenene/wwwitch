@@ -1,4 +1,7 @@
-import { debrisCount,sweepDust,yardDebris } from './yardDebris.ts'
+import { garageLitterFinish } from './garageLightField.ts'
+import { garageScraps,garageScrapAt,garageScrapSurface } from './garageLitter.ts'
+import { debrisCount,yardDebris } from './yardDebris.ts'
+import { yardToolAir } from './yardToolAir.ts'
 import { BufferGeometry, Color, DynamicDrawUsage, Float32BufferAttribute, Group, Mesh, Sphere, Vector3, type Material } from 'three'
 import { Batch, type XYZ } from '../batch.ts'
 import { yardBroomRuntime } from './yardBroomRuntime.ts'
@@ -41,6 +44,8 @@ const scraps=[
   [27.43,-10.03,.22,.47,0x909481],
 ] as const
 
+export const garageLitterStart=fallout.length+scraps.length
+const ribbonsStart=garageLitterStart+garageScraps.length
 const smooth=(t:number)=>t*t*(3-2*t)
 const cap=(t:number)=>Math.max(0,Math.min(1,t))
 
@@ -107,20 +112,22 @@ function groundedLitter(m:Batch,which:number) {
   for(const x of [31.705,31.755])drum(m,1,x,.035,4.466,.013,.008,0x43483f,0x89857a)
 }
 
-export function yardLitter(material:Material) {
+export function yardLitter(material:Material,homeLight?:{value:number}) {
+  const litterFinish=homeLight?garageLitterFinish(material,homeLight):material
   // Две стороны, складки и цветные края в одном меше на существующем материале.
-  const slots=fallout.length+scraps.length+ribbons.length, rows=8, cols=4
+  const slots=ribbonsStart+ribbons.length, rows=8, cols=4
   const stride=(rows+1)*cols
   const pos=new Float32BufferAttribute(new Float32Array(slots*stride*3),3).setUsage(DynamicDrawUsage)
   const colors=[], indices=[], uv=[]
   const color=new Color()
   for(let n=0;n<slots;n++){
     const c=n<fallout.length ? fallout[n].color :
-      n<fallout.length+scraps.length ? scraps[n-fallout.length][4] : ribbons[n-fallout.length-scraps.length].color
+      n<garageLitterStart ? scraps[n-fallout.length][4] : n<ribbonsStart ? garageScraps[n-garageLitterStart].color : ribbons[n-ribbonsStart].color
     color.setHex(c)
     for(let i=0;i<=rows;i++) for(let j=0;j<cols;j++){
-      const label=j===2 && i>=2 && i<=4 && n%3===0 && n<fallout.length+scraps.length
-      const shade=label ? 1.77 : j===0 || j===3 ? .83 : (.88+.29*Math.sin(n+i*.9+j))
+      const label=j===2 && i>=2 && i<=4 && n%3===0 && n<ribbonsStart
+      const garageFoil=n>=garageLitterStart && n<ribbonsStart && (i===1 || i===7 || (j===2 && i===4))
+      const shade=garageFoil ? 1.62 : label ? 1.77 : j===0 || j===3 ? .83 : (.88+.29*Math.sin(n+i*.9+j))
       colors.push(color.r*shade,color.g*shade,color.b*shade)
       uv.push(j/(cols-1),i/rows)
       if(i===rows || j===cols-1) continue
@@ -134,19 +141,19 @@ export function yardLitter(material:Material) {
   geo.setAttribute('uv',new Float32BufferAttribute(uv,2))
   geo.setIndex(indices)
   geo.boundingSphere=new Sphere(new Vector3(25,11,-1.2),22)
-  const mesh=new Mesh(geo,material)
+  const mesh=new Mesh(geo,litterFinish)
   mesh.name='CourtyardWindLitter'
   const looseProps=[[21.49,-4.48],[31.99,4.27],[31.73,4.46]].map(([x,z],i)=>{
     const holder=new Group(), batch=new Batch()
-    groundedLitter(batch,i); batch.attach(holder,material)
+    groundedLitter(batch,i); batch.attach(holder,litterFinish)
     for(const obj of holder.children)if(obj instanceof Mesh)obj.geometry.translate(-x,0,-z)
     holder.name='SweepableSalvage'+i; holder.position.set(x,0,z);mesh.add(holder)
     return {holder,x,z}
   })
-  const base=fallout.length+scraps.length+looseProps.length
+  const base=ribbonsStart+looseProps.length
   const rig=yardBroomRuntime(material,base+debrisCount)
   mesh.add(rig.brush,rig.spare,rig.hand)
-  const debris=yardDebris(mesh,material,rig,base,m=>groundedLitter(m,3)),dust=sweepDust(mesh)
+  const debris=yardDebris(mesh,litterFinish,rig,base,m=>groundedLitter(m,3)),toolAir=yardToolAir(mesh)
   const center:XYZ=[0,0,0]
   const collapsed=new Uint8Array(slots)
   function parcel(n:number,x:number,y:number,z:number,size:number,yaw:number,flip:number,air:number,time:number,falling=false) {
@@ -156,6 +163,7 @@ export function yardLitter(material:Material) {
     }
     collapsed[n]=0
     const co=Math.cos(yaw),si=Math.sin(yaw), k=Math.cos(flip), v=Math.sin(flip)
+    const garageFold=n>=garageLitterStart && n<ribbonsStart
     let clearance=Infinity
     for(let i=0;i<=rows;i++){
       const p=i/rows, along=(p-.5)*size
@@ -170,12 +178,12 @@ export function yardLitter(material:Material) {
         const px=x+co*local-si*width, py=y+across*v+fold*k, pz=z+si*local+co*width
         pos.setXYZ(n*stride+i*cols+j,px,py,pz)
         // Кромка касается реальной проступи, а не зависает над ней.
-        if(!falling) clearance=Math.min(clearance,py-starterHeight(px,pz)+deckHeight)
+        if(!falling) clearance=Math.min(clearance,py-starterHeight(px,pz)+deckHeight-(garageFold?garageScrapSurface(px,pz):0))
       }
     }
     if(!falling) {
       const idle=n<fallout.length ? .045 : .022
-      const lift=Math.max(0,y-starterHeight(x,z)+deckHeight-idle)
+      const lift=Math.max(0,y-starterHeight(x,z)+deckHeight-idle-(garageFold?garageScrapSurface(x,z):0))
       const settle=Math.max(.004-clearance,(1-air)*(.004+lift-clearance))
       for(let i=n*stride;i<(n+1)*stride;i++)pos.setY(i,pos.getY(i)+settle)
     }
@@ -183,7 +191,7 @@ export function yardLitter(material:Material) {
   let quietVersion=-1,previousCycle=-1
   function update(time:number,still:boolean) {
     const quietCycle=Math.floor(rig.time()/falloutPeriod)
-    debris(still);dust(time,rig.contact(),still)
+    debris(still)
     if(still && quietVersion===rig.version() && previousCycle===quietCycle)return
     quietVersion=still?rig.version():-1;previousCycle=quietCycle
     const t=still ? 0 : time
@@ -223,8 +231,15 @@ export function yardLitter(material:Material) {
       const id=k+fallout.length,fx=x+d,fz=z-d*.32,move=rig.slot(id,-1,fx,fz,true,still)
       parcel(id,fx+move.x,.022+wind*.023+move.lift,fz+move.z,size*move.amount,yaw+d*.92+move.turn,wind*.16+move.flip,0,t+k,move.falling)
     }
+    for(let k=0;k<garageScraps.length;k++){
+      const d=garageScraps[k],id=garageLitterStart+k
+      const [x,z,gust]=garageScrapAt(d,t,still)
+      const m=rig.slot(id,-1,x,z,true,still,false,d.size*.49), air=rig.placed(id)?0:gust
+      const ripple=air*(.034+.093*Math.abs(Math.sin(t*21+k)))
+      parcel(id,x+m.x,.022+m.lift+ripple+garageScrapSurface(x+m.x,z+m.z),z+m.z,d.size*m.amount,d.yaw+m.turn+air*.52*Math.sin(t*3.1),m.flip+air*.64*Math.sin(t*8+k),air,t+k,m.falling)
+    }
     for(let k=0;k<ribbons.length;k++){
-      const slot=k+fallout.length+scraps.length,{width,yaw}=ribbons[k]
+      const slot=k+ribbonsStart,{width,yaw}=ribbons[k]
       for(let i=0;i<=rows;i++){
         const p=i/rows
         ribbonAt(k,p,t,center,still)
@@ -236,12 +251,16 @@ export function yardLitter(material:Material) {
       }
     }
     for(let i=0;i<looseProps.length;i++){
-      const {holder,x,z}=looseProps[i],m=rig.slot(fallout.length+scraps.length+i,-1,x,z,true,still,true)
+      const {holder,x,z}=looseProps[i],m=rig.slot(ribbonsStart+i,-1,x,z,true,still,true)
       holder.visible=m.amount>.001
       holder.position.set(x+m.x,m.lift,z+m.z); holder.scale.setScalar(m.amount);holder.rotation.set(m.flip,m.turn,0)
     }
     pos.needsUpdate=true
   }
   update(0,false)
-  return {mesh,update,takeSweepSound:rig.takeSound,broomFrame:rig.frame,broomHands:rig.hand}
+  return {mesh,update,takeSweepSound:rig.takeSound,
+    broomFrame(...args:Parameters<typeof rig.frame>){
+      rig.frame(...args)
+      toolAir.update(rig.time(),rig.effectJet(),rig.effectFloor(),rig.effectDrift(),args[4])
+    },broomHands:rig.hand,blower:rig.spare,blowerJet:toolAir.jet}
 }

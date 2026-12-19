@@ -17,16 +17,16 @@ test('starting/holding a line cannot skip, each deliberate tap can fade only tha
   q.frame(yard,.25)
   assert.equal(q.phase,'search')
 })
-test('queued desk and bonsai inspections do not cut across cabin speech or across each other',()=>{
+test('a queued bonsai inspection does not cut across cabin speech',()=>{
   const q=createIntroQuest()
   q.reset('search');q.frame(cabin,.01)
   const first=q.caption
-  q.tryDeadComputer();q.tryDeadComputer();q.inspectTree()
+  q.inspectTree()
   assert.equal(q.caption,first)
   const lines=[]
   for(let n=0;n<600;n++){const l=q.caption;if(l&&lines.at(-1)!==l)lines.push(l);q.frame(yard,.05)}
-  assert.equal(lines.length,5)
-  assert.match(lines[3],/Компьютер не включается/);assert.match(lines[4],/Удивительно/)
+  assert.equal(lines.length,4)
+  assert.match(lines[3],/Удивительно/)
 })
 test('queued radio does not play audio over the operator and rings only when its own subtitle is visible',()=>{
   const q=createIntroQuest()
@@ -38,17 +38,17 @@ test('queued radio does not play audio over the operator and rings only when its
   for(let i=0;i<500&&!q.radioCaption;i++)q.frame(dollSite,.015)
   assert.equal(q.radioCaption,true);assert.equal(q.takeRadioCue(),true);assert.equal(q.takeRadioCue(),false)
   assert.equal(q.caption,null)
-  q.inspectLantern();q.frame(yard,4);assert.match(q.captionFor('en'),/blood/)
+  q.inspectLantern();q.frame(yard,4);assert.match(q.captionFor('en'),/who left/i)
 })
 test('an active line retimes for RU/EN without restarting it, and no simulation tick means no progress',()=>{
   const q=createIntroQuest()
   q.reset('powered');q.inspectLantern();q.frame(yard,.85)
   const {id,age,duration}=q.speech
   q.setCaptionLanguage('en'); const english=q.speech
-  assert.equal(english.id,id);assert.equal(english.age,age);assert.ok(english.duration>duration)
+  assert.equal(english.id,id);assert.equal(english.age,age);assert.notEqual(english.duration,duration)
   q.frame(yard,0);assert.deepEqual(q.speech,english)
   q.frame(yard,english.duration-age+.01)
-  assert.ok(q.speech.duration>english.duration)
+  assert.equal(q.speech.text,'Smells like blood.')
 })
 test('holding a pointer across the read gate and sustained rapid tapping cannot advance a queue',async()=>{
   const lane=await import('../src/shaft/captionLane.ts')

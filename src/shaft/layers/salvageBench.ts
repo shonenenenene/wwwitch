@@ -1,4 +1,4 @@
-import type { BufferGeometry, Group, Material, Mesh } from 'three'
+import type { BufferGeometry, Group, Material, Mesh, Vector3 } from 'three'
 import { breeze } from '../yardLife.ts'
 import type { Kit } from '../architecture'
 import type { XYZ } from '../batch'
@@ -193,11 +193,23 @@ export function mountScarf(parent:Group,tail:Kit['metal'],material:Material) {
     }
     return fold
   })
+  for(let axis=0;axis<3;axis++){
+    const stream=p.clone()
+    for(let i=0;i<p.count;i++){
+      const k=(Math.max(0,.45-p.getY(i))/.32)**2*.25
+      stream.setXYZ(i,axis===0?k:0,axis===1?k*.74:0,axis===2?k:0)
+    }
+    g.morphAttributes.position.push(stream)
+  }
   mesh.updateMorphTargets()
   const weights=mesh.morphTargetInfluences!
-  return (time:number,reduced:boolean)=>{
-    const gust=reduced ? 0 : breeze(time)
-    weights[0]=gust*(.5+.5*Math.sin(4.1*time))
+  return (time:number,reduced:boolean,jet?:Vector3)=>{
+    const q=reduced?0:jet?.length()??0
+    const gust=reduced ? 0 : breeze(time)+q*.23
+    weights[0]=gust*(.5+.5*Math.sin(4.1*time+q*Math.sin(11*time)))
     weights[1]=gust-weights[0]
+    weights[2]=reduced?0:jet?.x??0
+    weights[3]=reduced?0:Math.max(-.06,jet?.y??0)+.47*q
+    weights[4]=reduced?0:jet?.z??0
   }
 }

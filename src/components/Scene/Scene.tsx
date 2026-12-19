@@ -20,9 +20,11 @@ import {
 import { starterHeight } from '@/shaft/starter';
 import { checkpoints, drain, layerAt, lift, smooth, waterfall } from '@/shaft/route';
 import { yardAction } from '@/shaft/yardActions';
-import { stepBroom } from '@/shaft/yardSweeping';
-import { aimedYardAction } from '@/shaft/robotScanner';
-import { questYardAction, type IntroQuest } from '@/shaft/introQuest';
+import { carriesBlower,nearShaftBlower,nearestBroom,stepBroom } from '@/shaft/yardSweeping';
+import { aimedQuestYardAction } from '@/shaft/robotScanner';
+import { blowerJet } from '@/shaft/blowerAir';
+import { interactionReachBonus, type InteractionInput } from '@/shaft/interactionAim';
+import type { IntroQuest } from '@/shaft/introQuest';
 import { gridRestoreView } from '@/shaft/gridRestoreView';
 import { createFeederLook, createServiceLanternLook, gridReturn } from '@/shaft/introCameraCue';
 import { diagnosisSeconds, restoreSeconds } from '@/shaft/introQuest';
@@ -54,6 +56,7 @@ type Props = {
   onMissionFrame: (dt:number) => void;
   hidden: boolean;
   input: Input;
+  inputMode: RefObject<InteractionInput>;
   player: Player;
   sound: Soundscape;
   gear: DarkGear;
@@ -85,6 +88,7 @@ type Props = {
 function Shaft({
   mode,
   input,
+  inputMode,
   player,
   reduced,
   sound,
@@ -147,6 +151,7 @@ function Shaft({
   const lastLayer = useRef(-1);
   const lastLift = useRef<ReturnType<typeof liftPanel>>(null);
   const lastItem = useRef<ReturnType<typeof yardAction>>(null);
+  const lastPickupRack = useRef<number|undefined>(undefined);
   const time = useRef(0);
   const previous = useRef<Weather | undefined>(undefined);
   const ready = useRef(false);
@@ -193,7 +198,7 @@ function Shaft({
         eye: camera.position.toArray(),
         heading: [input.yaw, input.pitch],
         player: tour.source === 'play' ? player : undefined,
-        nearby: mode === 'play' ? aimedYardAction(questYardAction(quest,player),player,input) : null,
+        nearby: mode === 'play' ? aimedQuestYardAction(quest,player,input,inputMode.current) : null,
         quest: {phase:quest.phase, powered:quest.powered, objective:quest.objective, caption:quest.caption, speech:quest.speech, treeExitLocked:quest.treeExitLocked, diagnosisAge:quest.diagnosisAge, restorationAge:quest.restorationAge},
         panel: document.querySelector('dialog[open] h2')?.textContent,
         tour: tour.time,
@@ -389,7 +394,7 @@ function Shaft({
             player,
             input,
             dt / count,
-            gear.equipped || -player.z >= flareGate ? Infinity : flareGate - 0.55
+            gear.equipped || carriesBlower(player.broom) || -player.z >= flareGate ? Infinity : flareGate - 0.55
           )
         )
           fell = true;
@@ -405,15 +410,19 @@ function Shaft({
         sound.step(landed, splash);
         if (splash && !reduced) shaft.current?.ripple(player.x, player.z, landed);
       }
-      stepBroom(player.broom,dt,player.cart);
+      stepBroom(player.broom,dt,player.cart,world.flareCollision);
       const panel = liftPanel(player,quest.powered);
       if (panel !== lastLift.current) {
         lastLift.current = panel;
         onLiftPanel(panel);
       }
-      const item = aimedYardAction(questYardAction(quest,player),player,input);
-      if (item !== lastItem.current) {
+      const reach=interactionReachBonus(inputMode.current);
+      const shaftPickup=player.liftProgress===1 && player.grounded && nearShaftBlower(player.broom,player,input.yaw,reach,world.flareCollision);
+      const item = shaftPickup ? 'takeBroom' : aimedQuestYardAction(quest,player,input,inputMode.current);
+      const rack=item==='takeBroom' ? (shaftPickup?1:nearestBroom(player.broom,player.x,player.z,player.y,reach)?.rack):undefined;
+      if (item !== lastItem.current || rack !== lastPickupRack.current) {
         lastItem.current = item;
+        lastPickupRack.current = rack;
         onNearby(item);
       }
     } else if ((restoring || diagnosing) && lastItem.current !== null) {
@@ -428,15 +437,19 @@ function Shaft({
           player,
           { ...darkInput, yaw: input.yaw, pitch: input.pitch },
           fell,
-          world.flareCollision
+          world.flareCollision,
+          interactionReachBonus(inputMode.current),
+          player.liftProgress===1?blowerJet(player.broom):null,
+          carriesBlower(player.broom)
         )
       ) {
         reset(player, input, 1);
+        sound.blower(false);
         darkInput.holding = false;
         fell = true;
       }
       if (gear.engulf) darkInput.holding = false;
-      darkInput.take = darkInput.release = darkInput.cancel = false;
+      darkInput.take = darkInput.ignite = darkInput.release = darkInput.cancel = false;
     }
     let liftProgress = player.liftProgress;
     if (usesTourCamera(mode, tour.source)) {
@@ -533,7 +546,9 @@ function Shaft({
       ? {
           prompt: gear.prompt,
           equipped: gear.equipped,
-          hasFlare: gear.lit && !gear.swing,
+          hasFlare: gear.hasFlare && !gear.swing && !gear.engulf,
+          lit: gear.lit,
+          igniting: gear.igniting,
           canTake: gear.prompt.startsWith('E ·'),
           remaining: gear.remaining,
           charge: darkInput.holding ? Math.floor(gear.charge * 16) / 16 : 0,
@@ -566,7 +581,8 @@ function Shaft({
     );
     if (inShaft) {
       if (gear.landed) sound.darkCue('land', gear.landed);
-      if (gear.hit) sound.darkCue('burn', shade);
+      if (gear.hit) sound.darkCue('burn', gear.hitShade ?? shade);
+      if (gear.dispersedShade) sound.darkCue('disperse', gear.dispersedShade);
       if (gear.struck) sound.darkCue('strike');
       if (gear.ignited) sound.darkCue('flare');
     }
@@ -574,7 +590,8 @@ function Shaft({
     tour.seek = false;
     const firstPerson = mode === 'play' && !picker && !restoring && !diagnosing && treeInspection === 'outside' && !lanternTransit;
     const yardPlay = firstPerson && layer === 0;
-    world.updateBroom(player.broom, camera, time.current, yardPlay, reduced, player, input);
+    const shaftCarry=firstPerson && layer===1 && carriesBlower(player.broom);
+    world.updateBroom(player.broom, camera, time.current, yardPlay, reduced, player, input, shaftCarry);
     world.updateRobot(player, input.yaw, firstPerson, reduced,
       world.broomHands.visible || !!(inShaft && (gear.hasFlare || gear.drawDelay)));
     world.setServiceLamp(player.serviceLamp);
@@ -652,7 +669,7 @@ function TexturedScene(props: Props) {
     >
       <Shaft {...props} cabinImage={cabinImage} garage={garage} room={room} />
       {props.mode === 'play' && !props.hidden && !props.picker && props.treeInspection === 'outside' &&
-        <ScannerFeed node={props.scanFrame} player={props.player} quest={props.quest} gear={props.gear} reduced={props.reduced}/>}
+        <ScannerFeed node={props.scanFrame} player={props.player} quest={props.quest} gear={props.gear} reduced={props.reduced} inputMode={props.inputMode}/>}
     </Canvas>
   );
 }

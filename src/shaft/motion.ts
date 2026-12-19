@@ -5,7 +5,7 @@ import { checkpoints, clamp, courtyardWalls, depthAt, end, finalLantern, heading
 import { kitTable, landingEnd } from './liftLanding.ts'
 import { jumpLimit } from './home.ts'
 import { serviceFloorHeight, serviceMaxZ, slideOnFlight } from './serviceWalk.ts'
-import { createBroom } from './yardSweeping.ts'
+import { carriesBlower, createBroom } from './yardSweeping.ts'
 import { deckHeight, homeX, homeZ, islandRadius, starterFloor, starterHeight } from './starter.ts'
 
 export type Input = {
@@ -42,7 +42,12 @@ export function spawn(checkpoint = 0) {
 export type Player = ReturnType<typeof spawn>
 
 export function reset(p: Player, input: Input, checkpoint = p.checkpoint) {
+  const blower=checkpoint>0 && (carriesBlower(p.broom)||p.broom.inShaft) ? p.broom : null
   Object.assign(p, spawn(checkpoint))
+  if(blower){
+    p.broom=blower
+    blower.blowing=false;blower.charge=0;blower.airJet=null
+  }
   input.yaw = heading(-p.z)
   input.pitch = 0
   input.jump = false
@@ -52,7 +57,7 @@ export function reset(p: Player, input: Input, checkpoint = p.checkpoint) {
 // 00 оставляет вход открытым, −01 запускает поездку. При выходе с площадки
 // выбор сбрасывается. После начала движения менять назначение нельзя.
 export function liftPanel(p:Player,powered=true): number | 'hold' | 'offline' | null {
-  if (p.broom.held || p.liftProgress || !p.grounded || -p.z<lift.center || p.liftFloor===1) return null
+  if ((p.broom.held && !carriesBlower(p.broom)) || p.liftProgress || !p.grounded || -p.z<lift.center || p.liftFloor===1) return null
   if (!powered) return 'offline'
   return p.liftFloor===0 ? 'hold' : Math.ceil(p.liftWait)
 }
@@ -72,7 +77,7 @@ export function step(p: Player, input: Input, dt: number, walkLimit = Infinity) 
   const boarding = powered && input.liftPanel && liftPanel(p)!==null
   if (boarding && p.liftFloor===null) p.liftWait=Math.max(0,p.liftWait-dt)
   const waiting = boarding && p.liftWait>1e-8
-  if (powered && !p.broom.held && !waiting && p.liftProgress < 1 && -p.z >= lift.center && p.grounded) {
+  if (powered && (!p.broom.held || carriesBlower(p.broom)) && !waiting && p.liftProgress < 1 && -p.z >= lift.center && p.grounded) {
     const progress = p.liftProgress + dt / lift.seconds
     p.liftProgress = progress >= 1 - 1e-9 ? 1 : progress
     p.y = liftPose(p.liftProgress).y

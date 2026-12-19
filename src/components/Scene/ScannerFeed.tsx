@@ -1,16 +1,17 @@
 import { useRef, type RefObject } from 'react'
 import { useFrame } from '@react-three/fiber'
 import { PerspectiveCamera } from 'three'
-import { aimedYardAction,pickScanTarget } from '../../shaft/robotScanner'
-import { questYardAction, type IntroQuest } from '../../shaft/introQuest'
+import { aimedQuestYardAction,pickScanTarget } from '../../shaft/robotScanner'
+import type { InteractionInput } from '../../shaft/interactionAim'
+import type { IntroQuest } from '../../shaft/introQuest'
 import { lift, layerAt } from '../../shaft/route'
 import type { Player } from '../../shaft/motion'
 import type { DarkGear } from '../../shaft/darkGear'
 
 /** One passive DOM bracket. Sampling like a camera tracker avoids both a full-screen overlay
  * of targets and React renders on every animation frame. Invisible UI does zero scene queries. */
-export function ScannerFeed({node,player,quest,gear,reduced}:{
-  node:RefObject<HTMLDivElement|null>;player:Player;quest:IntroQuest;gear:DarkGear;reduced:boolean
+export function ScannerFeed({node,player,quest,gear,reduced,inputMode}:{
+  node:RefObject<HTMLDivElement|null>;player:Player;quest:IntroQuest;gear:DarkGear;reduced:boolean;inputMode:RefObject<InteractionInput>
 }){
   const elapsed=useRef(.2)
   const loss=useRef(0)
@@ -26,7 +27,7 @@ export function ScannerFeed({node,player,quest,gear,reduced}:{
     const s=-camera.position.z
     const layer=player.liftProgress===0&&s<=lift.center?0:layerAt(s,camera.position.y,camera.position.x)
     const aim={yaw:camera.rotation.y,pitch:camera.rotation.x}
-    const near=layer===1 && gear.prompt.startsWith('E ·') ? 'flareBag' : aimedYardAction(questYardAction(quest,player),player,aim)
+    const near=layer===1 && gear.prompt.startsWith('E ·') ? 'flareBag' : aimedQuestYardAction(quest,player,aim,inputMode.current)
     const frame=pickScanTarget(camera,size.width,size.height,player,layer,quest.phase,near,quest.treeSeen)
     if(!frame){
       if(near || reduced || ++loss.current>2)el.hidden=true
