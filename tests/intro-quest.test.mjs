@@ -1,12 +1,14 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createIntroQuest, introDialogue, restoreSeconds, restoreTravelSeconds, restoreHoldSeconds, treeInspectionSeconds, diagnosisSeconds as feederDiagnosisSeconds, diagnosisCaptionStart, lanternInspectionSeconds, questYardAction } from '../src/shaft/introQuest.ts'
-import { platformDollCaptionSeconds, platformRadioDelay } from '../src/shaft/platformDollEncounter.ts'
+import { platformDollCaptionSeconds } from '../src/shaft/platformDollEncounter.ts'
 import { liftPanel, selectLiftFloor, spawn, step, neutral } from '../src/shaft/motion.ts'
 import { homeX, homeZ, deckHeight, lift } from '../src/shaft/starter.ts'
 import { cabin, desk } from '../src/shaft/home.ts'
 import { placeAtDeployment } from '../src/intro/flight.ts'
-import { lanternSite, panelSite } from '../src/shaft/serviceWalk.ts'
+import { aimedYardAction } from '../src/shaft/robotScanner.ts'
+import { dollSite, lanternSite, panelSite } from '../src/shaft/serviceWalk.ts'
+const atDoll={...dollSite,x:dollSite.x+Math.sin(dollSite.yaw),z:dollSite.z+Math.cos(dollSite.yaw)}
 const inside={x:homeX,y:deckHeight,z:homeZ}
 const outside={...inside,z:homeZ+cabin.front-.1}
 const atDesk=()=>Object.assign(spawn(),{x:homeX+desk.x,y:deckHeight,z:homeZ+desk.z+.85})
@@ -20,13 +22,13 @@ function findCabin(q){
   assert.equal(q.phase,'fault')
 }
 function inspectRelay(q){
-  findCabin(q)
+  findCabin(q);q.frame(outside,14) // finish the cabin dialogue before the diagnostic cut
   assert.equal(q.inspectFeeder(),true)
   q.frame(outside,feederDiagnosisSeconds+.01)
   assert.equal(q.phase,'relay')
 }
 
-test('the first objective is traversable on foot from deployment via the bonsai, cabin and feeder, both stairs and the computer',()=>{
+function deployment(){
   const q=createIntroQuest(), p=spawn(), input=neutral()
   placeAtDeployment(p,input)
   function walk(route){
@@ -41,6 +43,29 @@ test('the first objective is traversable on foot from deployment via the bonsai,
       assert.ok(reached,'clear path to '+[x,z])
     }
   }
+  return {q,p,walk}
+}
+
+test('direct walk from deployment reaches a usable relay and then the silent interaction',()=>{
+  const {q,p,walk}=deployment()
+  const lookAt=site=>({yaw:Math.atan2(p.x-site.x,p.z-site.z),pitch:-.46})
+  walk([[25,-3.6],[19.75,-3.6],[19.75,4.2],[19.95,4.2],[18.2,7.3],[18.21,9.51],[20.69,26.96],[22.75,28.5],[32.4,34.97]])
+  assert.equal(q.phase,'life')
+  assert.equal(aimedYardAction(questYardAction(q,p),p,lookAt(panelSite)),'pylonPanel')
+  assert.ok(q.usePanel())
+  q.frame(p,restoreSeconds+4)
+  assert.equal(q.takeRadioCue(),false)
+  walk([[atDoll.x,atDoll.z]])
+  assert.ok(q.takeRadioCue())
+  assert.equal(aimedYardAction(questYardAction(q,p),p,lookAt(dollSite)),'doll')
+  assert.ok(q.interactDoll())
+  q.frame(p,platformDollCaptionSeconds)
+  assert.equal(q.speech.text,'…')
+  assert.equal(q.audibleRadioId,null)
+})
+
+test('the first objective is traversable on foot via the bonsai, cabin and feeder, both stairs and the computer',()=>{
+  const {q,p,walk}=deployment()
   walk([[28.65,-7.2],[30.4,-5.95],[30.32,-5.17]])
   assert.equal(questYardAction(q,p),'tree'); assert.equal(q.inspectTree(),true)
   q.frame(p,treeInspectionSeconds+.01)
@@ -49,7 +74,7 @@ test('the first objective is traversable on foot from deployment via the bonsai,
   walk([[25,-2.1],[27.5,-2.7],[29.5,-1.7],[31.7,-.85],[31.82,.615]])
   assert.equal(questYardAction(q,p),'upperPanel'); assert.equal(q.inspectFeeder(),true)
   q.frame(p,feederDiagnosisSeconds+.01)
-  walk([[31.3,1.3],[30.4,6.6],[22.5,6.6],[20,5.5],[19.95,4.2],[18.2,7.3],[18.21,9.51],[20.69,26.96],[22.75,28.5],[35.55,33.61]])
+  walk([[31.3,1.3],[30.4,6.6],[22.5,6.6],[20,5.5],[19.95,4.2],[18.2,7.3],[18.21,9.51],[20.69,26.96],[22.75,28.5],[32.4,34.97]])
   assert.equal(questYardAction(q,p),'pylonPanel'); assert.equal(q.usePanel(),true)
   walk([[22.75,28.5],[20.69,26.96],[18.21,9.51],[18.2,7.3],[19.95,4.2],[20,5.5],[22.5,6.6],[30.4,6.6],[31.3,1.3],[30,-1.9],[26,-2.6],[25,-2.1],[25,1.25]])
   assert.equal(questYardAction(q,p),'desk'); assert.equal(q.readComputer(),true)
@@ -83,63 +108,47 @@ test('normal start cannot skip the tree: moving the cart or entering the cabin e
   assert.equal(q.phase,'life'); assert.equal(q.treeSeen,false); assert.equal(q.inspectTree(),true)
 })
 
-test('skipping the first tree line unlocks progression; deliberate repeat observations never change the goal',()=>{
+function deliberate(q,who='operator'){
+  q.frame(outside,.80)
+  assert.equal(q.skipCaption(q.speech.id),who)
+  assert.equal(q.skipCaption(q.speech.id),null,'a second tap cannot bypass the fade')
+  q.frame(outside,.21)
+}
+test('skipping the first tree line unlocks progression; a later deliberate inspection repeats without changing the goal',()=>{
   const q=createIntroQuest()
-  assert.equal(q.skipCaption(),null)
-  assert.equal(q.inspectTree(),true)
-  assert.equal(q.inspectTree(),false)
-  assert.equal(q.treeExitLocked,true)
-  assert.equal(q.skipCaption(),'operator')
+  assert.equal(q.skipCaption(),null);assert.equal(q.inspectTree(),true)
+  assert.equal(q.inspectTree(),false);assert.equal(q.treeExitLocked,true)
+  deliberate(q)
   assert.equal(q.phase,'search');assert.equal(q.treeExitLocked,false)
-  assert.equal(q.skipCaption(),null)
   q.frame(inside,.03);assert.equal(q.phase,'fault')
-  for(let i=0;i<2;i++){
-    assert.equal(q.inspectTree(),true)
-    assert.match(q.captionFor('en'),/Incredible/)
-    assert.equal(q.treeExitLocked,false)
-    assert.equal(q.phase,'fault');assert.equal(q.goalId,'fault')
-    if(i===0)assert.equal(q.skipCaption(),'operator')
-    else {
-      q.frame(outside,treeInspectionSeconds-.3)
-      assert.equal(q.inspectTree(),true,'a fresh inspection restarts the full line')
-      q.frame(outside,.31)
-      assert.match(q.captionFor('en'),/Incredible/)
-      q.frame(outside,treeInspectionSeconds)
-    }
-    assert.match(q.captionFor('en'),/no power/)
-  }
-  assert.equal(q.skipCaption(),'operator');assert.match(q.captionFor('en'),/check the computer/)
-  assert.equal(q.skipCaption(),'operator');assert.match(q.captionFor('en'),/engineer/)
-  assert.equal(q.skipCaption(),'operator');assert.equal(q.skipCaption(),null)
-  assert.equal(q.phase,'fault')
+  assert.equal(q.inspectTree(),true)
+  assert.match(q.captionFor('en'),/no power/,'tree waits for the active cabin sentence and its follow-ups')
+  deliberate(q);assert.match(q.captionFor('en'),/check the computer/)
+  deliberate(q);assert.match(q.captionFor('en'),/engineer/)
+  deliberate(q);assert.match(q.captionFor('en'),/Incredible/)
+  assert.equal(q.inspectTree(),false,'no duplicate/restarting a line already on screen')
+  deliberate(q)
+  assert.equal(q.phase,'fault');assert.equal(q.inspectTree(),true)
+  q.frame(outside,treeInspectionSeconds+.01);assert.equal(q.caption,null)
 })
 
 test('a caption skip never skips the diagnosis, audio launch or next lantern line',()=>{
   const q=createIntroQuest()
-  findCabin(q);q.inspectFeeder()
+  findCabin(q);q.frame(outside,14);q.inspectFeeder()
   assert.equal(q.skipCaption(),null)
   q.frame(outside,diagnosisCaptionStart+.02)
-  assert.equal(q.skipCaption(),'operator')
-  assert.equal(q.caption,null)
-  assert.equal(q.phase,'diagnosing')
-  assert.equal(q.usePanel(),false)
-  q.frame(outside,feederDiagnosisSeconds)
-  assert.equal(q.phase,'relay')
+  deliberate(q);assert.match(q.captionFor('en'),/at the pylon/)
+  deliberate(q);assert.equal(q.caption,null)
+  assert.equal(q.phase,'diagnosing');assert.equal(q.usePanel(),false)
+  q.frame(outside,feederDiagnosisSeconds);assert.equal(q.phase,'relay')
   q.usePanel();q.frame(outside,restoreSeconds)
   assert.equal(q.skipCaption(),null)
+  q.frame(atDoll,.01);assert.equal(q.takeRadioCue(),true)
   assert.equal(q.inspectLantern(),true)
-  q.frame(outside,platformRadioDelay+.01)
-  assert.equal(q.takeRadioCue(),true)
-  assert.equal(q.skipCaption(),'radio')
-  assert.equal(q.radioCaption,false)
-  assert.equal(q.takeRadioCue(),false)
-  q.frame(outside,.01)
-  assert.match(q.captionFor('en'),/blood/)
-  assert.equal(q.skipCaption(),'operator')
-  assert.match(q.captionFor('en'),/come back/)
-  assert.equal(q.skipCaption(),'operator')
-  assert.equal(q.caption,null)
-  assert.equal(q.inspectLantern(),true)
+  deliberate(q,'radio');assert.equal(q.radioCaption,false);assert.equal(q.takeRadioCue(),false)
+  assert.match(q.captionFor('en'),/blood/);deliberate(q)
+  assert.match(q.captionFor('en'),/come back/);deliberate(q)
+  assert.equal(q.caption,null);assert.equal(q.inspectLantern(),true)
 })
 
 test('first genuine cabin entry plays the exact subtitle once; porch and roof do not count',()=>{
@@ -155,7 +164,7 @@ test('first genuine cabin entry plays the exact subtitle once; porch and roof do
   assert.equal(q.caption,null)
 })
 
-test('upper cabinet requires a direct action and becomes a single timed diagnosis before unlocking the lower relay',()=>{
+test('upper cabinet requires a direct action and becomes a single timed diagnosis on the guided route',()=>{
   const q=createIntroQuest()
   assert.equal(questYardAction(q,abovePanel()),null)
   assert.equal(q.inspectFeeder(),false)
@@ -164,8 +173,9 @@ test('upper cabinet requires a direct action and becomes a single timed diagnosi
   assert.match(q.captionFor('en'),/no power/)
   assert.equal(questYardAction(q,abovePanel()),'upperPanel')
   assert.notEqual(questYardAction(q,{...abovePanel(),x:29.40}),'upperPanel','cannot inspect from the rear')
-  assert.equal(questYardAction(q,atPanel()),null)
-  assert.equal(q.usePanel(),false);assert.equal(q.readComputer(),false)
+  assert.equal(questYardAction(q,atPanel()),'pylonPanel')
+  assert.equal(q.readComputer(),false)
+  q.frame(outside,14)
   assert.ok(q.inspectFeeder())
   assert.equal(q.phase,'diagnosing');assert.equal(q.diagnosisAge,0)
   assert.equal(q.caption,null)
@@ -247,9 +257,9 @@ test('power holds long enough to show the trailer; the radio waits after return 
   q.frame(outside,restoreHoldSeconds)
   assert.equal(q.phase,'powered')
   assert.equal(q.takeRadioCue(),false)
-  q.frame(outside,platformRadioDelay-.01)
+  q.frame(atPanel(),30)
   assert.equal(q.takeRadioCue(),false)
-  q.frame(outside,.015)
+  q.frame(atDoll,.015)
   assert.equal(q.radioCaption,true)
   assert.equal(q.takeRadioCue(),true)
   assert.equal(q.takeRadioCue(),false)
@@ -291,22 +301,34 @@ test('passing the lantern never plays an observation; deliberate powered inspect
     assert.equal(q.caption,null)
   }
 })
-test('an explicit inspection waits for the scheduled radio greeting and does not replay the radio',()=>{
+test('early relay skips the upper panel and cabin, keeps bonsai optional and greets once near the doll',()=>{
   const q=createIntroQuest()
-  inspectRelay(q);q.usePanel();q.frame(outside,restoreSeconds)
-  assert.equal(q.inspectLantern(),true)
-  assert.equal(q.lanternInspectionActive,true)
-  assert.equal(q.lanternCaptionActive,false)
-  assert.equal(q.caption,null)
-  q.frame(outside,platformRadioDelay)
-  assert.equal(q.takeRadioCue(),true)
-  assert.equal(q.radioCaption,true)
-  assert.equal(q.lanternCaptionActive,false)
-  q.frame(outside,platformDollCaptionSeconds+.01)
+  const doll=Object.assign(spawn(),atDoll)
+  q.frame(doll,10)
   assert.equal(q.takeRadioCue(),false)
-  assert.equal(q.radioCaption,false)
-  assert.match(q.captionFor('en'),/blood/i)
-  q.reset()
-  assert.equal(q.lanternInspectionActive,false)
-  assert.equal(q.caption,null)
+  assert.equal(questYardAction(q,doll),'doll')
+  assert.equal(q.interactDoll(),true)
+  assert.equal(q.speech.text,'…')
+  assert.equal(q.audibleRadioId,null)
+  assert.equal(questYardAction(q,atPanel()),'pylonPanel')
+  assert.ok(q.usePanel())
+  q.frame(atPanel(),restoreSeconds)
+  q.frame(inside,10)
+  assert.equal(q.phase,'powered')
+  assert.equal(q.objectiveFor('en'),'Check the computer')
+  assert.equal(q.inspectFeeder(),false)
+  assert.equal(questYardAction(q,abovePanel()),null)
+  assert.ok(q.inspectTree())
+  q.frame(outside,20)
+  assert.equal(q.phase,'powered')
+  assert.equal(q.takeRadioCue(),false)
+  q.frame(doll,.02)
+  assert.ok(q.takeRadioCue())
+  q.frame(doll,6)
+  assert.ok(q.interactDoll())
+  assert.equal(q.speech.text,'…')
+  assert.equal(q.audibleRadioId,null)
+  q.frame(outside,8);q.frame(doll,1)
+  assert.equal(q.takeRadioCue(),false)
+  assert.ok(q.readComputer())
 })

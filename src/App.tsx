@@ -4,19 +4,23 @@ import {
 import { Controls, InspectionLook, useMovement } from './shaft/Controls'
 import { createInspectionPointer, type InspectionView, type TreeInspection } from './shaft/bonsaiInspection'
 import { neutral, reset, spawn, liftPanel, selectLiftFloor } from './shaft/motion'
+import { useInputModality } from './shaft/inputModality'
+import { ActionGesture } from './shaft/ActionGesture'
 import { toggleCart } from './shaft/treeCart'
 import { createLanternTravel, returnToTower } from './shaft/returnLantern'
 import { yardAction } from './shaft/yardActions'
 import { aimedYardAction } from './shaft/robotScanner'
 import { createIntroQuest, questYardAction } from './shaft/introQuest'
 import { broomTarget,createBroomHold,useBroom, type SweepDirection } from './shaft/yardSweeping'
-import { platformDollGreeting } from './shaft/platformDollEncounter'
+import { Caption } from './Caption'
+import { captionMaxTapMs,createCaptionInputGuard } from './shaft/captionLane'
 import { layers } from './shaft/route'
-import { station04, stationLayer } from './shaft/station04'
+import { stationLayer } from './shaft/station04'
 import { duration, type Mode } from './shaft/tour'
 import { Soundscape } from './shaft/audio'
 import type { VinylRecord, VinylSide } from './shaft/vinyl'
 import { Sheet, type Page } from './Sheet'
+import { navigatePanel, previousPanel, type PanelRoute } from './panelNavigation'
 import { RecordPicker } from './RecordPicker'
 import { MissionNote } from './MissionNote'
 import { createMissionNotice,firstMissionDelay } from './missionNotice'
@@ -28,7 +32,11 @@ import { DarkPanel, type DarkHud, type DarkInput } from './shaft/DarkPanel'
 import { Start } from './intro/Start'
 import { LanguageContext, pick, readLanguage, writeLanguage, type Language } from './i18n'
 import { placeAtDeployment } from './intro/flight'
+import { readDeployed, rememberDeployment, clearDeployment } from './intro/instruments'
 import s from './App.module.css'
+import hudUi from './GameplayHUD.module.css'
+import {PauseSummary,SettingsPanel} from './PauseSummary'
+import {createHudContext,readHud,routeTask,writeHud} from './gameplayHud'
 
 const Scene = lazy(() => import('./components/Scene/Scene'))
 
@@ -76,17 +84,16 @@ function Game({language,changeLanguage}:{language:Language;changeLanguage:(langu
   const scanFrame = useRef<HTMLDivElement>(null)
   const [quest] = useState(createIntroQuest)
   const [shownMission] = useState(()=>createMissionNotice(firstMissionDelay))
+  const [hudContext]=useState(createHudContext)
+  const [showHud,setShowHud]=useState(()=>readHud())
   const goalAnnounced=useRef<string|null>(null)
   const gridShade=useRef<HTMLDivElement>(null)
   const [,setQuestRevision] = useState(0)
   const refreshQuest = useCallback(()=>setQuestRevision(n=>n+1),[])
-  const advanceMissionNotice=useCallback((dt:number)=>{
-    if(shownMission.advance(dt))refreshQuest()
-  },[shownMission,refreshQuest])
   const [lanternTravel] = useState(createLanternTravel)
   const [travelling, setTravelling] = useState(false)
   const lanternShade = useRef<HTMLDivElement>(null)
-  const [panel, setPanel] = useState<{ page: Page, inWorld: boolean, back?: Page } | null>(null)
+  const [panel, setPanel] = useState<PanelRoute|null>(null)
   const page = panel?.page ?? null
   const [item, setItem] = useState<ReturnType<typeof yardAction>>(null)
   const [{ record, readError }, setDeck] = useState<{ record: VinylRecord | null, readError: boolean }>({
@@ -104,12 +111,21 @@ function Game({language,changeLanguage}:{language:Language;changeLanguage:(langu
   const [treeInspection,setTreeInspection] = useState<TreeInspection>('outside')
   const [inspectionSubject,setInspectionSubject]=useState<'tree'|'lantern'>('tree')
   const treeOpen = useRef(false)
-  const captionTap=useRef<{id:number;line:string;travel:number;x:number;y:number}|null>(null)
+  const [captionInput]=useState(createCaptionInputGuard)
+  const captionTap=useRef<{id:number;line:number;started:number;travel:number;x:number;y:number}|null>(null)
   const [treePointer] = useState(createInspectionPointer)
   const [treeView] = useState<InspectionView>(()=>({yaw:0,pitch:0}))
   const [pickerPointer] = useState(createPickerPointerGate)
   const [ready, setReady] = useState(false)
   const [found, setFound] = useState(false)
+  const [hasDeployed, setHasDeployed] = useState(()=>readDeployed())
+  const [titleSettings,setTitleSettings]=useState(false)
+  const titleSettingsButton=useRef<HTMLButtonElement>(null)
+  const instruments=useRef<HTMLDivElement>(null)
+  const returnToPanelTrigger=useRef<'start-dossier'|'pause-dossier'|'header-dossier'|null>(null)
+  function recordDeployment(){
+    if(!hasDeployed){rememberDeployment();setHasDeployed(true)}
+  }
   const [failed, setFailed] = useState(false)
   const [layer, setLayer] = useState(0)
   // Звук по умолчанию запускается при входе. До этого можно выбрать тихий режим.
@@ -138,13 +154,20 @@ function Game({language,changeLanguage}:{language:Language;changeLanguage:(langu
   const deploymentShade = useRef<HTMLDivElement>(null)
   const lifeTracker = useRef<HTMLDivElement>(null)
   const reduced = useMedia('(prefers-reduced-motion: reduce)')
-  const touch = useMedia('(pointer: coarse)')
+  const {touch,current:inputMode} = useInputModality()
+  const touchUnlock=useRef(false)
   const playing = mode === 'play'
   const touring = mode === 'tour' || (mode === 'pause' && tour.source === 'tour')
   const menu = mode === 'title' || mode === 'pause'
   const inspectingTree = treeInspection !== 'outside'
   const restoringPower=quest.phase==='restoring'||quest.phase==='diagnosing'
   const goalId=quest.goalId, missionReady=shownMission.ready
+  useEffect(()=>{if(quest.setCaptionLanguage(language))refreshQuest()},[quest,language,refreshQuest])
+  const advanceMissionNotice=useCallback((dt:number)=>{
+    const notice=shownMission.advance(dt)
+    const context=hudContext.advance(layer===0?`0:${quest.goalId}`:String(layer),dt)
+    if(notice || context)refreshQuest()
+  },[shownMission,hudContext,refreshQuest,layer,quest])
   useEffect(()=>{
     if(!playing || layer!==0 || !missionReady || goalAnnounced.current===goalId)return
     goalAnnounced.current=goalId
@@ -154,30 +177,42 @@ function Game({language,changeLanguage}:{language:Language;changeLanguage:(langu
 
   const lockMouse = useCallback(async () => {
     const target = stage.current
-    if (pickerOpen.current || treeOpen.current || touch || !target?.requestPointerLock || document.pointerLockElement) return
+    if (pickerOpen.current || treeOpen.current || inputMode.current==='touch' || !target?.requestPointerLock || document.pointerLockElement) return
     // После Esc браузер может отклонить даже явное «Продолжить».
     // При отказе оставляем доступными клик по сцене и обзор перетаскиванием.
     try { await target.requestPointerLock() }
     catch { /* Захват недоступен в этом браузере. */ }
-  }, [touch])
+  }, [inputMode])
 
-  const skipCaption=useCallback(()=>{
-    const skipped=quest.skipCaption()
+  useEffect(()=>{
+    if(touch && locked && document.pointerLockElement===stage.current){
+      touchUnlock.current=true
+      document.exitPointerLock()
+    }
+  },[touch,locked])
+
+  const skipCaption=useCallback((id:number)=>{
+    const skipped=quest.skipCaption(id)
     if(!skipped)return false
     if(skipped==='radio')sound.clearRadioGreeting()
     refreshQuest()
     return true
   },[quest,sound,refreshQuest])
 
+  const inspectionCaption=useCallback((press=false)=>{
+    const ready=press?captionInput.begin(performance.now(),quest.readyCaptionId):quest.readyCaptionId
+    return ready??(quest.speech?-1:null)
+  },[quest,captionInput])
+
   function captureCaptionStart(ev:ReactPointerEvent<HTMLElement>){
     broomClick.current=null
     captionTap.current=null
-    if(!playing || picking || inspectingTree || travelling || ev.pointerType!=='mouse' || !ev.isPrimary || ev.button!==0
+    if(!playing || picking || inspectingTree || travelling || player.broom.held || layer!==0 || page!==null || !ev.isPrimary || ev.button!==0
       || ev.altKey || ev.ctrlKey || ev.metaKey || ev.shiftKey)return
     // Do not steal real HUD controls, menu clicks, or record interactions.
     if(ev.target!==stage.current && !(ev.target instanceof Element && ev.target.matches('canvas,[data-view-surface]')))return
-    const line=quest.radioCaption?'radio':quest.caption
-    if(line)captionTap.current={id:ev.pointerId,line,x:ev.clientX,y:ev.clientY,travel:0}
+    const line=captionInput.begin(performance.now(),quest.readyCaptionId)
+    if(line!==null)captionTap.current={id:ev.pointerId,line,started:performance.now(),x:ev.clientX,y:ev.clientY,travel:0}
   }
   function captureCaptionTravel(ev:ReactPointerEvent<HTMLElement>){
     const tap=captionTap.current
@@ -197,7 +232,7 @@ function Game({language,changeLanguage}:{language:Language;changeLanguage:(langu
     const tap=captionTap.current
     captionTap.current=null
     if(!tap || tap.travel>=7 || ev.button!==0 || !ev.detail || !playing || treeOpen.current
-      || tap.line!==(quest.radioCaption?'radio':quest.caption) || !skipCaption())return
+      || performance.now()-tap.started>captionMaxTapMs || !skipCaption(tap.line))return
     ev.preventDefault();ev.stopPropagation()
   }
   const returnFromTree = useCallback(() => {
@@ -263,6 +298,7 @@ function Game({language,changeLanguage}:{language:Language;changeLanguage:(langu
     setDeck({ record: next, readError: false })
   }
   function clearSessionMenus() {
+    hudContext.reset()
     if (treeOpen.current) finishTreeInspection()
     setDarkHud(null)
     setLiftStatus(null)
@@ -293,6 +329,17 @@ function Game({language,changeLanguage}:{language:Language;changeLanguage:(langu
     setFound(false)
     setMode('title')
   }
+  function resetProgress(){
+    clearDeployment()
+    setHasDeployed(false)
+    setTitleSettings(false)
+    setPanel(null)
+    home()
+  }
+  function closeTitleSettings(){
+    setTitleSettings(false)
+    requestAnimationFrame(()=>titleSettingsButton.current?.focus({preventScroll:true}))
+  }
   function restart() {
     resetSession()
     placeAtDeployment(player,input)
@@ -312,7 +359,8 @@ function Game({language,changeLanguage}:{language:Language;changeLanguage:(langu
     setLayer(destination.layer)
     start('play',null,true)
   }
-  function open(p: Page) {
+  function open(p: Page, trigger:typeof returnToPanelTrigger.current=null) {
+    returnToPanelTrigger.current=trigger
     pause()
     setPanel({ page: p, inWorld: playing })
   }
@@ -396,9 +444,9 @@ function Game({language,changeLanguage}:{language:Language;changeLanguage:(langu
     useBroom(player.broom,'sweep',player.x,player.z,input.yaw,performance.now(),direction,player.y,player.cart,0,input.pitch)
   }
   function broomMouse(ev:ReactMouseEvent<HTMLElement>){
-    if(touch || !player.broom.held || !(ev.button===0 || ev.button===2) || ev.altKey || ev.metaKey || ev.ctrlKey)return
+    if(inputMode.current==='touch' || (ev.nativeEvent as MouseEvent & {sourceCapabilities?:{firesTouchEvents:boolean}}).sourceCapabilities?.firesTouchEvents ||
+      !player.broom.held || !(ev.button===0 || ev.button===2) || ev.altKey || ev.metaKey || ev.ctrlKey)return
     if(ev.target!==stage.current && !(ev.target instanceof Element && ev.target.matches('canvas,[data-view-surface]')))return
-    if(ev.button===0 && (captionTap.current || quest.caption || quest.radioCaption))return
     sweep(ev.button===0?-1:1)
   }
   function interact() {
@@ -411,6 +459,9 @@ function Game({language,changeLanguage}:{language:Language;changeLanguage:(langu
     if (target === 'returnLantern') {
       if (reduced) arriveAtTower()
       else if (lanternTravel.start()) setTravelling(true)
+    } else if (target === 'doll') {
+      if(quest.interactDoll()) refreshQuest()
+      stage.current?.focus({preventScroll:true})
     } else if (target === 'upperPanel') {
       if(quest.inspectFeeder()) refreshQuest()
       stage.current?.focus({preventScroll:true})
@@ -490,8 +541,17 @@ function Game({language,changeLanguage}:{language:Language;changeLanguage:(langu
     }
     closePicker()
   }
+  useEffect(()=>{
+    const trigger=returnToPanelTrigger.current
+    if(!panel && (menu || mode==='finish') && trigger){
+      stage.current?.querySelector<HTMLButtonElement>('[data-'+trigger+']')?.focus({preventScroll:true})
+      returnToPanelTrigger.current=null
+    }
+  },[menu,mode,panel])
+  function openStartDossier(){open('resume','start-dossier')}
   function closePanel() {
-    if (panel?.back) setPanel({ page: panel.back, inWorld: panel.inWorld })
+    const back=previousPanel(panel)
+    if (back) setPanel(back)
     else if (panel?.inWorld && !failed) start('play')
     else setPanel(null)
   }
@@ -503,7 +563,12 @@ function Game({language,changeLanguage}:{language:Language;changeLanguage:(langu
     if (failed || !ready) return
     tour.source = next
     setPanel(null)
-    if(next==='play' && mode==='title' && !skipLanding) placeAtDeployment(player,input)
+    returnToPanelTrigger.current=null
+    if(next==='play' && mode==='title' && !skipLanding){
+      setTitleSettings(false)
+      placeAtDeployment(player,input)
+      if(reduced)recordDeployment()
+    }
     const deploy = next === 'play' && !skipLanding && !reduced &&
       (mode === 'title' || (mode === 'pause' && interruptedLanding.current))
     setMode(deploy ? 'landing' : next)
@@ -528,6 +593,13 @@ function Game({language,changeLanguage}:{language:Language;changeLanguage:(langu
     const changeLock = () => {
       const captured = document.pointerLockElement === stage.current
       setLocked(captured)
+      // A hybrid can switch to touch while the camera owns the mouse. Releasing
+      // for that gesture is not an Escape, including during a tree inspection.
+      if(!captured && touchUnlock.current){
+        touchUnlock.current=false
+        treePointer.start(false)
+        return
+      }
       const shouldPause = pickerPointer.shouldPause(captured, pickerOpen.current)
       if (captured && pickerOpen.current) {
         // Асинхронный захват мог завершиться уже после открытия полки.
@@ -573,35 +645,41 @@ function Game({language,changeLanguage}:{language:Language;changeLanguage:(langu
 
   useEffect(() => {
     if (!playing || layer!==1 || picking || inspectingTree || page!==null) return
+    let mouseHeld=false
     const cancel=()=>{
+      mouseHeld=false
       darkInput.holding=darkInput.release=false
       darkInput.cancel=true
     }
     const down=(ev:MouseEvent)=>{
-      if(ev.button===0 && document.pointerLockElement===stage.current && gear.lit && !gear.swing){
-        darkInput.holding=true
-      }
+      if(ev.button!==0 || inputMode.current==='touch' || darkInput.holding ||
+        !gear.lit || gear.swing || !(ev.target===stage.current ||
+        (ev.target instanceof Element && ev.target.matches('canvas,[data-view-surface]'))))return
+      mouseHeld=true
+      darkInput.holding=true
     }
     const up=(ev:MouseEvent)=>{
-      if(ev.button!==0 || !darkInput.holding)return
-      if(document.pointerLockElement!==stage.current){cancel();return}
-      darkInput.holding=false
-      darkInput.release=true
+      if(ev.button!==0 || !mouseHeld)return
+      if(inputMode.current==='touch' || !darkInput.holding){cancel();return}
+      mouseHeld=false;darkInput.holding=false;darkInput.release=true
     }
+    const direct=(ev:PointerEvent)=>{if(mouseHeld && ev.pointerType!=='mouse')cancel()}
+    window.addEventListener('pointerdown',direct,true)
     window.addEventListener('mousedown',down)
     window.addEventListener('mouseup',up)
     window.addEventListener('blur',cancel)
     return ()=>{
+      window.removeEventListener('pointerdown',direct,true)
       window.removeEventListener('mousedown',down)
       window.removeEventListener('mouseup',up)
       window.removeEventListener('blur',cancel)
       cancel()
     }
-  },[darkInput,gear,playing,layer,picking,inspectingTree,page])
+  },[darkInput,gear,playing,layer,picking,inspectingTree,page,inputMode])
 
   useEffect(() => {
     const key = (ev: KeyboardEvent) => {
-      if (ev.repeat || ev.ctrlKey || ev.altKey || ev.metaKey || page !== null) return
+      if (ev.repeat || ev.ctrlKey || ev.altKey || ev.metaKey || page !== null || titleSettings) return
       if (pickerOpen.current) {
         if (ev.code === 'Escape') {
           ev.preventDefault()
@@ -622,7 +700,7 @@ function Game({language,changeLanguage}:{language:Language;changeLanguage:(langu
         else pause()
       }
       if (ev.code === 'Enter' && menu && !(ev.target instanceof HTMLButtonElement)) {
-        if (mode === 'title' && failed) open('resume')
+        if (mode === 'title' && failed) openStartDossier()
         else start(mode === 'title' ? 'play' : tour.source)
       }
       if (restoringPower && playing) return
@@ -650,30 +728,32 @@ function Game({language,changeLanguage}:{language:Language;changeLanguage:(langu
     return ()=>{window.removeEventListener('keydown',key);window.removeEventListener('keyup',up)}
   })
 
-  const caption=quest.captionFor(language)
   const holdingBroom=item==='dropBroom'||item==='returnBroom'
   const prompts = {
     desk:t('Проверить компьютер','Check the computer'), tree:t('Осмотреть бонсай','Inspect bonsai'), rolling:t('Отпустить','Let go'),
-    takeBroom:t('Взять веник','Pick up the broom'), dropBroom:t('Бросить веник','Drop the broom'),returnBroom:t('Вернуть','Return'),
+    takeBroom:t('Взять веник','Pick up the broom'), dropBroom:t('Положить','Put down'),returnBroom:t('Вернуть','Return'),
     returnLantern:t('Переместиться','Travel'),
     upperPanel:t('Проверить электрощиток','Inspect the electrical panel'),
     serviceLantern:t('Осмотреть фонарь','Inspect the lantern'),
+    doll:t('Взаимодействовать','Interact'),
     pylonPanel:t('Восстановить питание','Restore power'),
     radio: readError ? t('Выбрать пластинку · запись не читается','Choose a record · Playback failed') : t('Выбрать пластинку','Choose a record'),
   }
+  const droneMenu=(mode==='title' && !titleSettings) || mode==='landing'
   const languageSelector=<div className={s.language} role="group" aria-label={t('Язык игры','Game language')}>
     <button type="button" lang="ru" aria-label="Русский" aria-pressed={language==='ru'} onClick={()=>changeLanguage('ru')}>RU</button>
     <button type="button" lang="en" aria-label="English" aria-pressed={language==='en'} onClick={()=>changeLanguage('en')}>EN</button>
   </div>
   const nav = <nav aria-label={t('Информация','Information')}>
-    <button onClick={() => open('resume')}>{t('Резюме','Résumé')} <Arrow diagonal/></button>
-    <button onClick={() => open('contacts')}>{t('Контакты','Contact')} <Arrow diagonal/></button>
+    {mode!=='title' && mode!=='landing' && mode!=='pause' && <button data-header-dossier="" onClick={() => open('resume','header-dossier')}>{t('Карточка Сектор-инженера','Sector Engineer Card')} <Arrow diagonal/></button>}
   </nav>
 
   const audioButton = <button onClick={toggleAudio} className={s.audio} aria-pressed={enabled} aria-label={t('Звук','Sound')}>
     <span className={s.wave} aria-hidden="true">{[5, 11, 19, 9, 15, 7, 12].map(h => <i key={h} style={{height: h}}/>)}</span>
     {t('Звук','Sound')} <span>{enabled ? t('Вкл','On') : t('Выкл','Off')}</span>
   </button>
+  const overviewGoal=t('Найти инженера','Find the engineer')
+  const task=routeTask(language,layer,quest.objectiveFor(language))
   const location = <div className={s.sector}><i/> {stationLayer(layer)} &nbsp;/&nbsp; {layerName(layer)}</div>
 
   return (
@@ -684,6 +764,8 @@ function Game({language,changeLanguage}:{language:Language;changeLanguage:(langu
       }}
       onPointerDownCapture={captureCaptionStart} onPointerMoveCapture={captureCaptionTravel}
       onPointerCancelCapture={()=>{captionTap.current=null}} onClickCapture={captureCaptionClick}
+      data-input={touch?'touch':'keys'}
+      data-show-hud={!playing || showHud}
       data-action-ready={!!(item || liftStatus!==null || darkHud?.canTake)}
       data-language={language} data-intro={mode === 'title' || mode === 'landing'} data-failed={failed} data-layer={layer} data-quest={quest.phase} data-shelf-return={pickerLeaving || undefined}>
       {!failed && <SceneBoundary onError={noGraphics}>
@@ -692,9 +774,10 @@ function Game({language,changeLanguage}:{language:Language;changeLanguage:(langu
             scanFrame={scanFrame} quest={quest} onQuestChange={refreshQuest} onMissionFrame={advanceMissionNotice} gear={gear} darkInput={darkInput} onDarkHud={setDarkHud} onLiftPanel={setLiftStatus}
             picker={picking ? {hovered,side04,turn04,touch} : undefined} onPickerArrival={setArrivedSleeves} onPickerFlipSettled={flipGate.settled}
             treeInspection={treeInspection} inspectionSubject={inspectionSubject} treeView={treeView} onTreeReturned={finishTreeInspection}
-            deploymentShade={deploymentShade} lifeTracker={lifeTracker} found={found} onFound={() => setFound(true)}
+            deploymentShade={deploymentShade} lifeTracker={lifeTracker} instruments={instruments} found={found} onFound={() => setFound(true)}
             onLanded={() => {
               interruptedLanding.current = false
+              recordDeployment()
               setMode(prev => prev === 'landing' ? 'play' : prev)
             }}
             hidden={hidden || page !== null} onLayer={setLayer} onNearby={setItem} onReady={() => setReady(true)}
@@ -706,18 +789,20 @@ function Game({language,changeLanguage}:{language:Language;changeLanguage:(langu
       {playing && !picking && !inspectingTree && !travelling && <>
         {!restoringPower && <Controls input={input} touch={touch} swimming={layer===2} lockMouse={()=>{if(!captionTap.current)void lockMouse()}}/>}
         {layer===1 && darkHud && <DarkPanel state={darkHud} input={darkInput} touch={touch}/>}
-        <div ref={scanFrame} className={s.scanFrame} data-scan-frame="" aria-hidden="true" hidden/>
-        {!restoringPower && <div className={s.crosshair}/>}
+        {showHud && <div ref={scanFrame} className={s.scanFrame} data-scan-frame="" aria-hidden="true" hidden/>}
+        {showHud && !restoringPower && <div className={s.crosshair} data-world-reticle="" aria-hidden="true">
+          <svg width="11" height="11" viewBox="0 0 11 11" stroke="currentColor" fill="none"><path d="M.5 3V.5H3m5 0h2.5V3m0 5v2.5H8m-5 0H.5V8"/></svg>
+        </div>}
         {liftStatus==='offline' && <div className={s.liftPanel} role="status">{t('Лифт · нет питания','Lift · No power')}</div>}
         {liftStatus!==null && liftStatus!=='offline' && <div className={s.liftPanel} role="group" aria-label={t('Выбор этажа','Select floor')}>
           <button type="button" aria-pressed={liftStatus==='hold'}
-            onPointerDown={touch ? ev=>{if(ev.button===0){ev.preventDefault();chooseFloor(0)}} : undefined}
-            onClick={ev=>{if(!touch || ev.detail===0)chooseFloor(0)}}>
+            onPointerDown={ev=>{if(ev.pointerType==='touch' && !ev.isPrimary && ev.button===0){ev.preventDefault();chooseFloor(0)}}}
+            onClick={()=>chooseFloor(0)}>
             {!touch && <kbd>0</kbd>} 00 · {liftStatus==='hold'?t('Вход открыт','Door open'):t('Остаться','Hold here')}
           </button>
           <button type="button"
-            onPointerDown={touch ? ev=>{if(ev.button===0){ev.preventDefault();chooseFloor(1)}} : undefined}
-            onClick={ev=>{if(!touch || ev.detail===0)chooseFloor(1)}}>
+            onPointerDown={ev=>{if(ev.pointerType==='touch' && !ev.isPrimary && ev.button===0){ev.preventDefault();chooseFloor(1)}}}
+            onClick={()=>chooseFloor(1)}>
             {!touch && <kbd>E</kbd>} −01 · {t('Шахта','Shaft')}{liftStatus!=='hold' && <span>↓ {liftStatus} {t('с','s')}</span>}
           </button>
         </div>}
@@ -743,8 +828,7 @@ function Game({language,changeLanguage}:{language:Language;changeLanguage:(langu
             onKeyUp={ev=>{if(ev.code==='Space'||ev.code==='Enter'){ev.preventDefault();releaseBroom('button')}}}
             onBlur={()=>{if(broomHold.owns('button'))cancelBroomHold()}}
             onClick={ev=>{if(ev.detail===0)putBroom()}}>
-            <span className={s.broomPressLabel}>{!touch&&<kbd>E</kbd>}{prompts[item]}</span>
-            <small id="broom-hold-hint">{t('Удерживать для броска','Hold to throw')}</small>
+            <ActionGesture touch={touch} inputKey="E" tap={prompts[item]} hold={t('Бросить','Throw')} labelId="broom-hold-hint"/>
           </button> : item!=='rolling' && <button key="world-interaction" type="button" onPointerDown={ev=>{
             if(ev.isPrimary || ev.pointerType!=='touch')return
             ev.preventDefault()
@@ -756,8 +840,8 @@ function Game({language,changeLanguage}:{language:Language;changeLanguage:(langu
           {holdingBroom && <div className={s.broomActions} role="group" aria-label={t('Подметать','Sweep')}>
             {([-1,1] as const).map(d=><button type="button" key={d}
               aria-label={d<0?t('Подмести влево','Sweep left'):t('Подмести вправо','Sweep right')}
-              onPointerDown={ev=>{if(ev.pointerType==='touch'){ev.preventDefault();sweep(d)}}}
-              onClick={ev=>{if(!touch || ev.detail===0)sweep(d)}}>
+              onPointerDown={ev=>{if(ev.pointerType==='touch' && !ev.isPrimary){ev.preventDefault();sweep(d)}}}
+              onClick={()=>sweep(d)}>
               {!touch && <kbd>{d<0?t('ЛКМ','LMB'):t('ПКМ','RMB')}</kbd>}
               <svg width="20" height="18" viewBox="0 0 20 18" fill="none" stroke="currentColor"
                 strokeWidth="1.5" aria-hidden="true" style={{transform:d<0?'scaleX(-1)':undefined}}>
@@ -778,41 +862,43 @@ function Game({language,changeLanguage}:{language:Language;changeLanguage:(langu
           </button>}
         </div>}
       </>}
-      {playing && quest.radioCaption && <p className={s.dollCaption} data-radio-caption="" role="status">{t('Радио','Radio')} · {t('Здравствуй, добрый охотник.',platformDollGreeting)}</p>}
-      {playing && !quest.radioCaption && caption && <p className={s.dollCaption} data-operator-caption="" role="status">{caption}</p>}
+      {playing && <Caption quest={quest}/>}
       {((playing && !picking && quest.phase!=='diagnosing') || mode === 'tour') && <div className={s.hud}>
-        <div>{location}
-          {playing && layer===1 && darkHud?.equipped && <div className={s.goal}>{t('Светочи','Flares')} · {darkHud.remaining} / {capacity}</div>}
-          {playing && layer === 0 && <>{missionReady && <div className={s.goal}>{t('Найти инженера','Find the engineer')}</div>}<MissionNote goal={goalId} text={quest.objectiveFor(language)} notice={shownMission} visible={missionReady}/></>}
-        </div>
+        <div>{mode==='tour' ? location : showHud && <>
+          <div data-current-objective="">
+            {layer===0 ? <MissionNote goal={goalId} text={task} notice={shownMission} visible={missionReady}/>
+              : <div className={hudUi.routeTask}>{task}</div>}
+          </div>
+          <div className={hudUi.context} data-hud-context="" data-revealed={hudContext.revealed} aria-hidden={!hudContext.revealed}>
+            {location}
+            <div className={hudUi.contextLine}>{overviewGoal}</div>
+          </div>
+          {layer===1 && darkHud?.equipped && <div className={hudUi.contextLine}>{t('Светочи','Flares')} · {darkHud.remaining} / {capacity}</div>}
+        </>}</div>
         {!inspectingTree && <div className={s.tools}>
-          {touch && playing && audioButton}
           {mode === 'tour' && <>{audioButton}<button onClick={finish}>{t('Пропустить','Skip')}</button></>}
           <button onClick={pause} aria-label={t('Пауза','Pause')}>{locked ? 'Esc' : 'Ⅱ'} &nbsp; {t('Пауза','Pause')}</button>
         </div>}
       </div>}
-      {playing && treeInspection === 'looking' && <InspectionLook view={treeView} onExit={returnFromTree} onSkipCaption={skipCaption}/>}
+      {playing && treeInspection === 'looking' && <InspectionLook view={treeView} onExit={returnFromTree} getCaption={inspectionCaption} onSkipCaption={skipCaption}/>}
       {touring && <input className={s.timeline} ref={slider} type="range" min="0" max={duration} step=".1"
         aria-label={t('Перемотка тура','Seek through tour')} defaultValue={tour.time} hidden={mode === 'pause'}
         onChange={e => { tour.time = e.currentTarget.valueAsNumber; tour.seek = true }}/>}
       {page === null && (menu || mode === 'landing' || mode === 'finish') &&
         <div className={s.menuShell} data-deploying={mode === 'landing'} inert={mode === 'landing'}>
-        <header className={s.header}>
+        {mode==='finish' && <header className={s.header}>
           <div className={s.brand}><img src="/mark.svg" width="48" height="28" alt=""/>wwwitch</div>
           <div className={s.headerMenu}>{nav}{languageSelector}</div>
-        </header>
-        {(mode === 'title' || mode === 'landing') && <Start tracker={lifeTracker} ready={ready} failed={failed} found={found}
-          resume={() => open('resume')} deploy={() => start('play')}/>}
-        {mode === 'pause' && <section className={s.hero}>
-          <p className={s.role}><i/>{layerName(layer)}</p>
-          <h1>{t('Пауза','Paused')}</h1>
-          <div className={`${s.actions} ${s.pauseActions}`}>
-            <button className={s.primary} onClick={() => start(tour.source)}>{t('Продолжить','Resume')} <Arrow/></button>
-            <button className={s.secondary} onClick={restart}>{t('Начать заново','Start over')}</button>
-            <button className={s.secondary} onClick={home}>{t('В меню','Main menu')}</button>
-          </div>
-        </section>}
-        {import.meta.env.DEV && menu && !failed &&
+        </header>}
+        {mode==='title' && titleSettings && <SettingsPanel audio={audioButton} controls={()=>open('controls')} showHud={showHud} onSetHud={v=>{setShowHud(v);writeHud(v)}} onReset={resetProgress} onBack={closeTitleSettings}/>}
+        {droneMenu && <Start tracker={lifeTracker} ready={ready} failed={failed} found={found}
+          instruments={instruments} resume={openStartDossier} deploy={() => start('play')}/>}
+        {mode==='pause' && <PauseSummary audio={audioButton}
+          location={stationLayer(layer)+' / '+layerName(layer)} goal={overviewGoal} task={task}
+          touring={touring} touch={touch} showHud={showHud} onSetHud={visible=>{setShowHud(visible);writeHud(visible)}}
+          resume={()=>start(tour.source)} restart={restart} home={home} onReset={resetProgress}
+          dossier={()=>open('resume','pause-dossier')} controls={()=>open('controls')}/>}
+        {import.meta.env.DEV && menu && !failed && !titleSettings &&
           <details className={s.devLocations} onKeyDown={ev=>{if(ev.key==='Enter')ev.stopPropagation()}}>
             <summary>{t('Локации','Locations')} · DEV</summary>
             <div className={s.devLocationOptions} role="group" aria-label={t('Выбор локации','Select a location')}>
@@ -823,17 +909,17 @@ function Game({language,changeLanguage}:{language:Language;changeLanguage:(langu
           </details>}
         <footer className={s.footer}>
           <div className={s.tools}>
-            {audioButton}
-            {mode === 'finish' ? <button onClick={home}>{t('В меню','Main menu')}</button>
-            : !failed && <button className={s.help} onClick={() => open('controls')} disabled={!ready}>
-              <svg width="23" height="16" viewBox="0 0 23 16" fill="none" stroke="currentColor" aria-hidden="true">
-                <path d="M1 1h21v14H1zM6 11.5h11M4 5h2m2 0h2m2 0h2m2 0h2M4 8h2m2 0h2m2 0h2m2 0h2" strokeWidth="1.3"/>
-              </svg> {t('Управление','Controls')}
+            {mode!=='finish' && languageSelector}
+            {droneMenu && <button type="button" className={s.gear} ref={titleSettingsButton}
+              aria-label={t('Настройки','Settings')} onClick={()=>setTitleSettings(true)}>
+              <svg viewBox="0 0 32 32" width="27" height="27" stroke="currentColor" strokeWidth="1.25" fill="none" aria-hidden="true">
+                <circle cx="16" cy="16" r="5"/>
+                <path d="M13 2h6l.8 3.8 2.5 1 3.3-2 4 4-2 3.3 1 2.5 2.4.4v4l-3.1.8-1 2.5 1.8 3-4 4-3-1.8-2.5 1L19 31h-6l-.8-3.6-2.5-1-3.3 1.9-4-4 2-3.3-1-2.5L1 18v-5l3.3-.8 1-2.5-1.8-3 4-4 3 2 2.5-1Z"/>
+              </svg>
             </button>}
+            {mode==='finish' && <button onClick={home}>{t('В меню','Main menu')}</button>}
           </div>
-          {(mode === 'title' || mode === 'landing')
-            ? <div className={s.sector}><i/> {t('Участок','Sector')} {station04} &nbsp;/&nbsp; {t('Дрон','Drone')}</div>
-            : location}
+          {mode==='finish' && location}
         </footer>
       </div>}
       {(picking || pickerLeaving) && <RecordPicker record={record} leaving={!picking} arrived={arrivedSleeves} side04={side04}
@@ -843,7 +929,7 @@ function Game({language,changeLanguage}:{language:Language;changeLanguage:(langu
       <div ref={gridShade} className={s.lanternShade} aria-hidden="true" data-grid-shade=""/>
       <div ref={lanternShade} className={s.lanternShade} aria-hidden="true" data-lantern-shade=""/>
       {panel && <Sheet page={panel.page} touch={touch} paused={mode === 'pause'} inWorld={panel.inWorld}
-        navigate={next => setPanel({ page: next, inWorld: panel.inWorld, back: panel.page === 'resume' ? 'resume' : undefined })}
+        navigate={next => setPanel(navigatePanel(panel,next))}
         close={closePanel} play={() => start(mode === 'pause' ? tour.source : 'play')}
         preview={mode === 'title' ? () => start('tour') : undefined}/>}
     </main>

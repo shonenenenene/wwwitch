@@ -59,7 +59,7 @@ export function lineInMist(){
           vec2 cloud=texture2D(overcast,uv+seconds*vec2(-.013,.003)).rg;
           float veil=smoothstep(.22,.79,.64*cloud.r+.36*cloud.g);
           // Сохраняем просветы в местах наложения раскосов. Верхушка тонет в облаках.
-          float silhouette=mix(.37,.048,depth)*mix(1.,.44,veil);
+          float silhouette=mix(.43,.18,depth)*mix(1.,.62,veil);
           float low=smoothstep(-6.,13.,vLine.y+7.*(cloud.g-.5));
           float crown=1.-smoothstep(47.,86.,vLine.y+12.*(cloud.r-.5));
           // Передние и задние раскосы накладываются друг на друга. Затуманиваем
@@ -67,7 +67,7 @@ export function lineInMist(){
           float dist=max(.001,length(ray));
           vec3 dir=ray/dist;
           float haze=gardenDensity(vLine,dir,dist);
-          float transmission=exp(-pow(haze,1.54));
+          float transmission=max(mix(.29,.175,depth),exp(-pow(haze*.90,1.54)));
           float glow=pow(max(0.,dot(dir,normalize(vec3(.32,.54,-1.)))),8.);
           vec3 steel=mix(gardenHorizon(dir,glow),vec3(.083,.112,.104),transmission);
           float width=clamp(radius/.19,.24,1.);

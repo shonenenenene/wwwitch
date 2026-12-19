@@ -1,12 +1,13 @@
 import { tremor } from '@/shaft/presses';
 import { use, useEffect, useLayoutEffect, useRef, type RefObject } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { PerspectiveCamera, type BufferGeometry } from 'three';
+import { PerspectiveCamera, Vector3, type BufferGeometry } from 'three';
 import { buildShaft } from '@/shaft/architecture';
 import { createBonsaiInspection, type InspectionView, type TreeInspection } from '@/shaft/bonsaiInspection';
 import { loadCabinAtlas, loadCabinModel, type CabinAtlas } from '@/shaft/cabin';
 import { loadGarage, type Garage } from '@/shaft/garage';
 import { droneView, landingDuration, lifeTarget, placeAtDeployment } from '@/intro/flight';
+import { aimCorrection, createInstrumentFeed, sightClosure } from '@/intro/instruments';
 import { createDeploymentMist } from '@/intro/deploymentMist';
 import {
   advanceTour,
@@ -25,7 +26,7 @@ import { questYardAction, type IntroQuest } from '@/shaft/introQuest';
 import { gridRestoreView } from '@/shaft/gridRestoreView';
 import { createFeederLook, createServiceLanternLook, gridReturn } from '@/shaft/introCameraCue';
 import { diagnosisSeconds, restoreSeconds } from '@/shaft/introQuest';
-import { dollRadioSite, serviceFloorHeight } from '@/shaft/serviceWalk';
+import { dollSite, serviceFloorHeight } from '@/shaft/serviceWalk';
 import { stepInWater, waterTransition, weather, type Weather } from '@/shaft/journey';
 import { reset, step, liftPanel, type Input, type Player } from '@/shaft/motion';
 import type { Soundscape } from '@/shaft/audio';
@@ -74,6 +75,7 @@ type Props = {
   onReady: () => void;
   deploymentShade: RefObject<HTMLDivElement | null>;
   lifeTracker: RefObject<HTMLDivElement | null>;
+  instruments: RefObject<HTMLDivElement | null>;
   found: boolean;
   onFound: () => void;
   onLanded: () => void;
@@ -114,6 +116,7 @@ function Shaft({
   onError,
   deploymentShade,
   lifeTracker,
+  instruments,
   found,
   onFound,
   onLanded,
@@ -136,6 +139,8 @@ function Shaft({
   feederLook.current??=createFeederLook();
   const flight = useRef(0);
   const landing = useRef(0);
+  const sensor=useRef(createInstrumentFeed());
+  const targetNdc=useRef(new Vector3());
   useLayoutEffect(() => {
     if (mode === 'title') { flight.current = 0; landing.current = 0; }
   }, [mode]);
@@ -189,7 +194,7 @@ function Shaft({
         heading: [input.yaw, input.pitch],
         player: tour.source === 'play' ? player : undefined,
         nearby: mode === 'play' ? aimedYardAction(questYardAction(quest,player),player,input) : null,
-        quest: {phase:quest.phase, powered:quest.powered, objective:quest.objective, caption:quest.caption, treeExitLocked:quest.treeExitLocked, diagnosisAge:quest.diagnosisAge, restorationAge:quest.restorationAge},
+        quest: {phase:quest.phase, powered:quest.powered, objective:quest.objective, caption:quest.caption, speech:quest.speech, treeExitLocked:quest.treeExitLocked, diagnosisAge:quest.diagnosisAge, restorationAge:quest.restorationAge},
         panel: document.querySelector('dialog[open] h2')?.textContent,
         tour: tour.time,
         lift: previous.current?.descent,
@@ -311,18 +316,29 @@ function Shaft({
       );
       if (deploymentShade.current) deploymentShade.current.style.opacity = String(view.blackout);
       if (mode === 'landing') deploymentMist.current?.frame(landing.current,view.mist);
-      if (mode === 'title' && lifeTracker.current) {
-        const distance=Math.hypot(view.x-lifeTarget.x,view.y-lifeTarget.y,view.z-lifeTarget.z);
-        const pixels=Math.round(size.height*1.35/(distance*Math.tan(view.fov*Math.PI/360))/2)*2+'px';
-        if (lifeTracker.current.style.getPropertyValue('--scan-size') !== pixels)
-          lifeTracker.current.style.setProperty('--scan-size',pixels);
-      }
       camera.position.set(view.x, view.y, view.z);
-      camera.rotation.set(view.pitch, view.yaw, 0, 'YXZ');
+      const correction=aimCorrection(flight.current,reduced,landing.current);
+      camera.rotation.set(view.pitch+correction*.32, view.yaw+correction, 0, 'YXZ');
       if (view.fov !== camera.fov) {
         camera.fov = view.fov;
         camera.updateProjectionMatrix();
       }
+      const frame=lifeTracker.current;
+      if(frame){
+        const scale=sightClosure(landing.current);
+        const style=frame.style;
+        const put=(name:string,value:string)=>{if(style.getPropertyValue(name)!==value)style.setProperty(name,value)};
+        put('--acquire-scale',scale.toFixed(3));
+        if(scale>0){
+          camera.updateMatrixWorld();
+          const ndc=targetNdc.current.set(lifeTarget.x,lifeTarget.y,lifeTarget.z).project(camera);
+          put('--track-x',((ndc.x+1)*50).toFixed(2)+'%');
+          put('--track-y',((1-ndc.y)*50).toFixed(2)+'%');
+          const distance=Math.hypot(view.x-lifeTarget.x,view.y-lifeTarget.y,view.z-lifeTarget.z);
+          put('--scan-size',Math.round(size.height*1.35/(distance*Math.tan(view.fov*Math.PI/360))/2)*2+'px');
+        }
+      }
+      sensor.current(instruments.current,dt,flight.current,view);
       const atmosphere = weather(-view.z, view.y, time.current, reduced, view.x, 0);
       world.updateRobot(player, input.yaw, false, reduced, false);
       world.updateBroom(player.broom, camera, time.current, false, reduced);
@@ -563,7 +579,8 @@ function Shaft({
       world.broomHands.visible || !!(inShaft && (gear.hasFlare || gear.drawDelay)));
     world.setServiceLamp(player.serviceLamp);
     sound.updateGridFault(camera,time.current,mode==='play' && layer===0 && !quest.gridLive,diagnosing?diagnoseAge:null);
-    if (mode==='play' && quest.takeRadioCue()) sound.radioGreeting(camera,dollRadioSite);
+    const radioId=mode==='play'?quest.audibleRadioId:null;
+    sound.syncRadioGreeting(radioId,camera,dollSite,quest.radioOffset);
     const spark = world.update(
       reduced ? 0 : time.current,
       gl.domElement.height,
@@ -576,6 +593,8 @@ function Shaft({
       machineTime
     );
     if (inShaft && spark) sound.darkCue('arc', spark);
+    const sweep=world.takeSweepSound();
+    if (sweep) sound.sweep(sweep);
     for (const cue of world.takeGridJunctions()) sound.gridJunction(camera,cue);
     // Override only the rendered camera: the robot, spatial audio and input
     // heading remain at the switch. Pausing above freezes this shot and the feed.

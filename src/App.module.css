@@ -3,6 +3,9 @@
   height: 100%;
   overflow: hidden;
   isolation: isolate;
+  --control-left: max(var(--edge), calc(env(safe-area-inset-left, 0px) + 12px));
+  --control-right: max(var(--edge), calc(env(safe-area-inset-right, 0px) + 12px));
+  --control-floor: max(30px, calc(env(safe-area-inset-bottom, 0px) + 12px));
   outline: none;
   background: #202824;
   font-size: clamp(12px, .95vw, 17px);
@@ -15,6 +18,7 @@
 .app[data-ready=false] canvas { opacity: 0 }
 .menuShell { position: absolute; inset: 0; pointer-events: none; transition: opacity .42s ease; }
 .menuShell button { pointer-events: auto }
+.menuShell:has(.devLocations) { --mobile-dev-lane: 33px }
 .menuShell[data-deploying=true] { opacity: 0 }
 .menuShell[data-deploying=true] button { pointer-events: none }
 @media (prefers-reduced-motion: reduce) {
@@ -212,27 +216,20 @@
   position: relative; display: grid; justify-items: start; gap: 4px; padding-block: 6px;
   touch-action: none; user-select: none; -webkit-touch-callout: none;
 }
-.broomPressLabel { display: flex; align-items: center; gap: 8px }
-.interact .broomRelease small { opacity: .76; font-size: .73em; text-transform: none }
-.broomRelease::after {
-  content: ''; pointer-events: none; position: absolute; inset: auto 0 0; height: 2px;
-  background: var(--ui-amber); transform-origin: left center; transform: scaleX(var(--broom-charge,0));
-}
 .broomActions button { touch-action: manipulation; min-width: 46px; justify-content: center }
 .interact kbd { font: inherit; color: var(--orange); border: 1px solid; padding: 3px 7px }
-@media (pointer: coarse) {
-  .interact .cartAction {
+.app[data-input=touch] .interact .cartAction {
     min-width: 94px;
     justify-content: center;
     color: var(--orange);
     border-color: var(--orange);
     touch-action: none;
   }
-  .interact .cartAction:active { color: var(--bg); background: var(--orange) }
-}
-@media (pointer: coarse) and (orientation: portrait) {
-  .interact { bottom: max(21%, 154px, calc(124px + env(safe-area-inset-bottom))) }
-  .interact button { padding-inline: 12px }
+.app[data-input=touch] .interact .cartAction:active { color: var(--bg); background: var(--orange) }
+.app[data-input=touch] .interact { max-width: calc(100% - var(--control-left) - var(--control-right)); width: max-content }
+@media (orientation: portrait) {
+  .app[data-input=touch] .interact { bottom: max(21%, calc(var(--control-floor) + 120px)) }
+  .app[data-input=touch] .interact button { padding-inline: 10px }
 }
 .liftPanel {
   position: absolute;
@@ -259,8 +256,8 @@
 .liftPanel button:hover, .liftPanel button[aria-pressed=true] { background: #624326 }
 .liftPanel kbd, .liftPanel span { color: var(--orange); font: inherit }
 .liftPanel kbd { border: 1px solid currentColor; padding: 2px 6px }
-@media (pointer:coarse) and (orientation:portrait) {
-  .liftPanel { bottom: max(23%, 162px) }
+@media (orientation:portrait) {
+  .app[data-input=touch] .liftPanel { bottom: max(23%, calc(var(--control-floor) + 128px)) }
 }
 .crosshair {
   position: absolute;
@@ -274,13 +271,18 @@
 }
 .pad, .jump {
   position: absolute;
-  bottom: max(30px,env(safe-area-inset-bottom));
+  bottom: var(--control-floor);
   border: 1px solid #fff9;
   border-radius: 50%;
   background: #0c0c0960;
   touch-action: none;
 }
-.pad { left: var(--edge); width: 112px; height: 112px }
+.pad { left: var(--control-left); width: 112px; height: 112px; opacity: .38 }
+.pad[data-active=true] { opacity: .95 }
+@media (prefers-reduced-motion:no-preference) {
+  .pad { transition: opacity .25s ease-out }
+  .pad[data-active=true] { transition-duration: .12s }
+}
 .pad::before {
   content: '';
   position: absolute;
@@ -289,13 +291,14 @@
   background: #fff9;
   transform: translate(var(--dx,0), var(--dy,0));
 }
-.jump { right: var(--edge); width: 68px; height: 68px; font-size: 30px }
+.jump { right: var(--control-right); width: 68px; height: 68px; font-size: 30px }
 
 @media (max-aspect-ratio: 1/1) {
   .app[data-failed=true] { background-image: url('/drone-portrait.jpg') }
   .app[data-intro=true] .shade {
     background: linear-gradient(180deg, #07100db8,transparent 22%, transparent 46%,#07100cdd);
   }
+
   .hero { top: auto; bottom: 16%; transform: none; left: var(--edge) }
   .hero h1 { font-size: min(17vw,12svh) }
   .shade { background: linear-gradient(180deg, #080907ce, transparent 20%, transparent 30%, #06070499 59%, #070805e8), linear-gradient(70deg,#070805bf,transparent 58%) }
@@ -383,13 +386,14 @@
 .darkHint { margin:0; max-width:100%; padding:8px 13px; color:#f4d0b1; background:#14110fed; border:1px solid #e7875544;
   text-align:center; font-size:12px; line-height:1.35; letter-spacing:.03em; text-wrap:balance }
 button.darkHint { pointer-events:auto; min-height:44px }
-.darkPanel[data-touch=true] { bottom:max(220px, calc(190px + env(safe-area-inset-bottom))) }
+.flareCommands { padding: .4em .65em; color: var(--ui-ink); background: #10151180; border-left: 1px solid var(--ui-line) }
+.darkPanel[data-touch=true] { bottom:calc(var(--control-floor) + 120px); max-width:calc(100% - 164px) }
 .darkTouch {
   --throw-gap: 28px;
   position:absolute;
   z-index:2;
   right:max(var(--edge), calc(env(safe-area-inset-right) + 34px));
-  bottom:calc(max(30px, env(safe-area-inset-bottom)) + 68px + var(--throw-gap));
+  bottom:calc(var(--control-floor) + 68px + var(--throw-gap));
 }
 .darkTouch button {
   position:relative;
@@ -423,8 +427,11 @@ button.darkHint { pointer-events:auto; min-height:44px }
 @media (prefers-reduced-motion: no-preference) {
   .darkTouch button[data-charging=true] .throwPulse { transition:transform 75ms linear }
 }
-@media (max-height:480px) and (orientation:landscape) {
-  .darkPanel[data-touch=true] { bottom:90px; width:min(44vw,335px) }
+@media (orientation:landscape) {
+  .app[data-input=touch] .interact, .app[data-input=touch] .liftPanel, .darkPanel[data-touch=true] {
+    bottom: var(--control-floor); max-width: calc(100% - var(--control-left) - var(--control-right) - 234px);
+  }
+  .darkPanel[data-touch=true] { width: min(44vw,335px) }
 }
 
 .pauseActions button { min-height: 44px }
@@ -437,30 +444,13 @@ button.darkHint { pointer-events:auto; min-height:44px }
   pointer-events: none;
 }
 
-.dollCaption {
-  position: absolute;
-  z-index: 4;
-  bottom: max(9%, calc(env(safe-area-inset-bottom) + 56px));
-  left: 50%;
-  transform: translateX(-50%);
-  margin: 0;
-  max-width: calc(100% - 32px);
-  text-align: center;
-  font-size: clamp(13px, 2.4vw, 16px);
-  letter-spacing: .04em;
-  color: #e8dfd1;
-  background: #101514de;
-  border: 1px solid #a692745c;
-  padding: .5em .9em;
-  pointer-events: none;
-}
 
 /* Robot optical interface: marks stay thin enough to leave the object itself legible. */
 .app {
-  --ui-amber: #efa369;
-  --ui-ink: #ffdab7;
-  --ui-line: color-mix(in srgb, var(--ui-amber) 66%, transparent);
-  --ui-surface: #16130ff2;
+  --ui-amber: var(--optic-accent, #ffb16b);
+  --ui-ink: var(--optic-text, #fffbef);
+  --ui-line: color-mix(in srgb, var(--ui-amber) 53%, transparent);
+  --ui-surface: color-mix(in srgb, var(--optic-panel, #161c19) 94%, transparent);
 }
 .scanFrame {
   position: absolute;
@@ -502,46 +492,51 @@ button.darkHint { pointer-events:auto; min-height:44px }
 .goal { color: var(--ui-ink); margin-top: .65em; font-size: clamp(11px,.88vw,15px); letter-spacing: .07em }
 .subgoal { padding-top: .22em; font-size: clamp(10px,.8vw,13px); text-transform: none; color: #f1ddd0; letter-spacing: .015em }
 .subgoal:empty { display: none }
-.crosshair { width: 3px; height: 3px; border-radius: 0; background: var(--ui-ink); opacity: .8 }
+.crosshair {
+  width: 11px; height: 11px; border-radius: 0;
+  background: transparent; box-shadow: none; line-height: 0;
+  color: var(--ui-amber); opacity: .45;
+  filter: drop-shadow(0 1px 2px #090a07);
+}
+.app[data-show-hud=false] p.darkHint { display: none }
+.subgoal {
+  color: var(--optic-text, #fffbef);
+  padding-top: 0;
+  font: 500 17px/1.26 var(--sans, sans-serif);
+  letter-spacing: .005em;
+}
+.hud .tools button { min-height: 44px }
+@media (pointer:fine) and (hover:hover) {
+  .app[data-input=keys] .interact { bottom: auto; top: calc(50% + 33px); }
+}
 .interact { max-width: calc(100vw - 20px); justify-content: center; align-items: stretch }
 .interact button, .liftPanel, .darkHint, .treeBack, .secondary {
   color: var(--ui-ink); border: 1px solid var(--ui-line); background: var(--ui-surface);
 }
 .interact button {
   min-height: 44px; padding: 7px 13px; gap: .75em; line-height: 1.22;
-  font: 500 clamp(11px,.92vw,14px)/1.25 var(--mono); white-space: normal;
-  text-align: left; letter-spacing: .045em; touch-action: manipulation;
+  --ui-ink:#151c18; --ui-amber:#382411; --ui-line:#151c1866;
+  text-align:left; letter-spacing:0; touch-action:manipulation; text-transform:none;
+  color:var(--ui-ink); background:var(--optic-accent); text-shadow:none;
+  border:none; white-space:normal;
+  font:600 17px/1.25 var(--sans);
 }
-.interact button:hover, .interact button:focus-visible, .liftPanel button:hover,
+.interact button:hover, .interact button:focus-visible { background:#ffd2a3 }
+.liftPanel button:hover,
 .secondary:hover, .treeBack:hover, .darkHint:is(button):hover {
   color: #ffdfc5; background: #35251bf5; border-color: var(--ui-amber);
 }
 .interact kbd, .liftPanel kbd {
   flex: none; min-width: 1.75em; text-align: center;
-  font: inherit; color: var(--ui-amber); border: 1px solid var(--ui-line); padding: .18em .34em;
+  font: 500 .79em/1.28 var(--mono); color: var(--ui-amber); border: 1px solid var(--ui-line); padding: .18em .34em;
 }
 .interact small { font-size: .85em; white-space: nowrap }
 .liftPanel button + button { border-left-color: var(--ui-line) }
 .jump, .pad { border-color: var(--ui-line); color: var(--ui-ink) }
 .pad::before { background: var(--ui-amber); opacity: .53 }
-.dollCaption {
-  width: max-content; max-width: min(57ch, calc(100% - 32px)); padding: .66em 1em;
-  border: 0; border-left: 2px solid var(--ui-amber); background: var(--ui-surface);
-  color: #ffe4cd; font: 500 clamp(13px,1.05vw,17px)/1.52 var(--mono);
-  text-align: left; letter-spacing: 0; text-transform: none; text-wrap: pretty;
-  bottom: max(4%, calc(env(safe-area-inset-bottom) + 12px));
-}
 .primary { background: var(--ui-amber); clip-path: none }
-@media (pointer:coarse) {
-  .interact .cartAction { color: var(--ui-ink); border-color: var(--ui-line) }
-  .interact button:active, .interact .cartAction:active { color: #17120f; background: var(--ui-amber) }
-}
-@media (pointer:coarse) and (orientation:portrait) {
-  .dollCaption { bottom: max(calc(21% + 62px), calc(214px + env(safe-area-inset-bottom))) }
-}
-@media (max-height:530px) and (orientation:landscape) {
-  .dollCaption { max-width: min(62vw,57ch); font-size: 12px; bottom: 8px }
-}
+.app[data-input=touch] .interact .cartAction { color: var(--ui-ink); border-color: var(--ui-line) }
+.app[data-input=touch] .interact button:active { background:#ff984d }
 
 .headerMenu { display: flex; align-items: center; gap: clamp(14px, 3vw, 46px); }
 .language { display: flex; align-items: center; flex-shrink: 0; gap: 2px; }
@@ -609,3 +604,39 @@ button.darkHint { pointer-events:auto; min-height:44px }
   0%, 62% { opacity: .85 }
   100% { opacity: 0 }
 }
+.app[data-intro=true] .footer .tools {
+  gap:clamp(12px,2vw,36px);
+  text-transform:none;
+  font-size:clamp(12px,1vw,17px);
+  letter-spacing:0;
+}
+.footer .language button { justify-content:center; width:34px }
+.footer .language button[aria-pressed=true] { color:var(--orange) }
+.app[data-intro=true] .devLocations {
+  top:calc(max(var(--inset),env(safe-area-inset-top)) + 53px);
+  bottom:auto;
+}
+.app[data-intro=true] .devLocations summary {
+  background:transparent; border:none; text-align:right; padding-inline:0; opacity:.65;
+}
+.app[data-intro=true] .devLocationOptions { bottom:auto; top:100% }
+@media(max-width:670px) {
+  .app[data-intro=true] .devLocations { top:calc(max(var(--inset),env(safe-area-inset-top)) + 78px) }
+  .app[data-intro=true] .footer .tools { justify-content:flex-start; gap:10px; font-size:13px }
+  .app[data-intro=true] .footer .audio { font-size:0 }
+  .footer .language button { width:31px }
+  .app[data-intro=true] .footer .help { flex-direction:row; font-size:inherit }
+  .app[data-intro=true] .footer .help svg { display:none }
+}
+@media(max-height:530px) and (orientation:landscape) {
+  .app[data-intro=true] .devLocations { top:46px }
+  .app[data-intro=true] .footer .tools { width:auto; gap:10px; font-size:11px }
+}
+.footer .gear { width:44px; justify-content:center }
+.gear svg { transition:transform .3s ease }
+.gear:hover svg { transform:rotate(30deg) }
+.app[data-intro=true] .footer .tools { gap:10px }
+.footer .language button { font:360 15px var(--sans); letter-spacing:.08em }
+.app[data-intro=true] .footer { right:auto }
+.app[data-intro=true] .footer .gear { color:var(--optic-text) }
+.app[data-intro=true] .footer .gear:hover { color:var(--orange) }

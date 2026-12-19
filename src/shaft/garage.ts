@@ -3,8 +3,8 @@ import { loadModel } from './loadModel'
 import type { XYZ } from './batch.ts'
 import garageUrl from './garage.glb?url'
 
-// Heinrich Hofmann, 1884, Public Domain. Local Commons thumbnail, no runtime host dependency.
-// https://commons.wikimedia.org/wiki/File:Jesus_Christ_-_Hofmann.jpg
+// Wassily Kandinsky, The Ludwigskirche in Munich (1908), public domain.
+// https://www.wikiart.org/en/wassily-kandinsky/the-ludwigskirche-in-munich-1908
 import clockUrl from './layers/clockPortrait.jpg?inline'
 
 // Comet Photo AG (Zürich), ETH-Bibliothek, 1955. CC BY-SA 4.0, see public/book-credits.txt.

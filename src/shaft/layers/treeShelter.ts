@@ -29,7 +29,8 @@ function fence(m:Batch,ax:number,az:number,bx:number,bz:number,height:number){
     const torn=i===4 && j>=6
     if(torn && j===7)continue
     m.beam(p(a,.134+v*(j+up)),p(b,.134+v*(j+1-up),torn ? .065 : 0),.006,
-      (i*3+j)%7<2 ? 0x9d5838 : up ? grey : 0x535852)
+      Math.sin(i*.68+j*.52)+Math.cos(i*.32-j*.9)>j*.17-.23
+        ? (up ? 0x995632 : 0x703f2b) : (i*7+j)%11<3 ? 0x9a9987 : up ? grey : 0x535852)
   }
   for(const u of [0,length]){
     for(const h of [.19,height-.08])m.box(...p(u,h),.093,.025,.089,rust)

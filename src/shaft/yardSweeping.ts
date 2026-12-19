@@ -1,4 +1,4 @@
-import { yardProps, underShed, yardTree } from './repairYard.ts'
+import { pivotPoint,repairShedSite,shedFront,yardProps, underShed, yardTree } from './repairYard.ts'
 import { deckHeight, homeX, homeZ, starterFloor, starterHeight } from './starter.ts'
 import { clearCabinReach } from './home.ts'
 import { descent,serviceFloorHeight } from './serviceWalk.ts'
@@ -21,11 +21,26 @@ export const broomHoldMs=820
 const tapMs=245
 const cap=(n:number)=>Math.max(0,Math.min(1,n))
 export function createBroom(){
-  return {held:false,charge:0,flight:null as BroomFlight|null,drop:null as BroomRest|null,direction:-1 as SweepDirection,strokes:0,x:0,y:deckHeight,z:0,yaw:0,readyAt:-Infinity,collected:0,sweepAt:null as number|null}
+  return {rack:0,lost:[false,false],spareDrop:null as BroomRest|null,held:false,charge:0,flight:null as BroomFlight|null,drop:null as BroomRest|null,direction:-1 as SweepDirection,strokes:0,x:0,y:deckHeight,z:0,yaw:0,readyAt:-Infinity,collected:0,sweepAt:null as number|null}
 }
 export type BroomState=ReturnType<typeof createBroom>
 export type BroomAction='takeBroom'|'dropBroom'|'returnBroom'
-const [rackX,rackZ]=yardProps.sweeper
+export const broomRacks=[yardProps.sweeper,pivotPoint(repairShedSite,repairShedSite.x-1.49,shedFront+.24)]
+
+export function nearestBroom(b:BroomState,x:number,z:number,y:number){
+  let nearest=null,best=1.62
+  for(let rack=0;rack<2;rack++){
+    if(b.lost[rack])continue
+    const rest=rack===b.rack?b.drop:b.spareDrop
+    if(!rest && (rack===1 ? !underShed(x,z) : underShed(x,z)||(Math.abs(x-homeX)<4.58 && z>homeZ-2.22 && z<homeZ+1.47)))continue
+    const ox=rest?.x??broomRacks[rack][0],oz=rest?.z??broomRacks[rack][1]
+    const distance=Math.hypot(x-ox,z-oz)
+    if(distance>=best || Math.abs(y-(rest?.y??deckHeight))>(rest && rest.y>y ? 1.48 : .62))continue
+    if(y>=deckHeight-1 && !clearCabinReach(x,z,ox,oz))continue
+    nearest={rack,rest,x:ox,z:oz};best=distance
+  }
+  return nearest
+}
 
 function ground(x:number,z:number){
   return serviceFloorHeight(x,z) ?? (starterFloor(x,z)?starterHeight(x,z):null)
@@ -39,14 +54,11 @@ export function broomTarget(b:BroomState,x:number,z:number,grounded:boolean,y=de
   if(!grounded || b.flight)return null
   if(b.held){
     if(!onGround(x,z,y))return null
-    return Math.hypot(x-rackX,z-rackZ)<1.62 && Math.abs(y-deckHeight)<.6 && clearCabinReach(x,z,rackX,rackZ)
+    const [rackX,rackZ]=broomRacks[b.rack]
+    return (!b.rack || underShed(x,z)) && Math.hypot(x-rackX,z-rackZ)<1.62 && Math.abs(y-deckHeight)<.6 && clearCabinReach(x,z,rackX,rackZ)
       ? 'returnBroom' : 'dropBroom'
   }
-  const rest=b.drop
-  if(!rest && (underShed(x,z)||(Math.abs(x-homeX)<4.58 && z>homeZ-2.22 && z<homeZ+1.47)))return null
-  const ox=rest?.x??rackX,oz=rest?.z??rackZ
-  if(Math.abs(y-(rest?.y??deckHeight))>(rest && rest.y>y ? 1.48 : .62) || Math.hypot(x-ox,z-oz)>=1.62)return null
-  return y<deckHeight-1 || clearCabinReach(x,z,ox,oz)?'takeBroom':null
+  return nearestBroom(b,x,z,y)?'takeBroom':null
 }
 
 function solidAt(x:number,z:number,y:number,cart?:CartLocation){
@@ -98,6 +110,10 @@ export function useBroom(b:BroomState,target:BroomAction|'sweep'|'throw',x:numbe
     return true
   }
   if(broomTarget(b,x,z,true,y)!==target)return false
+  if(target==='takeBroom'){
+    const selected=nearestBroom(b,x,z,y)!
+    if(selected.rack!==b.rack){b.spareDrop=b.drop;b.rack=selected.rack}
+  }
   if(target==='dropBroom'){
     const place=restPoint(x,z,y,yaw,cart)
     if(!place)return false
@@ -188,19 +204,23 @@ export function stepBroom(b:BroomState,dt:number,cart?:CartLocation){
       time*=1-t
     }
     f.spin+=f.roll*h;f.age+=h
-    if(f.y<descent.bottom-7){b.flight=null;return}
+    if(f.y<descent.bottom-7){b.lost[b.rack]=true;b.flight=null;return}
   }
 }
 
 export function aimStroke(b:BroomState,x:number,y:number,z:number,yaw:number,pitch:number,cart?:CartLocation){
   b.x=x;b.y=y;b.z=z;b.yaw=yaw;b.sweepAt=null
   if(pitch>-.75 || !onGround(x,z,y))return
-  const plane=Math.cos(pitch)*2.46,dx=-Math.sin(yaw)*plane,dz=-Math.cos(yaw)*plane
+  // End just under the aimed floor. A longer ray can exit the platform
+  // after crossing the floor, hiding valid contacts near the rim.
+  const endX=x-Math.sin(yaw)*Math.cos(pitch)*2.46,endZ=z-Math.cos(yaw)*Math.cos(pitch)*2.46
+  const length=broomGround(endX,endZ)===null ? Math.min(2.46,1.72/-Math.sin(pitch)) : 2.46
+  const plane=Math.cos(pitch)*length,dx=-Math.sin(yaw)*plane,dz=-Math.cos(yaw)*plane
   const eye={x,y:y+1.7,z}
-  const hit=collideBroom(eye,dx,Math.sin(pitch)*2.46,dz,0,cart)
+  const hit=collideBroom(eye,dx,Math.sin(pitch)*length,dz,0,cart)
   if(!hit||hit.ny!==1)return
   const floor=broomGround(x+dx*hit.t,z+dz*hit.t)
-  if(floor!==null && Math.abs(floor-y)<.28 && Math.abs(eye.y+Math.sin(pitch)*2.46*hit.t-floor)<.03)
+  if(floor!==null && Math.abs(floor-y)<.28 && Math.abs(eye.y+Math.sin(pitch)*length*hit.t-floor)<.03)
     b.sweepAt=Math.max(.36,Math.min(1.18,plane*hit.t))
 }
 

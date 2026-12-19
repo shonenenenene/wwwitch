@@ -31,7 +31,11 @@ export function applyPS1Material(material: Material, options: PS1MaterialOptions
       shader.vertexShader = 'varying vec3 vShaft;\n' + shader.vertexShader.replace(
         '#include <project_vertex>',
         `#include <project_vertex>
-         vShaft = (modelMatrix * vec4(transformed, 1.)).xyz;`,
+         vec4 shaftVertex=vec4(transformed,1.);
+         #ifdef USE_INSTANCING
+           shaftVertex=instanceMatrix*shaftVertex;
+         #endif
+         vShaft = (modelMatrix * shaftVertex).xyz;`,
       )
       shader.fragmentShader = `uniform vec4 climate;
         uniform float seconds;

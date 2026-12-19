@@ -1,0 +1,103 @@
+import {type ReactNode,useLayoutEffect,useRef,useState} from 'react'
+import {pick,useLanguage} from './i18n'
+import ui from './GameplayHUD.module.css'
+
+type HudPreference={audio?:ReactNode;controls:()=>void;showHud:boolean; onSetHud:(show:boolean)=>void}
+type SettingsProps=HudPreference & {onReset:()=>void;onBack:()=>void}
+type Props=HudPreference & {
+  location:string; goal:string; task:string; touch:boolean; touring:boolean
+  resume:()=>void; restart:()=>void; home:()=>void; dossier:()=>void; onReset:()=>void
+}
+
+export function SettingsPanel({audio,controls,showHud,onSetHud,onReset,onBack}:SettingsProps){
+  const language=useLanguage()
+  const t=(ru:string,en:string)=>pick(language,ru,en)
+  const [confirming,setConfirming]=useState(false)
+  const wasConfirming=useRef(false)
+  const hudCheckbox=useRef<HTMLInputElement>(null)
+  const askReset=useRef<HTMLButtonElement>(null)
+  const cancelReset=useRef<HTMLButtonElement>(null)
+  useLayoutEffect(()=>{
+    if(confirming)cancelReset.current?.focus()
+    else if(wasConfirming.current)askReset.current?.focus()
+    else hudCheckbox.current?.focus({preventScroll:true})
+    wasConfirming.current=confirming
+  },[confirming])
+  const back=()=>{if(confirming)setConfirming(false);else onBack()}
+
+  return <section className={ui.pausePanel} data-settings="" aria-labelledby="settings-heading"
+    onKeyDown={ev=>{
+      if(ev.key==='Escape'){ev.preventDefault();ev.stopPropagation();back()}
+      // Enter on a checkbox must not trigger the game's global "Resume" key.
+      else if(ev.key==='Enter' && ev.target instanceof HTMLInputElement){ev.preventDefault();ev.stopPropagation();onSetHud(!showHud)}
+    }}>
+      <div className={ui.pauseHeader}>
+        <span><i/> {t('Параметры оптики','Optics')}</span>
+        <button type="button" className={ui.back} onClick={back}><span aria-hidden="true">←</span> {t('Назад','Back')}</button>
+      </div>
+      <h1 id="settings-heading" data-optic-enter="">{t('Настройки','Settings')}</h1>
+      <div className={ui.settingsTools}>
+        {audio}
+        <button type="button" onClick={controls}>{t('Управление','Controls')} <span aria-hidden="true">↗</span></button>
+      </div>
+      <label className={ui.preference}>
+        <input type="checkbox" ref={hudCheckbox} checked={showHud} onChange={ev=>onSetHud(ev.currentTarget.checked)} aria-describedby="quiet-hud-hint"/>
+        <span>
+          <strong>{t('Показывать HUD','Show HUD')}</strong>
+          <span id="quiet-hud-hint">{t('Кнопки действий, управление и субтитры всегда доступны.','Actions, movement controls, and subtitles stay available.')}</span>
+        </span>
+      </label>
+      <div className={ui.saves}>
+        <h2>{t('Прогресс игры','Game progress')}</h2>
+        {confirming ? <div className={ui.resetConfirm} role="group" aria-labelledby="reset-explanation">
+          <p id="reset-explanation">{t('Текущее прохождение будет сброшено. Следующая игра начнётся с высадки. Язык и настройки интерфейса сохранятся.','The current run will be cleared. The next game starts with deployment. Language and display preferences will be kept.')}</p>
+          <div className={ui.links}>
+            <button type="button" ref={cancelReset} onClick={()=>setConfirming(false)}>{t('Отмена','Cancel')}</button>
+            <button type="button" className={ui.resetAction} onClick={()=>{setConfirming(false);onReset()}}>{t('Да, сбросить прогресс','Yes, reset progress')}</button>
+          </div>
+        </div> : <button type="button" className={ui.resetAction} ref={askReset} onClick={()=>setConfirming(true)}>{t('Сбросить прогресс','Reset progress')}</button>}
+      </div>
+  </section>
+}
+
+export function PauseSummary({audio,location,goal,task,touch,touring,showHud,onSetHud,resume,restart,home,dossier,controls,onReset}:Props){
+  const language=useLanguage()
+  const t=(ru:string,en:string)=>pick(language,ru,en)
+  const [settings,setSettings]=useState(false)
+  const settingsButton=useRef<HTMLButtonElement>(null)
+  const restoreFocus=useRef(false)
+  useLayoutEffect(()=>{
+    if(!settings && restoreFocus.current)settingsButton.current?.focus({preventScroll:true})
+  },[settings])
+  const closeSettings=()=>{restoreFocus.current=true;setSettings(false)}
+
+  if(settings)return <SettingsPanel audio={audio} controls={controls} showHud={showHud} onSetHud={onSetHud} onReset={onReset} onBack={closeSettings}/>
+
+  return <section className={`${ui.pausePanel} ${ui.journal}`} aria-labelledby="pause-heading">
+      <div className={ui.pauseHeader}>
+        <span><i/> {t('Сводка · КОНТУР','Briefing · CONTOUR')}</span>
+      </div>
+      <h1 id="pause-heading" data-optic-enter="">{t('Пауза','Paused')}</h1>
+      <div className={ui.journalBody}>
+      <dl className={ui.summary}>
+        <div><dt>{t('Локация','Location')}</dt><dd>{location}</dd></div>
+        {!touring && <>
+          <div><dt>{t('Общая цель','Main goal')}</dt><dd>{goal}</dd></div>
+          <div className={ui.activeTask}><dt>{t('Текущее задание','Current objective')}</dt><dd>{task}</dd></div>
+        </>}
+      </dl>
+      <p className={ui.shortHelp}>{touch
+        ? t('Левый стик — движение. Свайп по сцене — обзор. Действия появляются у предметов.','Left stick to move. Swipe to look. Actions appear near objects.')
+        : t('WASD — движение · мышь — обзор · E — действие','WASD to move · mouse to look · E to interact')}</p>
+      <div className={ui.links}>
+        <button type="button" data-pause-dossier="" onClick={dossier}>{t('Карточка Сектор-инженера','Sector Engineer Card')} <span aria-hidden="true">↗</span></button>
+        <button type="button" ref={settingsButton} onClick={()=>setSettings(true)}>{t('Настройки','Settings')}</button>
+      </div>
+      </div>
+      <div className={ui.session}>
+        <button type="button" className={ui.primary} onClick={resume}>{t('Продолжить','Resume')} <span aria-hidden="true">→</span></button>
+        <button type="button" onClick={restart}>{t('Начать заново','Start over')}</button>
+        <button type="button" onClick={home}>{t('В меню','Main menu')}</button>
+      </div>
+    </section>
+}

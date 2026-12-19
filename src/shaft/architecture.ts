@@ -261,6 +261,7 @@ export function buildShaft(atlas: CabinAtlas, model: Garage, room: BufferGeometr
     root,
     updateRobot: robot.update,
     updateBroom: litter.broomFrame,
+    takeSweepSound: litter.takeSweepSound,
     broomHands: litter.broomHands,
     setServiceLamp(on:boolean) { serviceLamp=on },
     setGridPower: grid.set,

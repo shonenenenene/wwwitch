@@ -1,8 +1,8 @@
 import type { Player } from './motion.ts'
-import { lanternSite,nearServicePanel } from './serviceWalk.ts'
+import { lanternSite,nearDoll,nearServicePanel } from './serviceWalk.ts'
 import { nearFinalLantern } from './returnLantern.ts'
 import { reachableItem } from './treeCart.ts'
-import { broomTarget } from './yardSweeping.ts'
+import { broomTarget,nearestBroom } from './yardSweeping.ts'
 import { yardProps } from './repairYard.ts'
 import { deckHeight } from './starter.ts'
 
@@ -18,10 +18,12 @@ export function yardAction(player: Player,upperPanelAvailable=false) {
   if (nearFinalLantern(player)) return 'returnLantern'
   const prop = reachableItem(player)
   if (prop === 'rolling') return prop
+  if (nearDoll(player)) return 'doll'
   if (nearServicePanel(player)) return 'pylonPanel'
   if (player.grounded && player.liftProgress===0 && Math.abs(player.y-lanternSite.y)<.56 &&
       Math.hypot(player.x-lanternSite.x,player.z-lanternSite.z)<2.03) return 'serviceLantern'
   if (upperPanelAvailable && nearUpperPanel(player)) return 'upperPanel'
   const broom = broomTarget(player.broom, player.x, player.z, player.grounded, player.y)
-  return player.broom.drop ? prop ?? broom : broom ?? prop
+  if(prop && broom && nearestBroom(player.broom,player.x,player.z,player.y)?.rest)return prop
+  return broom ?? prop
 }

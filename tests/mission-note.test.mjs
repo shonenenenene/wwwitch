@@ -17,6 +17,7 @@ test('HUD announces each actual sub-mission once per visible change, including t
   check('search')
   q.frame({x:25,y:.54,z:2.35},.09)
   check('fault')
+  q.frame({x:0,y:0,z:0},14) // camera waits while earlier lines finish
   q.inspectFeeder()
   assert.equal(mission.present(q.goalId),false,'the diagnostic cut is still the same objective')
   q.frame({x:31.82,y:.54,z:.615},diagnosisSeconds)

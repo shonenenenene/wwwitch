@@ -32,11 +32,13 @@ test('real shelf draws a bounded, on-screen frame on desktop and phone; garage s
   }
   assert.notEqual(scan([20.9,eye,1.9],records)?.id,'radio')
 })
-test('only the relay phase highlights the lower cabinet',()=>{
+test('the lower cabinet is visible before diagnosis and disabled after restoration',()=>{
   const target=servicePanelPoint(0,1.1,.19),from=servicePanelPoint(0,1.7,8)
   assert.equal(scan(from,target,{phase:'relay'})?.id,'pylonPanel')
-  assert.notEqual(scan(from,target,{phase:'fault'})?.id,'pylonPanel')
-  assert.notEqual(scan(from,target,{phase:'search'})?.id,'pylonPanel')
+  assert.equal(scan(from,target,{phase:'fault'})?.id,'pylonPanel')
+  assert.equal(scan(from,target,{phase:'search'})?.id,'pylonPanel')
+  assert.equal(scan(from,target,{phase:'life'})?.id,'pylonPanel')
+  assert.notEqual(scan(from,target,{phase:'powered'})?.id,'pylonPanel')
   assert.notEqual(scan([panelSite.x,eye,panelSite.z+5],target,{phase:'relay'})?.id,'pylonPanel')
   assert.notEqual(scan([yardProps.cabinet[0]+2,eye,yardProps.cabinet[1]],[yardProps.cabinet[0],floor+1,yardProps.cabinet[1]],{phase:'fault'})?.id,'pylonPanel')
 })

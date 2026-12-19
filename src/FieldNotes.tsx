@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { displayName } from './profile'
 import { station04 } from './shaft/station04'
-import { useLanguage } from './i18n'
+import { pick, useLanguage } from './i18n'
 import { fieldCopy, reportFrames } from './fieldText'
 import s from './Sheet.module.css'
 
@@ -39,8 +39,8 @@ export function Report({ close }: { close: () => void }) {
   </div>
 }
 
-export function Desk({ navigate, close }: { navigate: (next: 'resume' | 'report') => void, close: () => void }) {
-  const copy=fieldCopy[useLanguage()].desk
+export function Desk({ navigate, close }: { navigate: (next: 'resume') => void, close: () => void }) {
+  const lang=useLanguage(), copy=fieldCopy[lang].desk
   return <>
     <h2 id="page-heading">{copy.title}</h2>
     <small>{copy.latest} · <span className={s.name}>{displayName}</span></small>
@@ -49,8 +49,7 @@ export function Desk({ navigate, close }: { navigate: (next: 'resume' | 'report'
     <p>{copy.door}</p>
     <h3>{copy.terminal}</h3>
     <div className={s.options}>
-      <button onClick={() => navigate('resume')}>{copy.cv} ↗</button>
-      <button onClick={() => navigate('report')}>{copy.record}</button>
+      <button onClick={() => navigate('resume')}>{pick(lang,'Карточка Сектор-инженера','Sector Engineer Card')} ↗</button>
     </div>
     <button className={s.action} onClick={close}>{copy.back} →</button>
   </>

@@ -1,0 +1,32 @@
+.region {
+  position: absolute;
+  z-index: 4;
+  inset-inline: max(16px, env(safe-area-inset-left)) max(16px, env(safe-area-inset-right));
+  bottom: max(4%, calc(env(safe-area-inset-bottom) + 12px));
+  display: grid;
+  justify-items: center;
+  pointer-events: none;
+}
+.line {
+  margin: 0;
+  box-sizing: border-box;
+  width:100%;
+  max-width:100%;
+  padding:1.55em max(9%,calc(50% - 27ch));
+  background:radial-gradient(ellipse 52% 50% at center,#050907d9 0%,#050907b0 47%,#05090744 77%,transparent 100%);
+  text-shadow:0 2px 4px #000;
+  text-align:center;
+  color: var(--optic-text,#fffbef);
+  font: 450 clamp(18px,1.65vw,26px)/1.44 var(--sans,'IBM Plex Sans',sans-serif);
+  letter-spacing: 0;
+  text-transform: none;
+  text-wrap: pretty;
+  overflow-wrap: anywhere;
+}
+.radio {color:var(--ui-amber,#efa369)}
+@media (orientation:portrait) {
+  :global([data-input="touch"]) .region {bottom:max(calc(21% + 62px),calc(214px + env(safe-area-inset-bottom)))}
+}
+@media (max-height:530px) and (orientation:landscape) {
+  .region {inset-inline:0;bottom:max(8px,env(safe-area-inset-bottom))}
+}

@@ -84,7 +84,7 @@ test('несущий настил внутри фермы с четырьмя о
   for(const [a,b] of [[-1.59,1.10],[-1.6,6],[1.5,10],[13,13],[15,.7]])assert.equal(testAt(a,b),descent.bottom)
   assert.equal(serviceFloorHeight(panelSite.x,panelSite.z),null)
   const gap=Math.hypot(panelSite.x-dollSite.x,panelSite.z-dollSite.z)
-  assert.ok(gap>2.8 && gap<4)
+  assert.ok(gap>6 && gap<8)
   const point=([x,y,z])=>({x,y,z})
   assert.ok(nearServicePanel(point(servicePanelPoint(0,0,1.05))))
   assert.equal(nearServicePanel(point(servicePanelPoint(0,0,-1.05))),false)

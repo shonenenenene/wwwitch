@@ -30,10 +30,10 @@ test('the seated porcelain doll is a detailed, floor-supported single draw', asy
 })
 
 test('the radio preserves the original greeting and leaves a readable subtitle', async () => {
-  const {platformDollCaptionSeconds,platformDollGreeting,platformRadioDelay}=await import('../src/shaft/platformDollEncounter.ts')
+  const {platformDollCaptionSeconds,platformDollGreeting,dollPlaybackRate}=await import('../src/shaft/platformDollEncounter.ts')
   assert.equal(platformDollGreeting, 'Hello, good hunter.')
   assert.ok(platformDollCaptionSeconds >= 3)
-  assert.ok(platformRadioDelay>=1.75&&platformRadioDelay<=1.95)
+  assert.ok(dollPlaybackRate>.7&&dollPlaybackRate<.9)
 })
 test('the newly synthesized service voice is a small, normalized mono cue with quiet edges', async () => {
   const { readFile } = await import('node:fs/promises')
@@ -52,12 +52,12 @@ test('the newly synthesized service voice is a small, normalized mono cue with q
   assert.ok(samples.subarray(samples.length-120).every(value=>Math.abs(value)<.005*32768))
 })
 
-test('radio voice is audible from the restoring switch and pans from the real speaker',async()=>{
+test('doll voice has stronger close-range gain and pans from the real speaker',async()=>{
   const {radioVoiceMix}=await import('../src/shaft/platformDollVoice.ts')
   const near=radioVoiceMix(0,.2)
   const atSwitch=radioVoiceMix(3.2,3.8)
   const left=radioVoiceMix(-3.2,3.8)
   assert.ok(atSwitch.level>1.55 && atSwitch.level<near.level)
-  assert.ok(near.level>2 && near.level<=2.25)
+  assert.ok(near.level>2.25 && near.level<=3)
   assert.ok(atSwitch.pan>.25 && atSwitch.pan===-left.pan)
 })

@@ -3,12 +3,12 @@ import { cabin, homeWalls } from './home.ts'
 import { computerX } from './cabin/electronics.ts'
 import { receiver, repairShedSite, yardProps, yardTree, yardWalls, wasteBins } from './repairYard.ts'
 import { deckHeight as floor, homeX, homeZ } from './starter.ts'
-import { lanternSite, panelSite, servicePanelPoint } from './serviceWalk.ts'
+import { dollSite, relayAvailable, lanternSite, panelSite, servicePanelPoint } from './serviceWalk.ts'
 import { finalLantern, lift } from './route.ts'
 import { kitTable, landingEnd } from './liftLanding.ts'
 import type { Player } from './motion.ts'
 import { facesInteractionPoint, type InteractionAim } from './interactionAim.ts'
-import { broomTarget } from './yardSweeping.ts'
+import { broomTarget,broomRacks,nearestBroom } from './yardSweeping.ts'
 import type { yardAction } from './yardActions.ts'
 
 export const scannerIds={
@@ -24,7 +24,7 @@ const solid=(x:number,y:number,z:number,w:number,h:number,d:number,a=0):Solid=>
   [x,y,z,w*.5,h*.5,d*.5,Math.cos(a),Math.sin(a)]
 const [ux,uz,uw,ud]=yardProps.cabinet
 const upperCabinet=solid(ux,floor+1.1,uz,uw,2.21,ud)
-const lowerCabinet=solid(panelSite.x,panelSite.y+1.02,panelSite.z,1.18,2.04,.80,panelSite.yaw)
+const lowerCabinet=solid(panelSite.x,panelSite.y+1.02,panelSite.z,1.44,2.04,.84,panelSite.yaw)
 const doorZ=homeZ+cabin.front
 // Reuse the collision footprint rather than raycasting thousands of decorative triangles.
 const obstacles:Solid[]=[
@@ -53,7 +53,6 @@ function intersects(s:Solid,eye:Vector3,x:number,y:number,z:number){
   return true
 }
 const [px,py,pz]=servicePanelPoint(0,1.12,.19)
-const [bx,bz]=yardProps.sweeper
 const monitor=[homeX+computerX,floor+1.28,homeZ-1.79] as const
 const turntable=[receiver.world[0],floor+1.28,receiver.world[1]] as const
 const serviceLamp=[
@@ -74,20 +73,25 @@ export function aimedYardAction(item:YardAction,p:Player,aim:InteractionAim):Yar
   const primary=visibleAction(item,p,aim)
   // A broom is movable: an inactive switch must not hide a broom dropped beside
   // it, nor should a broom on the floor steal a working screen at eye height.
-  if(!p.broom.drop || p.broom.held || p.cart.held || item==='takeBroom' || (primary && aim.pitch>-.60))return primary
+  if((!p.broom.drop && !p.broom.spareDrop) || p.broom.held || p.cart.held || item==='takeBroom' || (primary && aim.pitch>-.60))return primary
   return broomTarget(p.broom,p.x,p.z,p.grounded,p.y)==='takeBroom'
     ? visibleAction('takeBroom',p,aim) ?? primary : primary
 }
 function visibleAction<T extends YardAction>(item:T,p:Player,aim:InteractionAim):T|null {
   // Dropping a held cart and sweeping are actions on the hand, not on a world target.
   if(!item || item==='rolling' || item==='dropBroom' || item==='returnBroom')return item
+  if(item==='doll')return facesInteractionPoint(p,aim,dollSite.x,dollSite.y+1,dollSite.z,.62)?item:null
   const id:Id=item
   let point:readonly [number,number,number]
   switch(id){
     case 'desk':point=monitor;break
     case 'radio':point=turntable;break
     case 'tree':point=[p.cart.x,floor+1.46,p.cart.z];break
-    case 'takeBroom':point=p.broom.drop?[p.broom.drop.x,p.broom.drop.y+.11,p.broom.drop.z]:[bx-.10,floor+1.02,bz-.15];break
+    case 'takeBroom':{
+      const pick=nearestBroom(p.broom,p.x,p.z,p.y)
+      if(!pick)return null
+      point=[pick.x,(pick.rest?.y??floor)+(pick.rest ? .11 : 1.02),pick.z];break
+    }
     case 'upperPanel':point=[ux+uw*.5+.108,floor+1.15,uz];break
     case 'pylonPanel':point=[px,py,pz];break
     case 'serviceLantern':point=serviceLamp;break
@@ -138,19 +142,23 @@ export function pickScanTarget(camera:PerspectiveCamera,width:number,height:numb
     selected={id,code:scannerIds[id],x:Math.round(l),y:Math.round(t),w:Math.round(r)-Math.round(l),h:Math.round(b)-Math.round(t),strength:.63-.30*ratio}
   }
   if(layer===0){
-    const rest=p.broom.drop
-    if(rest && !p.broom.held && Math.abs(eye.y-1.7-rest.y)<2.1)consider('takeBroom',rest.x,rest.y+.12,rest.z,.43,.24,1.26,rest.yaw,9)
+    if(!p.broom.held && !p.broom.flight)for(let i=0;i<2;i++){
+      if(p.broom.lost[i])continue
+      const rest=i===p.broom.rack?p.broom.drop:p.broom.spareDrop
+      const [x,z]=broomRacks[i]
+      if(rest && Math.abs(eye.y-1.7-rest.y)<2.1)consider('takeBroom',rest.x,rest.y+.12,rest.z,.43,.24,1.26,rest.yaw,9)
+      if(!rest && eye.y>=floor-2)consider('takeBroom',x-.10,floor+.80,z-.15,.37,1.58,.32,0,9)
+    }
     // No X-ray cue through the island from above; only acquire the lower switch on the descent.
     if(eye.y<floor-2){
-      if(phase==='relay'&&eye.y<floor-5&&(eye.x-px)*Math.sin(panelSite.yaw)+(eye.z-pz)*Math.cos(panelSite.yaw)>0){
-        consider('pylonPanel',px,py,pz,.81,.81,.31,panelSite.yaw,23)
+      if(relayAvailable(phase)&&eye.y<floor-5&&(eye.x-px)*Math.sin(panelSite.yaw)+(eye.z-pz)*Math.cos(panelSite.yaw)>0){
+        consider('pylonPanel',px,py,pz,1.39,1.65,.53,panelSite.yaw,23)
       }
       if(online && eye.y<floor-5)consider('serviceLantern',...lowerLanternFrame,.72,1.98,.59,lanternSite.yaw,13)
     }else{
       if(phase==='life' && !treeSeen && !p.cart.held)consider('tree',p.cart.x,floor+1.46,p.cart.z,yardTree.width,2.80,yardTree.depth,p.cart.yaw,18)
       if(phase==='search' && eye.z<doorZ-.23)consider('entrance',homeX,floor+1.13,doorZ-.052,cabin.door*2,2.12,.06,0,18)
       if(phase==='fault')consider('upperPanel',ux,floor+1.1,uz,uw+.10,2.2,ud+.03,0,18)
-      if(!p.broom.held && !p.broom.flight && !p.broom.drop)consider('takeBroom',bx-.10,floor+.80,bz-.15,.37,1.58,.32,0,9)
       if(online){
         consider('radio',...turntable,.54,.46,.56,repairShedSite.yaw,9)
         consider('desk',...monitor,.836,.513,.11,0,10)

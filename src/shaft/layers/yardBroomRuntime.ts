@@ -1,7 +1,7 @@
 import { Euler, Quaternion, Vector3, type Mesh, type BufferGeometry, type Camera, type PerspectiveCamera, type Material } from 'three'
-import { yardProps } from '../repairYard.ts'
+import { sweptLitter } from './sweptLitter.ts'
 import { deckHeight } from '../starter.ts'
-import { aimStroke, broomBalance, broomGravity, broomHalfWidth, broomLength, broomRadius, broomStrokeSeconds, insideSweep, sweepEnd, sweepFront,
+import { aimStroke, broomBalance, broomGravity, broomHalfWidth, broomLength, broomRadius, broomStrokeSeconds, broomRacks, sweepEnd, sweepFront,
   sweepSide, sweepSpan, sweepStart, type BroomState, type BroomRest } from '../yardSweeping.ts'
 import { broomGround } from '../broomCollision.ts'
 import type { Player, Input } from '../motion.ts'
@@ -12,7 +12,7 @@ const saturate=(t:number)=>Math.max(0,Math.min(1,t))
 const smooth=(t:number)=>{t=saturate(t);return t*t*(3-2*t)}
 const mix=(a:number,b:number,t:number)=>a+(b-a)*t
 
-/** One shared sorghum mesh for the rack, the player's hand and its resting place. */
+/** The two brooms share geometry. Only the active one uses first-person depth. */
 export function yardBroomRuntime(material:Material, slots:number) {
   const brush=sorghumBroom(material),manipulator=yardBroomHands()
   const heldDepth={value:0}
@@ -22,13 +22,16 @@ export function yardBroomRuntime(material:Material, slots:number) {
   const flightRotation=new Quaternion(), spinAxis=new Vector3(), launchOffset=new Vector3()
   const floorRotation=new Quaternion(),edge=new Vector3()
   brush.name='CourtBroom'
-  const [rackX,rackZ]=yardProps.sweeper
+  const spare=brush.clone(),extra=spare.children[0] as Mesh<BufferGeometry,Material>
+  extra.material=material
+  spare.name='GarageBroom'
+  const litter=sweptLitter(slots)
   const rackRotation=new Quaternion().setFromEuler(new Euler(-.21,.17,-.03,'YXZ'))
-  function rack(){brush.position.set(rackX,.004,rackZ);brush.quaternion.copy(rackRotation)}
-  rack()
-  const cleared=new Int32Array(slots).fill(-2147483648)
-  const started=new Float64Array(slots).fill(-Infinity)
-  const dx=new Float32Array(slots), dz=new Float32Array(slots)
+  function rack(index=0,model=brush){
+    const [x,z]=broomRacks[index]
+    model.position.set(x,.004,z);model.quaternion.copy(rackRotation)
+  }
+  rack();rack(1,spare)
   const releasePosition=new Vector3(),targetPosition=new Vector3()
   const releaseRotation=new Quaternion(),targetRotation=new Quaternion(),euler=new Euler()
   let current:BroomState|undefined,stroke=0,clock=0,strokeStart=-Infinity,contact=false,revision=0
@@ -43,8 +46,16 @@ export function yardBroomRuntime(material:Material, slots:number) {
       straw.position.y=0
       lastDrop=state.drop;dropTime=-Infinity
       launchOffset.set(0,0,0);wasHeld=launched=chargedRelease=false;releaseAt=pickedAt=rackAt=-Infinity;manipulator.rig.visible=false
-      cleared.fill(-2147483648);started.fill(-Infinity);revision++
+      litter.reset(time);revision++
     }
+    if(litter.advance(time,owner?.cart))revision++
+    spare.visible=!state.lost[1-state.rack]
+    const rest=state.spareDrop
+    extra.position.y=rest?.balanced?-broomBalance:0
+    if(rest){
+      spare.position.set(rest.x,rest.y-deckHeight+.032,rest.z)
+      spare.rotation.set(Math.PI/2,rest.yaw,0,'YXZ')
+    }else rack(1-state.rack,spare)
     if(state.strokes!==stroke){
       stroke=state.strokes;strokeStart=time;previous=0
     }
@@ -58,10 +69,10 @@ export function yardBroomRuntime(material:Material, slots:number) {
       previous<sweepEnd && p>=sweepStart
     from=sweepSide(previous,side);to=sweepSide(p,side)
     previous=p
-    if(contact)revision++
+    if(contact){revision++;litter.strike(state)}
     if(!state.held){
       strokeStart=-Infinity
-      brush.visible=true;heldDepth.value=0
+      brush.visible=!state.lost[state.rack];heldDepth.value=0
       const flight=state.flight
       if(wasHeld){
         manipulator.release(camera)
@@ -108,7 +119,7 @@ export function yardBroomRuntime(material:Material, slots:number) {
       }
       const drop=state.drop
       if(!drop){
-        lastDrop=null;launched=false;straw.position.y=0;rack()
+        lastDrop=null;launched=false;straw.position.y=0;rack(state.rack)
         const returning=reduced ? 1 : saturate((time-rackAt)/.23)
         if(returning<1){
           brush.position.lerp(releasePosition,1-smooth(returning))
@@ -190,21 +201,9 @@ export function yardBroomRuntime(material:Material, slots:number) {
     }
     manipulator.hold(camera,brush.position,brush.quaternion,aspect,.81*dip)
   }
-  const visual={amount:1,x:0,z:0,lift:0}
-  function slot(id:number,generation:number,x:number,z:number,landed:boolean,reduced:boolean) {
-    if(contact && current && landed && cleared[id]!==generation && insideSweep(current,x,z,from,to,player?.cart)){
-      const sideAtHit=(x-current.x)*Math.cos(current.yaw)-(z-current.z)*Math.sin(current.yaw)
-      const fraction=saturate((sideAtHit*current.direction+sweepSpan-.18)/(2*sweepSpan))
-      const hitTime=strokeStart+broomStrokeSeconds*(sweepStart+(sweepEnd-sweepStart)*fraction)
-      cleared[id]=generation;started[id]=Math.min(clock,hitTime);current.collected++
-      const side=.49*current.direction
-      dx[id]=Math.cos(current.yaw)*side-Math.sin(current.yaw)*.12
-      dz[id]=-Math.sin(current.yaw)*side-Math.cos(current.yaw)*.12
-    }
-    const u=cleared[id]!==generation ? 0 : reduced ? 1 : saturate((clock-started[id])/.265)
-    const k=smooth(u)
-    visual.amount=1-k;visual.x=dx[id]*k;visual.z=dz[id]*k;visual.lift=.045*Math.sin(u*Math.PI)
-    return visual
+  function slot(id:number,generation:number,x:number,z:number,landed:boolean,_reduced:boolean,heavy=false){
+    return litter.sample(id,generation,x,z,landed,heavy,contact?current:undefined,from,to,player?.cart)
   }
-  return {brush,hand:manipulator.rig,frame,slot,version:()=>revision,time:()=>clock}
+  return {brush,spare,hand:manipulator.rig,frame,slot,version:()=>revision,time:()=>clock,
+    placed:litter.placed,takeSound:litter.takeSound,contact:()=>contact?brush.position:null}
 }

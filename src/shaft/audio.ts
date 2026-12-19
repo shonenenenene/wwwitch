@@ -118,6 +118,28 @@ export class Soundscape {
     this.gridFault.update(active,time,camera.matrixWorld.elements,diagnosisAge,this.recordedGridArc,air,this.recordedCabinetSpark)
   }
 
+  sweep(mask:number){
+    const ctx=this.ctx,bus=this.master,buffer=this.air
+    if(!this.playing||!ctx||!bus||!buffer)return
+    const noise=(hz:number,level:number,duration:number,delay=0,q=.8)=>{
+      const source=ctx.createBufferSource(),gain=ctx.createGain(),filter=ctx.createBiquadFilter()
+      const t=ctx.currentTime+delay
+      source.buffer=buffer
+      filter.type='bandpass';filter.Q.value=q
+      filter.frequency.setValueAtTime(hz,t)
+      filter.frequency.exponentialRampToValueAtTime(hz*.56,t+duration)
+      gain.gain.setValueAtTime(.0001,t)
+      gain.gain.linearRampToValueAtTime(level,t+duration*.24)
+      gain.gain.exponentialRampToValueAtTime(.0001,t+duration)
+      source.connect(filter).connect(gain).connect(bus)
+      source.onended=()=>{source.disconnect();filter.disconnect();gain.disconnect()}
+      source.start(t,Math.random()*.32,duration)
+    }
+    if(mask&1)noise(1540,.36,.41)
+    if(mask&2){noise(4900,.19,.16);noise(3200,.12,.19,.064)}
+    if(mask&4){noise(2380,.63,.24,0,13);noise(1160,.42,.18,.09,9)}
+  }
+
   gridJunction(camera:Camera,where:GridJunctionCue){
     const ctx=this.ctx,bus=this.master,buffer=this.recordedGridArc??this.air
     if(!this.playing||!ctx||!bus||!buffer)return
@@ -184,12 +206,18 @@ export class Soundscape {
   prepareRadio() {
     if(this.ctx) void preparePlatformRadio(this.ctx).catch(()=>{})
   }
-  radioGreeting(camera:Camera, where:{x:number,y:number,z:number}) {
+  private radioId:number|null=null
+  syncRadioGreeting(id:number|null,camera:Camera,where:{x:number,y:number,z:number},offset:()=>number){
+    const next=this.playing?id:null
+    if(next===this.radioId)return
     this.clearRadioGreeting()
-    if(this.playing && this.ctx && this.master)
-      this.stopRadioVoice=playPlatformRadio(this.ctx,this.master,camera,where)
+    if(next!==null && this.ctx && this.master){
+      this.radioId=next
+      this.stopRadioVoice=playPlatformRadio(this.ctx,this.master,camera,where,offset)
+    }
   }
   clearRadioGreeting() {
+    this.radioId=null
     this.stopRadioVoice?.()
     this.stopRadioVoice=null
   }
@@ -447,6 +475,7 @@ export class Soundscape {
       // На телефоне запуск медиа должен попасть в сам клик, а не в следующий кадр.
       if (record !== undefined) this.yard?.setRecord(record)
     } else if (changed) {
+      this.clearRadioGreeting()
       this.liftSpeaker?.gain.setTargetAtTime(0,ctx.currentTime,.025)
       this.lanternMusic?.silence()
       this.gridFault?.silence()

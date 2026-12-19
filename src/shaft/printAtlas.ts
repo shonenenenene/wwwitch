@@ -1,4 +1,5 @@
 import type { Material } from 'three'
+import { randomSequence } from './random.ts'
 
 // Координаты в сетке Batch 1024 × 1024. Один атлас используют дом и двор.
 // Поля между листами оставлены под фильтрацию на дальних расстояниях.
@@ -26,6 +27,26 @@ export function crushedPaperAtlas(image:HTMLImageElement,portrait:HTMLImageEleme
   const sx=page.width/1024,sy=page.height/1024
   for(const [patch,[l,t,r,b]] of [[portrait,paper.portrait],[forgiveness,paper.forgiveness]] as const){
     if(patch)c.drawImage(patch,l*sx,t*sy,(r-l)*sx,(b-t)*sy)
+  }
+  const rand=randomSequence(778)
+  for(const [i,[l,t,r,b]] of [paper.skates,paper.portrait,paper.forgiveness].entries()){
+    c.save()
+    c.translate(l*sx,t*sy)
+    c.scale((r-l)*sx/400,(b-t)*sy/300)
+    c.beginPath();c.rect(0,0,400,300);c.clip()
+    const sun=c.createLinearGradient(0,i===1?300:0,400,120)
+    sun.addColorStop(0,'#e4d3a643');sun.addColorStop(1,'#b89b670b')
+    c.fillStyle=sun;c.fillRect(0,0,400,300)
+    for(let n=0;n<630;n++){
+      const x=rand()*400,y=rand()*300
+      c.fillStyle=n%5?'#fee9b639':'#40231142'
+      c.fillRect(x,y,rand()*(n%19?3:14),.6+rand()*1.8)
+      if(n%7===0)c.fillRect(rand()*400,300-12*rand(),rand()*10,11)
+    }
+    const crease=[119,273,184][i]
+    c.fillStyle='#4e352924';c.fillRect(crease,0,2,300)
+    c.fillStyle='#fff4cc48';c.fillRect(crease+2,0,1,300)
+    c.restore()
   }
   return page
 }

@@ -51,7 +51,7 @@ const site=(v:number,d:number,yaw:number)=>{
   const [x,y,z]=servicePoint(v,0,d)
   return {x,y,z,yaw}
 }
-const [pv,pd]=[10.68,13.3]
+const [pv,pd]=[7.25,13.3]
 export const panelSite=site(pv,pd,towerYaw+Math.PI)
 const panelCos=Math.cos(panelSite.yaw), panelSin=Math.sin(panelSite.yaw)
 export function servicePanelPoint(v:number,h:number,d:number):XYZ {
@@ -59,6 +59,12 @@ export function servicePanelPoint(v:number,h:number,d:number):XYZ {
 }
 const [dv,dd]=[14.03,13.07]
 export const dollSite=site(dv,dd,towerYaw-2.27)
+export function nearDoll(p:{x:number;y:number;z:number},radius=1.85){
+  return Math.abs(p.y-dollSite.y)<1 && Math.hypot(p.x-dollSite.x,p.z-dollSite.z)<radius
+}
+export function relayAvailable(phase:string){
+  return phase==='life'||phase==='search'||phase==='fault'||phase==='relay'
+}
 const dc=Math.cos(dollSite.yaw),ds=Math.sin(dollSite.yaw)
 export const dollRadioSite={x:dollSite.x+.57*dc-.061*ds,y:bottom+.55,z:dollSite.z-.57*ds-.061*dc,yaw:dollSite.yaw}
 const kneeV=dv+.29*Math.sin(dollSite.yaw-towerYaw),kneeD=dd+.29*Math.cos(dollSite.yaw-towerYaw)
@@ -96,7 +102,7 @@ export function serviceFloorHeight(x:number,z:number):number|null {
   if(a<apron.right+limit || a>apron.left-limit || b>apron.back-limit || b<apron.front+limit)return null
   const px=x-panelSite.x,pz=z-panelSite.z
   const panelV=px*panelCos-pz*panelSin,panelD=px*panelSin+pz*panelCos
-  if(Math.abs(panelV)<.59 && Math.abs(panelD)<.405)return null
+  if(Math.abs(panelV)<.89 && Math.abs(panelD)<.56)return null
   const rx=x-dollRadioSite.x,rz=z-dollRadioSite.z
   if(Math.abs(rx*dc-rz*ds-.12)<.29 && Math.abs(rx*ds+rz*dc+.143)<.24)return null
   if(Math.hypot(a-dv,b-dd)<.49 || Math.hypot(a-kneeV,b-kneeD)<.47 || Math.hypot(a-lv,b-ld)<.43)return null

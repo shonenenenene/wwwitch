@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type PointerEvent } from 'react'
 import { type Input } from './motion'
+import { captionMaxTapMs } from './captionLane'
 import { turnInspection, type InspectionView } from './bonsaiInspection'
 import { pick, useLanguage } from '../i18n'
 import s from '../App.module.css'
@@ -74,7 +75,7 @@ function SwimButtons({input}: {input: Input}) {
     )}
     <button className={s.jump} type="button" aria-label={pick(language,'Полная тяга','Full thrust')} aria-pressed={boost}
       style={{
-        right: 'calc(var(--edge) + 78px)', transform: 'translateY(-8px)', width: 52, height: 52,
+        right: 'calc(var(--control-right) + 78px)', transform: 'translateY(-8px)', width: 52, height: 52,
         display: 'grid', placeItems: 'center', borderColor: boost ? 'var(--orange)' : undefined,
         background: boost ? 'var(--orange)' : undefined, color: boost ? 'var(--bg)' : undefined,
       }}
@@ -89,37 +90,49 @@ function SwimButtons({input}: {input: Input}) {
   </>
 }
 
-function ViewSurface({turnView,lockMouse,onTap}:{turnView:(dx:number,dy:number,factor:number)=>void;lockMouse?:()=>void;onTap?:(primaryMouse:boolean)=>void}) {
+function ViewSurface({turnView,lockMouse,onTap,onTapStart}:{turnView:(dx:number,dy:number,factor:number)=>void;lockMouse?:()=>void;onTap?:(primary:boolean)=>void;onTapStart?:()=>void}) {
   const view=useRef({id:-1,x:0,y:0,travel:0})
   return <div className={s.look} data-view-surface="" onPointerDown={ev=>{
-    if(document.pointerLockElement || (!onTap&&ev.button!==0) || view.current.id!==-1)return
+    if((document.pointerLockElement && ev.pointerType==='mouse') || (!onTap&&ev.button!==0) || view.current.id!==-1)return
     ev.currentTarget.setPointerCapture(ev.pointerId)
     view.current={id:ev.pointerId,x:ev.clientX,y:ev.clientY,travel:0}
+    onTapStart?.()
     if(onTap&&ev.button!==0)ev.preventDefault()
     if(ev.pointerType==='mouse')lockMouse?.()
   }} onPointerMove={ev=>{
     const v=view.current
-    if(v.id!==ev.pointerId || document.pointerLockElement)return
+    if(v.id!==ev.pointerId || (document.pointerLockElement && ev.pointerType==='mouse'))return
     const dx=ev.clientX-v.x,dy=ev.clientY-v.y
     v.travel+=Math.hypot(dx,dy)
     turnView(dx,dy,.005)
     v.x=ev.clientX; v.y=ev.clientY
-  }} onPointerUp={ev=>{if(view.current.id===ev.pointerId && view.current.travel<7)onTap?.(ev.pointerType==='mouse'&&ev.button===0)}}
+  }} onPointerUp={ev=>{if(view.current.id===ev.pointerId && view.current.travel<7)onTap?.(ev.button===0)}}
   onContextMenu={onTap?ev=>ev.preventDefault():undefined} onLostPointerCapture={ev=>{if(view.current.id===ev.pointerId)view.current.id=-1}}/>
 }
 
-export function InspectionLook({view,onExit,onSkipCaption}:{view:InspectionView;onExit:()=>void;onSkipCaption:()=>boolean}) {
+export function InspectionLook({view,onExit,getCaption,onSkipCaption}:{view:InspectionView;onExit:()=>void;getCaption:(press?:boolean)=>number|null;onSkipCaption:(id:number)=>boolean}) {
+  const gesture=useRef<{line:number|null;at:number}|null>(null)
+  const start=()=>{gesture.current={line:getCaption(true),at:performance.now()}}
+  const finish=(primary:boolean)=>{
+    const tap=gesture.current;gesture.current=null
+    if(!tap || performance.now()-tap.at>captionMaxTapMs)return
+    if(primary && (tap.line!==null || getCaption()!==null)){
+      if(tap.line!==null && tap.line>=0)onSkipCaption(tap.line)
+      return
+    }
+    onExit()
+  }
   useEffect(()=>{
     let clickDistance:number|null=null
     let clickButton=-1
     const down=(ev:MouseEvent)=>{
-      if(document.pointerLockElement){clickDistance=0;clickButton=ev.button}
+      if(document.pointerLockElement){clickDistance=0;clickButton=ev.button;start()}
     }
     const up=(ev:MouseEvent)=>{
       if(ev.button!==clickButton)return
       const tap=document.pointerLockElement && clickDistance!==null && clickDistance<7
       clickDistance=null;clickButton=-1
-      if(tap && !(ev.button===0 && onSkipCaption()))onExit()
+      if(tap)finish(ev.button===0)
     }
     const context=(e:MouseEvent)=>{if(document.pointerLockElement)e.preventDefault()}
     const mouse=(ev:MouseEvent)=>{
@@ -146,8 +159,8 @@ export function InspectionLook({view,onExit,onSkipCaption}:{view:InspectionView;
       window.removeEventListener('contextmenu',context)
       window.removeEventListener('keydown',key)
     }
-  },[view,onExit,onSkipCaption])
-  return <ViewSurface onTap={primaryMouse=>{if(!primaryMouse||!onSkipCaption())onExit()}} turnView={(dx,dy,factor)=>turnInspection(view,dx,dy,factor)}/>
+  },[view,onExit,onSkipCaption,getCaption])
+  return <ViewSurface onTapStart={start} onTap={finish} turnView={(dx,dy,factor)=>turnInspection(view,dx,dy,factor)}/>
 }
 
 export function Controls({ input, touch, swimming=false, lockMouse }: { input: Input; touch: boolean; swimming?: boolean; lockMouse: () => void }) {
@@ -157,6 +170,23 @@ export function Controls({ input, touch, swimming=false, lockMouse }: { input: I
   useEffect(() => {
     if (swimming && pad.current.id !== -1) input.run = false
   }, [input, swimming])
+  useEffect(()=>{
+    // If a hardware key takes over while the thumb is still down, release the
+    // stick BEFORE useMovement handles that key; never leave phantom movement.
+    const clear=()=>{
+      if(pad.current.id===-1)return
+      pad.current.id=-1
+      input.forward=input.side=0;input.run=false
+    }
+    const hardware=(ev:globalThis.PointerEvent)=>{if(ev.pointerType==='mouse')clear()}
+    window.addEventListener('keydown',clear,true)
+    window.addEventListener('pointerdown',hardware,true)
+    return ()=>{
+      window.removeEventListener('keydown',clear,true)
+      window.removeEventListener('pointerdown',hardware,true)
+      clear()
+    }
+  },[input,touch])
 
   function move(ev: PointerEvent<HTMLDivElement>) {
     if (ev.pointerId !== pad.current.id) return
@@ -172,12 +202,16 @@ export function Controls({ input, touch, swimming=false, lockMouse }: { input: I
   return <>
     <ViewSurface turnView={(dx,dy,factor)=>turn(input,dx,dy,factor)} lockMouse={lockMouse}/>
     {touch && <>
-      <div className={s.pad} aria-label={pick(language,'Движение','Move')} onPointerDown={ev => {
+      <div className={s.pad} data-joystick="" aria-label={pick(language,'Движение','Move')} onPointerDown={ev => {
+        if(pad.current.id!==-1 || ev.pointerType==='mouse')return
         ev.currentTarget.setPointerCapture(ev.pointerId)
+        ev.currentTarget.dataset.active='true'
         const r = ev.currentTarget.getBoundingClientRect()
         pad.current = { id: ev.pointerId, x: r.x + r.width / 2, y: r.y + r.height / 2 }
         move(ev)
       }} onPointerMove={move} onLostPointerCapture={ev => {
+        if(ev.pointerId!==pad.current.id)return
+        delete ev.currentTarget.dataset.active
         pad.current.id = -1
         input.forward = input.side = 0
         input.run = false

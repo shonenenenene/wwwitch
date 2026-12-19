@@ -72,7 +72,7 @@ test('a spent switch cannot swallow a dropped broom; a broom does not steal focu
  assert.equal(aimedYardAction(yardAction(p),p,deskAim),'desk')
  assert.equal(aimedYardAction(yardAction(p),p,{yaw:0,pitch:-1.15}),'takeBroom')
 })
-test('the same broom moves, landed litter remains sweepable, airborne stays and the next wave returns',()=>{
+test('airborne sheets are ignored and a swept pile survives the next shower',()=>{
  const m=new MeshBasicMaterial(),l=yardLitter(m),b=createBroom(),c=new PerspectiveCamera()
  const brush=l.mesh.getObjectByName('CourtBroom'),floor=deckHeight
  c.position.set(29.65,1.7+floor,5.1);c.updateMatrixWorld()
@@ -93,8 +93,11 @@ test('the same broom moves, landed litter remains sweepable, airborne stays and 
  c.position.set(endX,1.7+floor,endZ+1.05);c.updateMatrixWorld();update(late)
  assert.ok(point(0).y>-.01 && point(0).y<.25)
  useBroom(b,'sweep',c.position.x,c.position.z,0,1000,-1,deckHeight,undefined,0,-.96);update(late+.01);update(late+.15);update(late+.52)
- assert.equal(point(0).y,-3);assert.ok(b.collected>=1)
- update(falloutPeriod+d.delay+.7);assert.ok(point(0).y>2)
+ assert.ok(b.collected>=1)
+ update(late+1.6)
+ const pile=point(0)
+ assert.ok(pile.y>0 && pile.y<.14 && pile.x<endX-.4)
+ update(falloutPeriod+d.delay+.7);assert.deepEqual(point(0),pile)
  const fresh=createBroom();l.broomFrame(fresh,c,0,true,false);l.update(0,false)
  assert.ok(brush.position.equals(start));assert.equal(fresh.collected,0)
  l.mesh.traverse(o=>o.geometry?.dispose());m.dispose()

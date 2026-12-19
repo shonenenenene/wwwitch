@@ -23,7 +23,13 @@ export function bookCover(c:CanvasRenderingContext2D,portrait:HTMLImageElement|n
   c.fillRect(23,18,145,171)
   if(portrait){
     // Кюснахт, 1955. Из кадра интервью 500 × 755 берём седую голову, очки и воротник.
-    c.drawImage(portrait,205,127,198,234,23,18,145,171)
+    const stamp=c.canvas?.ownerDocument?.createElement('canvas')
+    if(stamp){
+      stamp.width=68;stamp.height=80
+      stamp.getContext('2d')!.drawImage(portrait,205,127,198,234,0,0,68,80)
+      c.imageSmoothingEnabled=false
+      c.drawImage(stamp,23,18,145,171)
+    }else c.drawImage(portrait,205,127,198,234,23,18,145,171)
     c.fillStyle='#d9b8662b'
     c.fillRect(23,18,145,171)
   }

@@ -37,7 +37,7 @@ function hand(c:CanvasRenderingContext2D,angle:number,length:number,width:number
   c.restore()
 }
 
-// Фотография Хофмана, латунная кайма и минуты используют один участок общего атласа.
+// Арки Людвигскирхе остаются за латунными стрелками.
 export function paintGarageClock(c:CanvasRenderingContext2D,portrait:HTMLImageElement|null,minute:number) {
   c.save()
   c.beginPath()
@@ -53,7 +53,12 @@ export function paintGarageClock(c:CanvasRenderingContext2D,portrait:HTMLImageEl
   c.beginPath()
   c.arc(0,0,88,0,tau)
   c.clip()
-  if(portrait)c.drawImage(portrait,15,14,194,194,-88,-88,176,176)
+  if(portrait){
+    c.filter='saturate(.76) contrast(.9)'
+    c.drawImage(portrait,106,0,535,535,-88,-88,176,176)
+    c.fillStyle='#95653828'
+    c.fillRect(-88,-88,176,176)
+  }
   c.restore()
   c.textAlign='center'
   c.textBaseline='alphabetic'

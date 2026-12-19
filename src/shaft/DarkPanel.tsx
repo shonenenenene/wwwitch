@@ -1,4 +1,5 @@
-import { useRef, type PointerEvent } from 'react'
+import { useEffect,useRef,type CSSProperties,type PointerEvent } from 'react'
+import { ActionGesture } from './ActionGesture'
 import { pick, useLanguage } from '../i18n'
 import { localizedFlareHint } from './flareHint'
 import s from '../App.module.css'
@@ -10,6 +11,13 @@ export function DarkPanel({state,input,touch}:{state:DarkHud,input:DarkInput,tou
   const language=useLanguage()
   const hint=localizedFlareHint(state.prompt,language,touch)
   const pointer=useRef<number|null>(null)
+  useEffect(()=>()=>{
+    // Switching to keys can unmount the touched control before pointerup.
+    if(pointer.current!==null){
+      pointer.current=null
+      input.holding=input.release=false;input.cancel=true
+    }
+  },[input,touch,state.hasFlare])
   const cancel=(ev:PointerEvent<HTMLButtonElement>)=>{
     if(pointer.current !== ev.pointerId)return
     pointer.current=null
@@ -21,9 +29,14 @@ export function DarkPanel({state,input,touch}:{state:DarkHud,input:DarkInput,tou
       {hint && (state.canTake ?
         <button className={s.darkHint} onClick={()=>{input.take=true}}>{hint}</button> :
         <p className={s.darkHint}>{hint}</p>)}
+      {state.hasFlare && <div data-flare-command="" className={s.flareCommands}
+        style={{'--flare-charge':state.charge} as CSSProperties}>
+        <ActionGesture touch={touch} inputKey={pick(language,'ЛКМ','LMB')} tap={pick(language,'Бросить','Throw')}
+          hold={pick(language,'Дальний бросок','Throw farther')} labelId="flare-hold-hint"/>
+      </div>}
     </section>
     {touch && state.hasFlare && <div className={s.darkTouch}>
-      <button type="button" aria-label={pick(language,'Бросить светоч. Удерживайте для дальнего броска','Throw flare. Hold to throw farther')} data-charging={state.charge>0}
+      <button type="button" aria-label={pick(language,'Бросить светоч. Удерживайте для дальнего броска','Throw flare. Hold to throw farther')} aria-describedby="flare-hold-hint" data-charging={state.charge>0}
         onPointerDown={ev=>{
           if(ev.button!==0 || pointer.current!==null || input.holding || input.release)return
           ev.preventDefault()

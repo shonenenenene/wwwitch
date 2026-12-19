@@ -1,8 +1,10 @@
 import type { Language } from '../i18n.ts'
-import { platformDollCaptionSeconds, platformRadioDelay } from './platformDollEncounter.ts'
+import { createCaptionLane, readingTime, type CaptionLine } from './captionLane.ts'
+import { platformDollGreeting, platformDollVoiceSeconds, platformDollCaptionSeconds } from './platformDollEncounter.ts'
 import { cabin } from './home.ts'
 import type { Player } from './motion.ts'
 import { deckHeight, homeX, homeZ } from './starter.ts'
+import { nearDoll,relayAvailable } from './serviceWalk.ts'
 import { yardAction } from './yardActions.ts'
 import { restoreTravelSeconds } from './gridTimeline.ts'
 export { restoreTravelSeconds } from './gridTimeline.ts'
@@ -10,7 +12,6 @@ export { restoreTravelSeconds } from './gridTimeline.ts'
 type Phase = 'life' | 'search' | 'fault' | 'diagnosing' | 'relay' | 'restoring' | 'powered' | 'read'
 type Goal = Exclude<Phase,'diagnosing'> | 'restored'
 type Position = { x: number; y: number; z: number }
-export const treeInspectionSeconds = 3.85
 export const diagnosisSeconds = 6.8
 export const diagnosisCaptionStart = 1.2
 export const restoreHoldSeconds = 3.9
@@ -35,17 +36,20 @@ const goals:Record<Goal,Record<Language,string>>={
   powered:{ru:'Проверить компьютер',en:'Check the computer'},
   read:{ru:'Спуститься на лифте 04',en:'Take lift 04 down'},
 }
-const observations={
-  tree:{ru:'Удивительно. Как это дерево могло выжить в таких условиях?',en:'Incredible. How did this tree survive in these conditions?'},
-  feeder:{ru:'Похоже, защита отключила наш участок. Надо проверить реле у опоры.',en:'Looks like the protection relay tripped our feeder. I should check it at the pylon.'},
-  deadComputer:{ru:'Компьютер не включается. Сначала нужно восстановить питание.',en:'The computer won’t turn on. I need to restore power first.'},
-}
-const lanternDialogue=[
-  {ru:'Почему-то от этого фонаря пахнет кровью.',en:'For some reason, this lantern smells like blood.',seconds:3.3},
-  {ru:'Кто-то оставил его гореть. Как будто ждёт, что сюда вернутся.',en:'Someone left it burning. As if they expected someone to come back.',seconds:4.35},
-] as const
-export const lanternInspectionSeconds=lanternDialogue[0].seconds+lanternDialogue[1].seconds
-const deadComputerCaptionSeconds=3.35
+const tree:CaptionLine={group:'tree',ru:'Удивительно. Как это дерево могло выжить в таких условиях?',en:'Incredible. How did this tree survive in these conditions?'}
+const feeder:CaptionLine[]=[
+  {group:'feeder',ru:'Похоже, защита отключила наш участок.',en:'Looks like the protection relay tripped our feeder.'},
+  {group:'feeder',ru:'Надо проверить реле у опоры.',en:'I should check it at the pylon.'},
+]
+const cabinLines:CaptionLine[]=introDialogue.map((l,i)=>({group:'cabin',ru:l.text,en:dialogueEn[i]}))
+const computer:CaptionLine={group:'computer',ru:'Компьютер не включается. Сначала нужно восстановить питание.',en:'The computer won’t turn on. I need to restore power first.'}
+const lantern:CaptionLine[]=[
+  {group:'lantern',ru:'Почему-то от этого фонаря пахнет кровью.',en:'For some reason, this lantern smells like blood.'},
+  {group:'lantern',ru:'Кто-то оставил его гореть. Как будто ждёт, что сюда вернутся.',en:'Someone left it burning. As if they expected someone to come back.'},
+]
+const radio:CaptionLine={group:'radio',ru:'Здравствуй, добрый охотник.',en:platformDollGreeting,voiceSeconds:platformDollVoiceSeconds,minSeconds:platformDollCaptionSeconds}
+export const treeInspectionSeconds=readingTime(tree,'ru')
+export const lanternInspectionSeconds=lantern.reduce((t,l)=>t+readingTime(l,'ru'),0)
 const deadComputerCooldownSeconds=4.6
 const elapsed=(seconds:number,dt:number)=>seconds-dt<=1e-8?0:seconds-dt
 function inCabin(p:Position) {
@@ -54,166 +58,124 @@ function inCabin(p:Position) {
     p.y>deckHeight-.25 && p.y<deckHeight+cabin.height-.25
 }
 
-// Mission state belongs to the current run, not to the physics checkpoint.
-// Tick in simulation seconds only: pauses, background tabs and menus cannot skip captions.
+// All lines share one simulation-time lane, including the two sound sources.
+// Queued inspections never erase another observation. Only the visible radio line may start audio.
 export function createIntroQuest(){
-  let phase:Phase='life', stageLeft=0, captionIndex=-1, captionLeft=0
-  let cue=false, radioCue=false, lamp=false, radioWait=0, radioTime=0
-  let treeSeen=false, treeCaptionLeft=0, diagnosisCaptionSkipped=false
-  let lanternPending=false, lanternIndex=-1, lanternLeft=0
-  let deadComputerLeft=0, deadComputerCooldown=0
+  let phase:Phase='life', stageLeft=0, restoreCue=false, lamp=false, treeSeen=false
+  let greeted=false, heardRadio=0, feederQueued=false, deadCooldown=0
+  let lanternElapsed=0
+  const lines=createCaptionLane(line=>{
+    if(line.group==='tree' && phase==='life')phase='search'
+    if(line.group==='lantern')lanternElapsed+=1
+  })
   const powered=()=>phase==='powered' || phase==='read'
-  const treeExitLocked=()=>phase==='life' && treeCaptionLeft>0
-  const endTreeCaption=()=>{treeCaptionLeft=0;if(phase==='life')phase='search'}
+  const treeExitLocked=()=>phase==='life' && lines.has('tree')
   const diagnoseAge=()=>phase==='diagnosing'?Math.max(0,diagnosisSeconds-stageLeft):0
-  const startLantern=()=>{lanternPending=false;lanternIndex=0;lanternLeft=lanternDialogue[0].seconds}
-  function nextLanternCaption(){
-    lanternIndex++
-    if(lanternIndex===lanternDialogue.length){lanternIndex=-1;lanternLeft=0}
-    else lanternLeft+=lanternDialogue[lanternIndex].seconds
-  }
-  function nextCabinCaption(){
-    captionIndex++
-    if(captionIndex===introDialogue.length){captionIndex=-1;captionLeft=0}
-    else captionLeft+=introDialogue[captionIndex].seconds
-  }
-  function goalId():Goal{
-    if(phase==='restoring' && stageLeft<=restoreHoldSeconds+1e-8)return 'restored'
-    if(phase==='diagnosing')return 'fault'
-    return phase
-  }
-  function captionFor(language:Language){
-    if(treeCaptionLeft>0)return observations.tree[language]
-    if(phase==='diagnosing')return !diagnosisCaptionSkipped && diagnoseAge()>=diagnosisCaptionStart-1e-8?observations.feeder[language]:null
-    if(deadComputerLeft>0)return observations.deadComputer[language]
-    const cabinLine=language==='en'?dialogueEn[captionIndex]:introDialogue[captionIndex]?.text
-    return cabinLine??lanternDialogue[lanternIndex]?.[language]??null
-  }
-  return {
-    get phase(){return phase},
-    get goalId(){return goalId()},
-    get powered(){return powered()},
-    get gridLive(){return powered() || phase==='restoring'},
-    get lamp(){return lamp},
-    get radioCaption(){return radioTime>0},
-    get restorationAge(){return phase==='restoring'?Math.max(0,restoreSeconds-stageLeft):0},
-    get diagnosisAge(){return diagnoseAge()},
-    get lanternCaptionActive(){return lanternIndex>=0},
-    get lanternInspectionActive(){return lanternPending || lanternIndex>=0},
+  const addLantern=()=>{lanternElapsed=0;lantern.forEach(lines.add)}
+  const goalId=():Goal=>phase==='restoring' && stageLeft<=restoreHoldSeconds+1e-8?'restored':phase==='diagnosing'?'fault':phase
+  const captionFor=(language:Language)=>{const entry=lines.current;return entry&&entry.line.group!=='radio'?entry.line[language]:null}
+  const radioCaption=()=>lines.current?.line.group==='radio'
+  const state={
+    get phase(){return phase}, get goalId(){return goalId()},get powered(){return powered()},
+    get gridLive(){return powered()||phase==='restoring'},get lamp(){return lamp},get radioCaption(){return radioCaption()},
+    get restorationAge(){return phase==='restoring'?Math.max(0,restoreSeconds-stageLeft):0},get diagnosisAge(){return diagnoseAge()},
+    get lanternCaptionActive(){return lines.current?.line.group==='lantern'},
+    get lanternInspectionActive(){return lines.has('lantern')},
     get lanternInspectionAge(){
-      if(lanternIndex<0)return 0
-      return (lanternIndex===0?lanternDialogue[0].seconds:lanternInspectionSeconds)-lanternLeft
+      const e=lines.current
+      if(e?.line.group!=='lantern')return 0
+      return (lanternElapsed?readingTime(lantern[0],locale):0)+e.age
     },
-    get treeSeen(){return treeSeen},
-    get treeExitLocked(){return treeExitLocked()},
-    get caption(){return captionFor('ru')},
-    get objective(){return goals[goalId()].ru},
-    captionFor,
-    objectiveFor(language:Language){return goals[goalId()][language]},
+    get treeSeen(){return treeSeen},get treeExitLocked(){return treeExitLocked()},
+    get caption(){return captionFor('ru')},get objective(){return goals[goalId()].ru},
+    get audibleRadioId(){const e=lines.current;return e && e.line===radio && !e.skipping?e.id:null},
+    radioOffset(){const e=lines.current;return e?.line===radio&&!e.skipping?e.age:Infinity},
+    get readyCaptionId(){return lines.readyId},
+    get speech(){
+      const e=lines.current
+      return e?{id:e.id,group:e.line.group,text:e.line[locale],age:e.age,duration:e.duration,skipping:e.skipping,queued:lines.count-1}:null
+    },
+    captionFor,objectiveFor(language:Language){return goals[goalId()][language]},
+    setCaptionLanguage(lang:Language){locale=lang;return lines.setLanguage(lang)},
     inspectTree(){
-      if(treeExitLocked() || phase==='diagnosing' || phase==='restoring')return false
-      treeSeen=true
-      treeCaptionLeft=treeInspectionSeconds
-      deadComputerLeft=0
-      return true
+      if(phase==='diagnosing'||phase==='restoring'||lines.has('tree'))return false
+      treeSeen=true;lines.add(tree);return true
     },
     markTreeSeen(){if(treeSeen)return false;treeSeen=true;return true},
+    interactDoll(){
+      if(lines.has('doll'))return false
+      lines.add({group:'doll',ru:'…',en:'…'})
+      return true
+    },
     inspectFeeder(){
       if(phase!=='fault')return false
-      phase='diagnosing';stageLeft=diagnosisSeconds;diagnosisCaptionSkipped=false
-      captionIndex=-1;captionLeft=deadComputerLeft=treeCaptionLeft=0
+      phase='diagnosing';stageLeft=diagnosisSeconds;feederQueued=false
       return true
     },
     inspectLantern(){
-      if(!powered() || lanternPending || lanternIndex>=0)return false
-      if(radioWait>0 || radioTime>0)lanternPending=true
-      else startLantern()
+      if(!powered()||lines.has('lantern'))return false
+      addLantern()
       return true
     },
-    skipCaption(): 'operator'|'radio'|null {
-      if(radioTime>0){
-        radioTime=0;radioCue=false
-        return 'radio'
-      }
-      if(!captionFor('ru'))return null
-      if(treeCaptionLeft>0)endTreeCaption()
-      else if(phase==='diagnosing')diagnosisCaptionSkipped=true
-      else if(deadComputerLeft>0)deadComputerLeft=0
-      else if(captionIndex>=0){captionLeft=0;nextCabinCaption()}
-      else if(lanternIndex>=0){lanternLeft=0;nextLanternCaption()}
-      return 'operator'
-    },
+    skipCaption(id?:number){return lines.skip(id)},
     tryDeadComputer(){
-      if(powered() || treeExitLocked() || phase==='diagnosing' || phase==='restoring' || deadComputerCooldown>0)return false
-      deadComputerLeft=deadComputerCaptionSeconds
-      deadComputerCooldown=deadComputerCooldownSeconds
-      return true
+      if(powered()||treeExitLocked()||phase==='diagnosing'||phase==='restoring'||deadCooldown>0||lines.has('computer'))return false
+      deadCooldown=deadComputerCooldownSeconds;lines.add(computer);return true
     },
     reset(initial:'life'|'search'|'powered'|'read'='life'){
-      phase=initial; captionIndex=-1; captionLeft=stageLeft=0
-      cue=radioCue=false; radioWait=radioTime=0; lamp=initial==='powered'||initial==='read'
-      treeSeen=diagnosisCaptionSkipped=lanternPending=false; treeCaptionLeft=0; lanternIndex=-1; lanternLeft=0
-      deadComputerLeft=deadComputerCooldown=0
+      phase=initial;lamp=initial==='powered'||initial==='read';lines.clear()
+      stageLeft=deadCooldown=lanternElapsed=0;restoreCue=treeSeen=greeted=feederQueued=false
     },
     frame(p:Position,dt:number){
-      const before=phase, prevGoal=goalId(), prevCaption=captionFor('ru'), hadRadio=radioTime>0
-      const wasComputerHint=deadComputerLeft>0, wasTreeCaption=treeCaptionLeft>0
-      deadComputerLeft=elapsed(deadComputerLeft,dt)
-      deadComputerCooldown=elapsed(deadComputerCooldown,dt)
-      if(wasTreeCaption){
-        if(!hadRadio){
-          treeCaptionLeft=elapsed(treeCaptionLeft,dt)
-          if(treeCaptionLeft===0)endTreeCaption()
-        }
-      } else if(phase==='search' && inCabin(p)){
-        phase='fault'; captionIndex=0; captionLeft=introDialogue[0].seconds
-      } else if(captionIndex!==-1 && !wasComputerHint){
-        captionLeft-=dt
-        while(captionLeft<=1e-8 && captionIndex!==-1)nextCabinCaption()
+      const before=phase,goal=goalId(),id=lines.current?.id,queued=lines.count
+      const delta=Math.max(0,dt)
+      deadCooldown=elapsed(deadCooldown,delta)
+      if(before==='search'&&inCabin(p)){
+        phase='fault';cabinLines.forEach(lines.add)
       }
-      if(phase==='diagnosing'){
-        stageLeft=elapsed(stageLeft,dt)
-        if(stageLeft===0)phase='relay'
-      } else if(phase==='restoring'){
-        stageLeft=elapsed(stageLeft,dt)
-        if(stageLeft===0){
-          phase='powered'
-          radioWait=platformRadioDelay
-        }
-      } else if(radioWait>0){
-        radioWait=elapsed(radioWait,dt)
-        if(radioWait===0){radioCue=true;radioTime=platformDollCaptionSeconds}
-      } else if(radioTime>0)radioTime=elapsed(radioTime,dt)
-      if(lanternIndex>=0){
-        if(!wasTreeCaption){
-          lanternLeft-=dt
-          while(lanternLeft<=1e-8 && lanternIndex>=0)nextLanternCaption()
-        }
-      } else if(lanternPending && radioWait===0 && radioTime===0)startLantern()
-      return before!==phase || prevGoal!==goalId() || prevCaption!==captionFor('ru') || hadRadio!==(radioTime>0)
+      if(before==='diagnosing'){
+        const age=diagnoseAge()
+        let left=delta
+        // At the cabinet keep the current observation readable, then cue the sparks/zoom
+        // and the fault diagnosis together. Fast routes do not cut off the cabin dialogue.
+        if(age===0&&!feederQueued&&lines.count)left=lines.advance(left)
+        if(!feederQueued && age+left>=diagnosisCaptionStart-1e-8){
+          feeder.forEach(lines.add);feederQueued=true
+          lines.advance(Math.max(0,left-(diagnosisCaptionStart-age)))
+        }else if(feederQueued)lines.advance(left)
+        stageLeft=elapsed(stageLeft,left)
+        if(stageLeft===0 && !lines.has('feeder'))phase='relay'
+      }else if(before==='restoring'){
+        lines.advance(delta);stageLeft=elapsed(stageLeft,delta)
+        if(!stageLeft)phase='powered'
+      }else lines.advance(delta)
+      if(powered() && !greeted && nearDoll(p,2.85) && !lines.count){
+        greeted=true
+        lines.add(radio)
+      }
+      return before!==phase||goal!==goalId()||id!==lines.current?.id||queued!==lines.count
     },
     usePanel(){
-      if(phase!=='relay')return false
-      phase='restoring'; stageLeft=restoreSeconds; cue=true; lamp=true; deadComputerLeft=0
-      return true
+      if(!relayAvailable(phase))return false
+      lines.clear()
+      phase='restoring';stageLeft=restoreSeconds;restoreCue=lamp=true;return true
     },
-    takeRestoreCue(){
-      const play=cue; cue=false; return play
-    },
+    takeRestoreCue(){const play=restoreCue;restoreCue=false;return play},
     takeRadioCue(){
-      const play=radioCue; radioCue=false; return play
+      const e=lines.current
+      if(!e||!radioCaption()||e.skipping||heardRadio===e.id)return false
+      heardRadio=e.id;return true
     },
-    readComputer(){
-      if(phase!=='powered')return false
-      phase='read';return true
-    },
+    readComputer(){if(phase!=='powered')return false;phase='read';return true},
   }
+  let locale:Language='ru'
+  return state
 }
 export type IntroQuest=ReturnType<typeof createIntroQuest>
 
 export function questYardAction(quest:IntroQuest,player:Player){
   const item=yardAction(player,quest.phase==='fault')
   if((item==='radio' || item==='serviceLantern') && !quest.powered)return null
-  if(item==='pylonPanel' && quest.phase!=='relay')return null
+  if(item==='pylonPanel' && !relayAvailable(quest.phase))return null
   return item
 }

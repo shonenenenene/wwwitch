@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { broomBalance,broomHalfWidth,broomLength,broomRadius,broomTarget,createBroom,createBroomHold,insideSweep,stepBroom,useBroom } from '../src/shaft/yardSweeping.ts'
+import {broomRacks, broomBalance,broomHalfWidth,broomLength,broomRadius,broomTarget,createBroom,createBroomHold,insideSweep,stepBroom,useBroom } from '../src/shaft/yardSweeping.ts'
 import { collideBroom } from '../src/shaft/broomCollision.ts'
 import { deckHeight as y,homeX,starterFloor } from '../src/shaft/starter.ts'
 
@@ -91,7 +91,13 @@ test('real rail height deflects a low throw; high toss leaves the deck rather th
   crossed ||= !starterFloor(high.flight.x,high.flight.z)
   bottom=Math.min(bottom,high.flight.y);stepBroom(high,1/120)
  }
- assert.ok(crossed);assert.ok(bottom<-12);assert.equal(high.flight,null);assert.equal(high.drop,null,'only a true loss returns to its rack')
+ assert.ok(crossed);assert.ok(bottom<-12);assert.equal(high.flight,null);assert.equal(high.drop,null)
+ assert.deepEqual(high.lost,[true,false])
+ assert.equal(broomTarget(high,29.65,5.1,true),null)
+ const [gx,gz]=broomRacks[1]
+ assert.ok(useBroom(high,'takeBroom',gx+.6,gz+.6,0))
+ assert.equal(high.rack,1)
+ assert.deepEqual(createBroom().lost,[false,false])
 })
 test('sweep animates on both buttons but only moves nearby trash when the look ray hits the floor',()=>{
  for(const pitch of [.7,0,-.18,-.9]){

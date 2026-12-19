@@ -9,6 +9,7 @@ export const orbitPeriod = 54
 const release=.53, touchdown=1.75
 export const landingDuration = touchdown+.52
 const tau=2*Math.PI
+export const orbitAngle=(seconds:number)=>-1.24+(seconds%orbitPeriod)*tau/orbitPeriod
 const clamp=(t:number)=>Math.max(0,Math.min(1,t))
 function ease(a:number,b:number,t:number){
   const u=clamp((t-a)/(b-a))
@@ -34,7 +35,7 @@ export function placeAtDeployment(p:Player,input:Input){
 
 export function droneView(seconds:number,portrait:boolean,reduced=false,landing=0){
   // Begin on the clear side of the overhead feed, not with a cable across the canopy.
-  const angle=-1.24+(reduced ? 0 : seconds%orbitPeriod)*tau/orbitPeriod
+  const angle=orbitAngle(reduced?0:seconds)
   const t=clamp(landing/landingDuration)*landingDuration
   // A full-black plateau is longer than two capped frame steps on either side
   // of the camera cut; a slow phone never leaks the switch between cameras.

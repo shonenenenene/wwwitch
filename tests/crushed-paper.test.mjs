@@ -5,7 +5,10 @@ import { crushedPaperAtlas, paper } from '../src/shaft/printAtlas.ts'
 
 test('Настоящие JPEG-вставки занимают только два места на уличной доске',t=>{
   const draws=[]
-  const context={drawImage:(...args)=>draws.push(args)}
+  const clips=[]
+  const context={drawImage:(...args)=>draws.push(args),save(){},restore(){},translate(){},scale(){},
+    beginPath(){},rect(...args){clips.push(args)},clip(){},fillRect(){},
+    createLinearGradient(){return {addColorStop(){}}}}
   const canvas={getContext:()=>context}
   globalThis.document={createElement:()=>canvas}
   t.after(()=>delete globalThis.document)
@@ -14,6 +17,7 @@ test('Настоящие JPEG-вставки занимают только дв�
   assert.equal(crushedPaperAtlas(base,portrait,forgiveness),canvas)
   assert.equal(canvas.width,1536)
   assert.equal(canvas.height,1536)
+  assert.equal(clips.length,3)
   const fit=([l,t,r,b])=>[l*1.5,t*1.5,(r-l)*1.5,(b-t)*1.5]
   assert.deepEqual(draws,[[base,0,0],[portrait,...fit(paper.portrait)],[forgiveness,...fit(paper.forgiveness)]])
   assert.equal(crushedPaperAtlas(base,null,null),base,'Исходный атлас остаётся пригодным без вставок')

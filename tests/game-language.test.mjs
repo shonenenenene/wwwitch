@@ -31,6 +31,7 @@ test('changing locale translates live quest captions and goals without resetting
   assert.equal(q.captionFor('ru'),'Кажется, этот вагончик обесточен.')
   assert.equal(q.objectiveFor('en'),'Restore power')
   assert.equal(q.phase,'fault')
+  q.frame({x:0,y:0,z:0},14)
   assert.equal(q.inspectFeeder(),true)
   q.frame({x:31.82,y:.54,z:.615},diagnosisSeconds)
   assert.equal(q.usePanel(),true)

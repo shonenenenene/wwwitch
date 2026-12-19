@@ -1,0 +1,6 @@
+IBM Plex Sans — IBM Corp. SIL Open Font License 1.1.
+Original project: https://github.com/IBM/plex
+Distribution: https://fontsource.org/fonts/ibm-plex-sans
+Pinned source: https://registry.npmjs.org/@fontsource-variable/ibm-plex-sans/-/ibm-plex-sans-5.3.1.tgz
+Unmodified @fontsource-variable/ibm-plex-sans 5.3.1 files: Latin and Cyrillic WOFF2, wght axis 100–700, normal; package/LICENSE is included alongside.
+No network font fetch, font installer, or runtime dependency.

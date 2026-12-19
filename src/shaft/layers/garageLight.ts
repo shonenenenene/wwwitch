@@ -99,13 +99,16 @@ export function garageLight(garage:Group,bulbs:XYZ[],indicator:XYZ,posters:MeshB
         shade*=mix(.45+.55*smoothstep(.13,.96,edge),1.,floorAo);
         float value=dot(gl_FragColor.rgb,vec3(.2126,.7152,.0722));
         vec3 metal=mix(vec3(value),gl_FragColor.rgb,.76);
-        vec3 ambient=metal*mix(vec3(.26,.31,.32),vec3(.42,.47,.48),bayVoltage)*shade;
+        vec3 ambient=metal*mix(vec3(.26,.31,.32),vec3(.58,.61,.59),bayVoltage)*shade;
         vec3 key=bayVoltage*(metal+.11)*(work*vec3(1.63,1.31,.86)+sideLight*vec3(1.08,1.03,.86));
         gl_FragColor.rgb=mix(mix(gl_FragColor.rgb,metal,.51),ambient+key,inside);
-        // Keep the salvage string subdued; the two hooded fixtures supply task light.
-        float stringLamp=max(1.-smoothstep(.07,.135,abs(q.z+1.77)),1.-smoothstep(.07,.135,abs(q.z-.70)));
-        stringLamp*=smoothstep(2.27,2.46,q.y)*smoothstep(.38,.66,value);
-        gl_FragColor.rgb*=mix(1.,.35+.32*bayVoltage*mix(strands.x,strands.y,step(0.,q.z)),stringLamp);
+        // Local masks follow the sagging cables. The glass itself emits light.
+        float cableZ=q.z-.087*sin(6.28*(q.x+2.)*.25);
+        float stringLamp=1.-smoothstep(.045,.065,min(abs(cableZ+1.77),abs(cableZ-.70)));
+        float strand=bayVoltage*mix(strands.x,strands.y,step(0.,q.z));
+        float socket=abs(fract((q.x+2.)*3.)-.5)/3.;
+        stringLamp*=(1.-smoothstep(.045,.065,socket))*smoothstep(2.22,2.28,q.y)*smoothstep(.30,.64,value);
+        gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(.19,.16,.12)+strand*vec3(1.,.79,.49),stringLamp);
         float backLight=practicalCone(q,vec3(.095,2.271,2.467),vec2(0.,.14),vec2(.31,.1),vec2(.52,.38),2.65)*
           smoothstep(2.13,2.32,q.z);
         gl_FragColor.rgb+=vec3(.33,.222,.102)*backLight*bayVoltage;
@@ -137,7 +140,7 @@ export function garageLight(garage:Group,bulbs:XYZ[],indicator:XYZ,posters:MeshB
   const colors=new Float32BufferAttribute(new Float32Array(bulbs.length*3).fill(1),3)
   geometry.setAttribute('color',colors)
   const points=new Points(geometry,new PointsMaterial({
-    vertexColors:true,map:new CanvasTexture(canvas),size:.15,transparent:true,opacity:.16,
+    vertexColors:true,map:new CanvasTexture(canvas),size:.48,transparent:true,opacity:.85,
     depthWrite:false,blending:AdditiveBlending,toneMapped:false,
   }))
   const dust=benchDust()
@@ -147,7 +150,7 @@ export function garageLight(garage:Group,bulbs:XYZ[],indicator:XYZ,posters:MeshB
   garage.add(points,dust,dial)
 
   return (time:number,reduced:boolean,record:VinylRecord|null,motion?:RecordMotion,volts=1,lampLevel=volts)=>{
-    bus.value=lampLevel;points.visible=lampLevel>.03;points.material.opacity=.25*lampLevel
+    bus.value=lampLevel;points.visible=lampLevel>.03;points.material.opacity=.93*lampLevel
     lens.color.setScalar(practicalLens(lampLevel))
     display(mechanism.update(time,reduced,record,motion))
     const playing=record!==null

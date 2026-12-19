@@ -21,7 +21,7 @@ const fixed:Shape[]=[
     return shape(x,deckHeight+h*.5,z,w,h,d,a)
   }),
   shape(repairShedSite.x,deckHeight+2.55,repairShedSite.z,repairShedSite.width,.16,repairShedSite.depth,repairShedSite.yaw),
-  shape(panelSite.x,panelSite.y+.93,panelSite.z,.86,1.86,.42,panelSite.yaw),
+  shape(panelSite.x,panelSite.y+.93,panelSite.z,1.42,1.86,.73,panelSite.yaw),
   shape(47.7,4.0,-1,.60,8,6),shape(-20.9,1.7,-16,.20,3.4,6),
 ]
 function railSegment(a:Body,b:Body,r:number){

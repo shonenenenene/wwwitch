@@ -65,16 +65,18 @@ export function notices({metal:m,photos,posters,paper:art}:Kit) {
       u+lift,y+qx*width*s+qy*h*c,z+v-qx*width*c+qy*h*s,
     ]
     const tint=[0xe5d5ba,0xe6dbca,0xf6ebd6][layer-1]
-    const fold=-.19
+    const fold=[-.19,-.24,-.31][layer-1]
     // Координаты печати следуют каждому углу листа, включая неровный нижний край.
     const corner=(u:number,v:number,lift=0):[XYZ,number,number]=>[point(u,v,lift),u+.5,.5-v]
     art.patchPolygon([corner(-.5,fold),corner(.5,fold),corner(.5,.5),corner(-.5,.5)],region,tint)
-    const n=14
-    let a=-.5,prev=corner(a,-.5+.09*tear,.022)
+    const n=[14,19,11][layer-1]
+    let a=-.5,prev=corner(a,-.5+(layer===1?.36:.02)*tear,.022)
     for(let i=1;i<=n;i++){
       const q=i/n-.5
-      const cut=tear*(.14*rand()+.148*Math.max(0,1-i*.19))
-      const next=corner(q,-.5+cut,.013+.021*Math.sin(i*.72)**2+.048*q*q)
+      const damage=layer===1 ? .35*Math.max(0,1-i/4) :
+        layer===2 ? .29*Math.max(0,1-Math.abs(i-15)/2)+.081*(q+.5) : .11*q*q
+      const cut=tear*(damage+(layer===3?.036:.069)*rand())
+      const next=corner(q,-.5+cut,.008+.021*Math.sin(i*.72+layer)**2+.086*damage)
       art.patchPolygon([prev,next,corner(q,fold),corner(a,fold)],region,tint)
       prev=next
       a=q

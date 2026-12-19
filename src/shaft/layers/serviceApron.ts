@@ -65,6 +65,42 @@ export function buildServiceApron(m:Batch){
     const p=(u:number,h:number,b:number):XYZ=>[x+u,y+h,z+b]
     const box=(v:number,h:number,d:number,w:number,t:number,l:number,col:number)=>m.box(...p(v,h,d),w,t,l,col)
     const gasket=0x202827,zinc=0x9a9d8b, enamel=0x6a786e
+    // Floor-standing feeder with a recessed central switch and two fuse banks.
+    box(0,.085,0,1.43,.17,.74,dark)
+    box(0,.94,-.132,1.32,1.62,.49,raw)
+    box(0,1.77,-.085,1.43,.09,.63,rim)
+    box(0,.425,.135,1.25,.515,.065,enamel)
+    for(const side of [-1,1]){
+      const v=.515*side
+      box(v,1.205,.135,.246,.986,.085,gasket)
+      for(let j=0;j<3;j++){
+        const h=.86+j*.288
+        box(v,h,.185,.135,.204,.062,rim)
+        box(v,h,.22,.094,.135,.05,dark)
+        box(v,h+.018,.25,.109,.045,.02,j===1?rust:stripe)
+      }
+      for(let j=0;j<5;j++)box(side*.32,.3+j*.058,.178,.44,.024,.027,dark)
+      for(const h of [.223,1.665])box(.61*side,h,.187,.035,.035,.04,zinc)
+    }
+    // Insulated leads leave the two porcelain bushings, sag toward the
+    // rear rail, then run along it to the pylon side of the platform.
+    for(const side of [-1,1]){
+      const v=side*.51,end=7.9+side*.16,depth=-.68+side*.075
+      for(let j=0;j<4;j++)box(v,1.83+j*.063,-.12,j%2?.1:.16,.065,j%2?.1:.16,j%2?zinc:gasket)
+      const cable:XYZ[]=[p(v,2.07,-.12),p(v,2.35,-.12),p(v+.08,2.51,-.22)]
+      for(let j=0;j<=16;j++){
+        const t=j/16
+        cable.push(p(v+.23+(end-v-.23)*t,2.55+side*.11+t*1.6-1.11*Math.sin(t*Math.PI),depth))
+      }
+      for(let j=1;j<cable.length;j++)m.beam(cable[j-1],cable[j],.056,side>0?0x492f20:0x191f1e)
+      box(end,4.14+side*.11,depth,.16,.25,.17,zinc)
+      // Terminate on the near lattice corner at world height 4 m.
+      const joint=p(8.13+side*.12,4-y,12.529)
+      m.beam(p(end,4.15,depth),joint,.055,gasket)
+      box(8.13+side*.12,4-y,12.529,.25,.32,.38,rim)
+    }
+    box(7.9,2.09,-.68,.17,4.18,.17,raw)
+    box(7.9,4.04,-.68,.73,.11,.14,rim)
     for(const a of [-.23,.23]){
       box(a,.61,0,.075,1.22,.075,dark);box(a,.03,0,.21,.064,.20,rust)
       for(const dx of [-.065,.065])box(a+dx,.071,.061,.029,.019,.03,zinc)
