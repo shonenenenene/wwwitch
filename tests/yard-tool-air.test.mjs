@@ -1,6 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { Group, Vector3 } from 'three'
+import { Group, Vector3, PerspectiveCamera, MeshBasicMaterial } from 'three'
+import { yardBroomRuntime } from '../src/shaft/layers/yardBroomRuntime.ts'
+import { createBroom } from '../src/shaft/yardSweeping.ts'
+import { deckHeight } from '../src/shaft/starter.ts'
 import { repairShedSite as shed,shedFront,pivotPoint } from '../src/shaft/repairYard.ts'
 import { yardToolAir, traceBlowerJet } from '../src/shaft/layers/yardToolAir.ts'
 
@@ -44,6 +47,59 @@ test('jet follows a moving outlet; detached floor dust dissipates and budgets tw
   assert.equal(air.dust.visible,true)
   air.update(1.72,null,null,direction,false)
   assert.equal(air.dust.visible,false)
-  assert.ok(air.dust.geometry.index.count<=20*6)
+  assert.ok(air.dust.geometry.index.count<=36*6)
 })
 
+test('ground dust is finite, local and shared by the blower and broom until a yard reset',()=>{
+  for(const fps of [15,60,120]){
+    const air=yardToolAir(new Group()),point=new Vector3(32,0,4)
+    const drift=new Vector3(0,0,-1),flow={origin:new Vector3(32,1,6),direction:drift,length:2,power:1}
+    let tick=0
+    const run=(seconds,jet)=>{for(let i=0;i<Math.round(fps*seconds);i++)air.update(++tick/fps,jet,point,drift,false)}
+    run(.23,flow);assert.ok(air.dust.visible)
+    run(2,flow);assert.ok(air.jet.visible && !air.dust.visible)
+    run(.3,null);assert.ok(!air.dust.visible)
+    point.x+=1;run(.2,null);assert.ok(air.dust.visible)
+    run(2,null);assert.ok(!air.dust.visible)
+    run(.25,flow);assert.ok(!air.dust.visible)
+    air.reset();run(.2,flow);assert.ok(air.dust.visible)
+  }
+})
+
+test('the real nozzle reaches the sight point in landscape and portrait',()=>{
+  const rig=yardBroomRuntime(new MeshBasicMaterial(),1)
+  const b={...createBroom(),held:true,rack:1,blowing:true}
+  for(const aspect of [1100/650,390/844,740/360])for(const pitch of [-.47,-.77,-1.23]){
+    const camera=new PerspectiveCamera(66,aspect,.045,820)
+    camera.position.set(32,deckHeight+1.7,7.27)
+    camera.rotation.set(pitch,.08,0,'YXZ')
+    camera.updateMatrixWorld()
+    rig.frame(b,camera,0,true,true)
+    const jet=rig.effectJet(),floor=rig.effectFloor()
+    assert.ok(jet && floor,pitch+' '+aspect)
+    const hit=floor.clone().add(new Vector3(0,deckHeight,0)).project(camera)
+    assert.ok(Math.hypot(hit.x,hit.y)<.035,JSON.stringify(hit))
+    assert.ok(b.airJet && b.airJet.direction===jet.direction)
+  }
+})
+
+test('alternating broom passes exhaust one strip without cleaning the adjacent floor',()=>{
+  const air=yardToolAir(new Group()),drift=new Vector3(1,0,0),point=new Vector3(32,0,4)
+  let time=0
+  function sweep(side){
+    drift.x=side
+    let visible=false
+    for(let i=0;i<20;i++){
+      point.x=32+side*(i/19-.5)*.864
+      air.update(time+=1/60,null,point,drift,false)
+      visible ||= air.dust.visible
+    }
+    air.update(time+=1.3,null,null,drift,false)
+    return visible
+  }
+  assert.ok(sweep(1))
+  for(let i=0;i<4;i++)sweep(i%2?1:-1)
+  assert.equal(sweep(-1),false)
+  point.z+=.75
+  assert.ok(sweep(1))
+})

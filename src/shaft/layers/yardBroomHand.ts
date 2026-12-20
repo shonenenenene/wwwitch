@@ -23,10 +23,14 @@ export function broomViewDepth(material:Material,held:{value:number}){
   }
 }
 
-export function yardBroomHands(){
+export function yardBroomHands(surface?:Material){
   const rig=new Group()
   rig.name='BroomManipulators';rig.visible=false
   const material=new MeshBasicMaterial({vertexColors:true,toneMapped:false,color:0xe8ebe6,side:DoubleSide})
+  if(surface){
+    material.onBeforeCompile=surface.onBeforeCompile
+    material.customProgramCacheKey=surface.customProgramCacheKey.bind(surface)
+  }
   broomViewDepth(material,{value:1})
   const cameraOrigin=new Vector3(),lowerBody=new Vector3(),span=new Vector3(),bend=new Vector3()
   const roll=new Quaternion(), inverse=new Quaternion()

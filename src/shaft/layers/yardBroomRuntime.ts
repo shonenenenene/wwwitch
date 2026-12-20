@@ -1,6 +1,7 @@
 import { blowerCentre } from '../blowerFlight.ts'
 import { buildGarageBlower, setGarageBlowerTrigger, LEFT_GRIP, BL_BASE_Y, blowerOutlet } from './garageBlower.ts'
 import { Euler, Quaternion, Vector3, type Mesh, type BufferGeometry, type Camera, type PerspectiveCamera, type Material } from 'three'
+import { blowerRange } from '../blowerAir.ts'
 import { sweptLitter } from './sweptLitter.ts'
 import { deckHeight } from '../starter.ts'
 import { aimStroke, broomBalance, broomGravity, broomHalfWidth, broomLength, broomRadius, broomStrokeSeconds, broomRacks, sweepEnd, sweepFront,
@@ -19,7 +20,7 @@ const mix=(a:number,b:number,t:number)=>a+(b-a)*t
 
 /** One physical yard broom and one garage blower. Each keeps its own rest/drop state. */
 export function yardBroomRuntime(material:Material, slots:number) {
-  const brush=sorghumBroom(material),manipulator=yardBroomHands()
+  const brush=sorghumBroom(material),manipulator=yardBroomHands(material)
   const heldDepth={value:0}
   const straw=brush.children[0] as Mesh<BufferGeometry,Material>,flex=straw.morphTargetInfluences!
   broomViewDepth(straw.material,heldDepth)
@@ -46,7 +47,7 @@ export function yardBroomRuntime(material:Material, slots:number) {
   const airWorldOrigin=new Vector3(),measuredAir={origin:airWorldOrigin,direction:outlet.direction}
   const brushDrift=new Vector3()
   let dustPoint:Vector3|null=null
-  const pathToTool=new Vector3()
+  const pathToTool=new Vector3(),sight=new Vector3()
   let pressure=0,lastPressureTime=-1
   function renderBlower(b:BroomState,camera:Camera,time:number,active:boolean,reduced:boolean,owner?:Player,input?:Input,
     shaftCarry=false,shaftCollision?:FlareCollision){
@@ -70,14 +71,21 @@ export function yardBroomRuntime(material:Material, slots:number) {
       blowerPose.set(.116+.149*wide+(shaftCarry?.018:0),-.196-.07*wide-(1-lift)*.24+.07*charge+wave,-.64+.16*wide+.09*charge)
       spare.position.copy(blowerPose).applyQuaternion(camera.quaternion)
       spare.position.add(pivot.set(camera.position.x,camera.position.y-deckHeight,camera.position.z))
-      viewRotation.setFromEuler(euler.set(-.12+.32*charge+tremor,shaftCarry?.063:.176+.012*wide,.094-.11*charge,'YXZ'))
+      // Converge on the actual camera ray, including touch look and head motion.
+      camera.getWorldDirection(sight)
+      const floor=shaftCarry?null:broomGround(camera.position.x,camera.position.z)
+      const focus=floor!==null && sight.y<-.12
+        ? Math.max(1.55,Math.min(blowerRange,(camera.position.y-floor)/-sight.y)) : 5
+      const range=focus+blowerPose.z
+      const elevation=Math.atan2(.087-blowerPose.y,Math.hypot(range,blowerPose.x))
+      viewRotation.setFromEuler(euler.set(elevation+.32*charge+tremor,Math.atan2(blowerPose.x,range),.055-.11*charge,'YXZ'))
       spare.quaternion.multiplyQuaternions(camera.quaternion,viewRotation)
       manipulator.hold(camera,spare.position,spare.quaternion,aspect,.7*(1-lift),LEFT_GRIP,pressure,shaftCarry)
       if(owner&&input){b.airAspect=aspect;b.x=owner.x;b.y=owner.y;b.z=owner.z;b.yaw=input.yaw;b.airPitch=input.pitch}
       if(pressure>.025){
-        outlet.direction.set(0,0,-1).applyQuaternion(spare.quaternion)
         outlet.origin.set(...blowerOutlet).applyQuaternion(spare.quaternion).add(spare.position)
         airWorldOrigin.copy(outlet.origin);airWorldOrigin.y+=deckHeight
+        outlet.direction.copy(camera.position).addScaledVector(sight,focus).sub(airWorldOrigin).normalize()
         if(aim)b.airJet=measuredAir
         // The first-person mesh can be rendered over a nearby wall. Do not
         // emit a world-space effect from the other side of that wall.
@@ -86,7 +94,7 @@ export function yardBroomRuntime(material:Material, slots:number) {
           const wall=shaftCollision?.lampProbe
           if(!wall || wall(camera.position,pathToTool.x,pathToTool.y,pathToTool.z)>.968){
             const {x,y,z}=outlet.direction
-            outlet.length=2.1*(wall?.(airWorldOrigin,x*2.1,y*2.1,z*2.1)??1);outlet.power=pressure
+            outlet.length=blowerRange*(wall?.(airWorldOrigin,x*blowerRange,y*blowerRange,z*blowerRange)??1);outlet.power=pressure
           }
         }else if(!blowerObstructed(camera.position,airWorldOrigin,owner?.cart)){
           const cast=traceBlowerJet(outlet.origin,outlet.direction,owner?.cart)
@@ -152,7 +160,7 @@ export function yardBroomRuntime(material:Material, slots:number) {
       straw.position.y=rest?.balanced?-broomBalance:0
       if(rest){brush.position.set(rest.x,rest.y-deckHeight+.032,rest.z);brush.rotation.set(Math.PI/2,rest.yaw,0,'YXZ')}
       else rack()
-      contact=!!(active && owner?.grounded && state.held && state.blowing && !state.charge)
+      contact=!!(active && owner?.grounded && state.held && state.blowing && !state.charge && outlet.length>.02)
       if(contact)revision++
       return
     }
@@ -264,6 +272,23 @@ export function yardBroomRuntime(material:Material, slots:number) {
       mix(-.378,-.956,wide)-.14*wide*charge+dip*.24+sway,'YXZ'))
       .multiply(floorRotation.setFromAxisAngle(handleAxis,mix(-.72,-.78,wide)+.34*charge))
     pivot.add(tipOffset.set(0,-.882,0).applyQuaternion(viewRotation))
+    // Wind the bristles away from the destination, then follow through past contact.
+    const pull=state.windup || side*state.force*(1-smooth(p/sweepStart))
+    const finish=side*state.force*Math.sin(Math.PI*smooth((p-sweepEnd)/(1-sweepEnd)))
+    // Draw the bristles around the hip first, then behind the shoulder plane.
+    // The upper grip stays forward as the handle rotates around the lower grip.
+    const draw=smooth(Math.abs(pull)),sign=Math.sign(pull)
+    if(draw>0){
+      const around=smooth(draw/.65)
+      pivot.x=mix(pivot.x,-sign*.92,around)
+      pivot.y=mix(pivot.y,-.89,draw)-.11*Math.sin(draw*Math.PI)
+      pivot.z=mix(pivot.z,.36,smooth((draw-.22)/.78))
+      floorRotation.setFromEuler(euler.set(-.85,-sign*.63,-sign*.14,'YXZ'))
+      viewRotation.slerp(floorRotation,draw)
+    }
+    pivot.x+=finish*mix(.13,.34,wide)
+    pivot.y+=Math.abs(finish)*.06
+    viewRotation.multiply(floorRotation.setFromEuler(euler.set(0,0,finish*.28)))
     brush.position.copy(pivot).applyQuaternion(camera.quaternion)
       .add(pivot.set(camera.position.x,camera.position.y-deckHeight,camera.position.z))
     brush.quaternion.multiplyQuaternions(camera.quaternion,viewRotation)
@@ -278,7 +303,7 @@ export function yardBroomRuntime(material:Material, slots:number) {
         const yaw=state.yaw,c=Math.cos(yaw),s=Math.sin(yaw)
         const front=sweepFront(state.sweepAt,to)
         const roll=mix(.129,.276,wide)-mix(.318,.235,wide)*travel
-        const lag=reduced?0:side*.032*speed
+        const lag=reduced?0:side*(.032+.046*state.force)*speed
         edge.set(state.x+c*(to+lag)-s*front,0,state.z-s*(to+lag)-c*front)
         const rake=Math.atan2(front,1.7)+.365
         const thickness=.027*Math.sin(rake)-lag*Math.sin(roll)*Math.cos(rake)
@@ -301,13 +326,13 @@ export function yardBroomRuntime(material:Material, slots:number) {
     }
     manipulator.hold(camera,brush.position,brush.quaternion,aspect,.81*dip)
   }
-  function slot(id:number,generation:number,x:number,z:number,landed:boolean,_reduced:boolean,heavy=false,clearance=.026){
-    return litter.sample(id,generation,x,z,landed,heavy,contact?current:undefined,from,to,player?.cart,clearance)
+  function slot(id:number,generation:number,x:number,z:number,landed:boolean,_reduced:boolean,heavy=false,clearance=.026,depth?:number,radius?:number){
+    return litter.sample(id,generation,x,z,landed,heavy,contact?current:undefined,from,to,player?.cart,clearance,depth,radius)
   }
   return {brush,spare,hand:manipulator.rig,frame,slot,version:()=>revision,time:()=>clock,
     placed:litter.placed,takeSound:litter.takeSound,
     effectJet:()=>outlet.power>.025?outlet:null,
     effectFloor:()=>current?.rack===1?dustPoint:contact?brush.position:null,
     effectDrift:()=>current?.rack===1?outlet.direction:
-      brushDrift.set(Math.cos(current?.yaw??0),0,-Math.sin(current?.yaw??0)).multiplyScalar(current?.direction??1)}
+      brushDrift.set(Math.cos(current?.yaw??0),0,-Math.sin(current?.yaw??0)).multiplyScalar((current?.direction??1)*(1+1.6*(current?.force??0)))}
 }

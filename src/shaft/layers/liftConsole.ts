@@ -6,7 +6,7 @@ const z=-lift.exit+.396, y=2.912
 const steel=0x505c57, rubber=0x171f20, edge=0x948f79
 
 export function meterReading(descent:number){
-  return Math.round(lift.bottom*descent) || 0
+  return Math.round(-714*descent) || 0
 }
 
 // Не на створке: шкала остаётся перед глазами и после открытия двери.
@@ -64,21 +64,19 @@ export function mountLiftConsole(car:Group){
     p.font='bold 34px sans-serif'
     p.fillText('м',177,117)
     p.shadowBlur=0
-    const filled=Math.round(15*meters/lift.bottom)
+    const filled=Math.round(15*meters/-714)
     for(let i=0;i<16;i++){
       p.fillStyle=i<=filled?amber:'#4e4431'
       p.fillRect(17+i*11,136,7,9)
     }
-    for(const i of [0,1]){
-      const selected=i===Number(meters<0), top=15+i*74
-      p.fillStyle=selected?amber:'#392f21'
-      p.fillRect(222,top,211,62)
-      p.fillStyle=selected?dark:dim
-      p.font='bold 29px monospace'
-      p.fillText(i?'−01':'00',259,top+41)
-      p.font='bold 23px sans-serif'
-      p.fillText(i?'ШАХТА':'ПЛАТФОРМА',359,top+40,133)
-    }
+    p.fillStyle=dim
+    p.font='bold 22px monospace'
+    p.fillText('ЧЁРНАЯ ШАХТА',327,42,188)
+    p.fillStyle=amber
+    p.font='bold 33px monospace'
+    p.fillText(meters===0?'ГОТОВ':meters===-714?'ПРИБЫЛИ':'↓ СПУСК',327,97,186)
+    p.font='bold 20px monospace'
+    p.fillText('СЕКТОР 04',327,140)
     p.fillStyle='rgba(0,0,0,.13)'
     for(let i=0;i<168;i+=4)p.fillRect(0,i,448,1)
     map.needsUpdate=true

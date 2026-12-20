@@ -19,6 +19,7 @@ export function makeSky(lighting: ReturnType<typeof lightingUniforms>) {
       void main() {
         vDir = position;
         gl_Position = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.);
+        gl_Position.z = gl_Position.w;
       }
     `,
     fragmentShader: `
@@ -74,6 +75,9 @@ export function makeSky(lighting: ReturnType<typeof lightingUniforms>) {
           + climate.w*shaftBlackout()*vec3(.085,.108,.146)*(.65+.45*clouds+.2*above);
         float bay=smoothstep(563.,596.,-cameraPosition.z)*(1.-smoothstep(789.,815.,-cameraPosition.z));
         sky=mix(sky,millSky(dir.y),bay);
+        if(cameraPosition.z < -850.)
+          sky=mix(sky,mix(vec3(.006,.026,.043),vec3(.034,.12,.166),smoothstep(-.7,.12,dir.y)),
+            climate.y*(1.-smoothstep(.0,.28,dir.y)));
         sky += distantBolt(dir,clouds);
         // Наверху квантуем так же, как бетон: без контура на границе тумана.
         float levels = mix(47.,46.,climate.x);

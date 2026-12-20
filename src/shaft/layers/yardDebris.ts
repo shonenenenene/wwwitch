@@ -1,3 +1,4 @@
+import { tubeFinish,tubeGeometry } from './discardedTubes.ts'
 import { printedLitterFinish,printedLitterGeometry } from './printedLitter.ts'
 import { clearDebrisSite,garageScrapSurface } from './garageLitter.ts'
 import { Color,DynamicDrawUsage,InstancedBufferAttribute,InstancedMesh,Mesh,Object3D,type Material } from 'three'
@@ -43,19 +44,26 @@ for(const [i,[cx,cz]] of anchors.entries()){
     showpieces.push({x,z,kind:i%6===5?4:9,tile:i%6===5?-1:19+(i%5)});break
   }
 }
-export const groundPieces=[...oldPieces,...printed,...showpieces]
+// Negative tile IDs keep the tube prints separate from the photographic atlas.
+const tubes=[
+  [17.33,-1.63,0],[20.1,-2.1,1],[31.9,4.4,0],[24.6,7.36,2],
+  [21.6,6.42,1],[29.19,-6.62,2],[18.6,-1.26,0],
+].map(([x,z,label])=>({x,z,kind:11,tile:-2-label}))
+export const groundPieces=[...oldPieces,...printed,...showpieces,...tubes]
 export const debrisCount=groundPieces.length
 export function yardDebris(parent:Mesh,material:Material,photo:Material,rig:ReturnType<typeof yardBroomRuntime>,base:number){
   const pose=new Object3D(),finish=printedLitterFinish(material)
-  const batches=[3,4,5,6,7,8,9,10].map(kind=>{
+  const batches=[3,4,5,6,7,8,9,10,11].map(kind=>{
     const pieces=groundPieces.map((piece,id)=>({...piece,id})).filter(p=>p.kind===kind)
-    const geo=kind>=6?packageGeometry(kind):printedLitterGeometry(kind)
-    if(kind>=6)geo.setAttribute('brandTile',new InstancedBufferAttribute(Float32Array.from(pieces,p=>p.tile),1))
-    const mesh=new InstancedMesh(geo,kind>=6?photo:finish,pieces.length)
+    const tube=kind===11
+    const geo=tube?tubeGeometry():kind>=6?packageGeometry(kind):printedLitterGeometry(kind)
+    if(tube)geo.setAttribute('tubePrint',new InstancedBufferAttribute(Float32Array.from(pieces,p=>-2-p.tile),1))
+    else if(kind>=6)geo.setAttribute('brandTile',new InstancedBufferAttribute(Float32Array.from(pieces,p=>p.tile),1))
+    const mesh=new InstancedMesh(geo,tube?tubeFinish(material):kind>=6?photo:finish,pieces.length)
     const tints=[0xf2eee6,0xe6e1d8,0xe9e5db,0xf4f1eb]
     pieces.forEach(({id},i)=>mesh.setColorAt(i,new Color(tints[(id*7+i)%tints.length])))
     mesh.instanceMatrix.setUsage(DynamicDrawUsage)
-    mesh.name=['Candy paper | Bobs','Milk tins | condensed','Cartons | L&M','Wrappers','Printed folding cartons','Moulded food trays','Drink cans','PET | LifeLine'][kind-3]
+    mesh.name=['Candy paper | Bobs','Milk tins | condensed','Cartons | L&M','Wrappers','Printed folding cartons','Moulded food trays','Drink cans','PET | LifeLine','Crimped tubes | La Roche-Posay, mint, adhesive'][kind-3]
     mesh.userData.kind=kind;mesh.frustumCulled=false;parent.add(mesh)
     return {kind,mesh,pieces,resting:new Uint8Array(pieces.length)}
   })
@@ -67,15 +75,18 @@ export function yardDebris(parent:Mesh,material:Material,photo:Material,rig:Retu
       let changed=false
       for(let i=0;i<pieces.length;i++){
         const {id,x,z,tile}=pieces[i],heavy=kind===4||kind===9
-        const d=rig.slot(base+id,-1,x,z,true,still,heavy,heavy?.049:kind===5||kind===7||kind===8?.045:.026)
+        const dims=tile>=0?packageSizes[tile]:null
+        const height=dims?dims[1]:kind===11?.044:kind===4?.081:kind===3?.021:.03
+        const radius=dims?Math.min(.105,Math.hypot(dims[0],dims[2])*.43):.063
+        const d=rig.slot(base+id,-1,x,z,true,still,heavy,heavy?.049:kind===5||kind===7||kind===8?.045:.026,height,radius)
         if(!rig.placed(base+id) && d.amount && resting[i])continue
         resting[i]=rig.placed(base+id)?0:d.amount
-        const scale=d.amount*(.99+.12*Math.cos(id*4)),dims=tile>=0?packageSizes[tile]:null
+        const scale=d.amount*(.99+.12*Math.cos(id*4))
         const upright=kind===9&&i%4===1?Math.max(0,1-Math.hypot(d.x,d.z)*7):0
         const tilt=-Math.PI*.5*upright*upright*(3-2*upright)
         const lift=dims?dims[2]*scale*.506*Math.abs(Math.sin(tilt)):0
         pose.position.set(x+d.x,lift+(rig.placed(base+id)?d.lift:starterHeight(x,z)-deckHeight)+(d.falling?0:garageScrapSurface(x+d.x,z+d.z)),z+d.z)
-        pose.rotation.set(d.flip+tilt,id*2.39+d.turn,0,'YXZ')
+        pose.rotation.set(d.flip+tilt,(kind===11?(i-2)*.79:id*2.39)+d.turn,0,'YXZ')
         if(dims)pose.scale.set(dims[0]*scale,dims[1]*scale,dims[2]*scale)
         else pose.scale.setScalar(scale)
         pose.updateMatrix();mesh.setMatrixAt(i,pose.matrix);changed=true

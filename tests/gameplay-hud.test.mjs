@@ -8,7 +8,7 @@ const hudStyles = readFileSync(new URL('../src/App.module.css', import.meta.url)
 test('gameplay omits the keyboard legend while retaining movement and contextual UI', () => {
   assert.doesNotMatch(app, /WASD · Движение|s\.hints/)
   assert.doesNotMatch(hudStyles, /\.hints\b/)
-  assert.match(app, /<Controls input=\{input\} touch=\{touch\}/)
+  assert.match(app, /<Controls input=\{input\} touch=\{touch && !inCurrent\}/)
   assert.match(app, /className=\{holdingBroom \|\| item==='rolling' \? s\.equipmentControls : s\.interact\}/)
   assert.match(hudStyles, /\.equipmentControls\s*\{[^}]*left:\s*var\(--control-left\)/s)
   assert.match(hudStyles, /\.equipmentControls button\s*\{[^}]*background:\s*transparent/s)

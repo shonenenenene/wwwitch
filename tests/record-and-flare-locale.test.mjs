@@ -12,12 +12,10 @@ test('only missing fields are localized; sleeve names and casing remain exactly 
 })
 test('pickup, replenishment, empty bag and approaching shadow use the current language and input',()=>{
   for(const [ru,en] of [
-    ['E · Взять 9 светочей','E · Take 9 flares'],
+    ['E · Взять сумку со светочами','E · Take flare bag'],
     ['Сумка со светочами позади','The flare bag is behind you'],
     ['Справа на столе · сумка со светочами','Flare bag on the table to your right'],
     ['E · Подобрать светоч','E · Pick up flare'],
-    ['E · Пополнить до 9 · осталось пополнений — 2','E · Restock to 9 · refills left: 2'],
-    ['Сумка пуста','The bag is empty'],
     ['ЛКМ · Бросьте светоч сквозь тень','LMB · Throw a flare through the shadow'],
     ['',''],
   ]){

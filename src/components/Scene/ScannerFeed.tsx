@@ -27,7 +27,7 @@ export function ScannerFeed({node,player,quest,gear,reduced,inputMode}:{
     const s=-camera.position.z
     const layer=player.liftProgress===0&&s<=lift.center?0:layerAt(s,camera.position.y,camera.position.x)
     const aim={yaw:camera.rotation.y,pitch:camera.rotation.x}
-    const near=layer===1 && gear.prompt.startsWith('E ·') ? 'flareBag' : aimedQuestYardAction(quest,player,aim,inputMode.current)
+    const near=layer===1 && (gear.equipped || gear.prompt.startsWith('E ·')) ? 'flareBag' : aimedQuestYardAction(quest,player,aim,inputMode.current)
     const frame=pickScanTarget(camera,size.width,size.height,player,layer,quest.phase,near,quest.treeSeen)
     if(!frame){
       if(near || reduced || ++loss.current>2)el.hidden=true

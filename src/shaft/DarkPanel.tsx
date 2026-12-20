@@ -5,7 +5,7 @@ import { localizedFlareHint } from './flareHint'
 import s from '../App.module.css'
 
 export type DarkInput = {take:boolean, ignite:boolean, holding:boolean, release:boolean, cancel:boolean}
-export type DarkHud = {prompt:string, equipped:boolean, hasFlare:boolean, lit:boolean, igniting:boolean, canTake:boolean, remaining:number, charge:number}
+export type DarkHud = {prompt:string, equipped:boolean, hasFlare:boolean, lit:boolean, igniting:boolean, canTake:boolean, charge:number}
 
 export function DarkPanel({state,input,touch,blowerControls}:{state:DarkHud,input:DarkInput,touch:boolean,blowerControls?:ReactNode}){
   const language=useLanguage()

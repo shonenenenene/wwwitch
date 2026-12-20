@@ -79,9 +79,26 @@ const poolFragment = `
     #include <colorspace_fragment>
   }
 `
-function flarePlane(w:number,h:number,vertexShader:string){
+// Light escapes between the metal ribs. Fade the long rays with the local mist.
+const beamFragment = `
+  uniform float power, mist;
+  varying vec2 q;
+  void main(){
+    float r=length(q);
+    float a=atan(q.y,q.x);
+    float radial=exp(-r*3.3)*(1.-smoothstep(.48,.99,r));
+    float lobe=pow(max(0.,cos(8.*a+.32)),4.);
+    float streak=pow(max(0.,cos(16.*a-.54)),12.);
+    float shade=1.-smoothstep(.42,.85,abs(q.y)/max(r,.001));
+    float corona=exp(-r*r*50.)*.44+exp(-r*21.);
+    float beams=mist*radial*shade*(.21+.53*lobe+.12*streak);
+    gl_FragColor=vec4(vec3(1.,.57,.26),power*(corona+beams));
+    #include <colorspace_fragment>
+  }
+`
+function flarePlane(w:number,h:number,vertexShader:string,fragmentShader=poolFragment){
   return new Mesh(new PlaneGeometry(w,h),new ShaderMaterial({
-    transparent:true,depthWrite:false,blending:AdditiveBlending,uniforms:{power:{value:0}},vertexShader,fragmentShader:poolFragment,
+    transparent:true,depthWrite:false,blending:AdditiveBlending,uniforms:{power:{value:0},mist:{value:0}},vertexShader,fragmentShader,
   }))
 }
 
@@ -96,16 +113,18 @@ export function mountTowerLantern(parent:Group, site:Site, finish?:Material){
   panes.attach(root,glass); root.children.at(-1)!.name='Smoked glass'
   const filament=new Mesh(new SphereGeometry(.071,10,7),new MeshBasicMaterial({color:0xffe6da,toneMapped:false}))
   filament.scale.y=1.53;filament.position.set(-.165,1.17,0);filament.name='Lamp filament'
-  const halo=flarePlane(1.7,1.79,centerVertex);halo.position.copy(filament.position);halo.renderOrder=3;halo.name='Lamp haze bloom'
+  const halo=flarePlane(5.8,5.8,centerVertex,beamFragment);halo.position.copy(filament.position);halo.renderOrder=3;halo.name='Lamp haze bloom'
   const spill=flarePlane(5.5,5.5,floorVertex);spill.rotation.x=-Math.PI/2;spill.position.set(-.165,.028,0);spill.renderOrder=1;spill.name='Central lantern light on floor'
   root.add(filament,halo,spill)
-  function update(time:number,reduced:boolean,on:boolean){
+  function update(time:number,reduced:boolean,on:boolean,voltage=1,mist=.16){
     filament.visible=halo.visible=spill.visible=on
     glass.opacity=on?.42:.23
     if(!on)return
     const light=reduced ? 1 : .97+.024*Math.sin(time*5.2)+.016*Math.sin(time*8.15)
-    halo.material.uniforms.power.value=light*.34
-    spill.material.uniforms.power.value=light*.32
+    filament.material.color.setScalar(.05+.95*voltage)
+    halo.material.uniforms.power.value=light*.67*voltage
+    halo.material.uniforms.mist.value=mist
+    spill.material.uniforms.power.value=light*.54*voltage
   }
   update(0,true,false)
   return {root,update}

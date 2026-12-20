@@ -22,7 +22,7 @@ test('Упав с площадки, игрок возвращается без �
   const p = spawn(2)
   const keys = { ...neutral(), side: 1, pitch: -.3 }
   assert.ok(move(p, keys, 480))
-  assert.deepEqual(p, spawn(2))
+  assert.deepEqual(p, spawn(1))
   assert.equal(keys.pitch, 0)
 })
 

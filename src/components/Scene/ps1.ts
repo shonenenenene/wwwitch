@@ -1,3 +1,4 @@
+import { dollLampSite,lanternSite } from '../../shaft/serviceWalk.ts'
 import { maxLights } from '../../shaft/darkGear.ts'
 import { Vector4, NearestFilter, type Material, type Texture } from 'three'
 import { overcastGLSL, weatherMap } from './overcast.ts'
@@ -10,7 +11,7 @@ export type PS1MaterialOptions = {
 
 export function lightingUniforms() {
   return {
-    climate: { value: new Vector4(1, 0, 0, 0) }, seconds: { value: 0 }, yardVoltage:{value:1}, homeLight:{value:1},
+    climate: { value: new Vector4(1, 0, 0, 0) }, seconds: { value: 0 }, apronPower:{value:0}, yardVoltage:{value:1}, homeLight:{value:1},
     overcast: { value: weatherMap() },
     arc:{value:new Vector4(0,0,0,0)},
     lamps:{value:Array.from({length:maxLights},()=>new Vector4(0,0,0,0))}, lampCount:{value:0},
@@ -38,7 +39,7 @@ export function applyPS1Material(material: Material, options: PS1MaterialOptions
          vShaft = (modelMatrix * shaftVertex).xyz;`,
       )
       shader.fragmentShader = `uniform vec4 climate;
-        uniform float seconds;
+        uniform float seconds,apronPower;
         uniform vec4 flare;
         varying vec3 vShaft;
         ${shaftMist}
@@ -120,15 +121,15 @@ export const kitLighting = `
     if(r2>=extent) return vec3(0.);
     vec3 L=delta*inversesqrt(max(.002,r2));
     float face=max(0.,dot(n,L));
-    float fade=(1.-smoothstep(extent*.14,extent,r2))/(1.+.054*r2);
+    float fade=(1.-smoothstep(extent*.14,extent,r2))/(1.+.044*r2);
     float ember=source.w*fade*(.49+.51*face);
     float sheen=max(0.,dot(reflect(ray,n),L));
     sheen*=sheen; sheen*=sheen; sheen*=sheen;
     // Белый свет близкого ядра выявляет фактуру. Вдали остаётся красный ореол.
-    float white=1.-smoothstep(.2,29.,r2);
-    vec3 hue=mix(vec3(1.74,.22,.11),vec3(1.79,1.42,1.22),white*white);
-    vec3 hot=vec3(.11,.009,.005)+vec3(.03,.085,.081)*white;
-    return (hue*rgb+hot+vec3(.49,.39,.34)*sheen)*ember;
+    float white=1.-smoothstep(.14,14.,r2);
+    vec3 hue=mix(vec3(1.74,.22,.11),vec3(1.67,.88,.61),white*white);
+    vec3 hot=vec3(.11,.009,.005)+vec3(.03,.052,.045)*white;
+    return (hue*rgb+hot+vec3(.34,.18,.11)*sheen)*ember;
   }
   vec3 darkKitLight(vec3 rgb, vec3 point, vec3 ray, float dist) {
     if((flare.w+arc.w<=0. && lampCount==0) || dist>120.) return vec3(0.);
@@ -149,10 +150,10 @@ export const kitLighting = `
         light+=vec3(.55,.78,1.)*arc.w*falloff*((rgb+.15)*(.56+.44*face)+.28*wet);
       }
     }
-    if(flare.w>0.) light+=fireLight(rgb,point,ray,n,flare,121.);
+    if(flare.w>0.) light+=fireLight(rgb,point,ray,n,flare,182.);
     for(int i=0;i<${maxLights};i++){
       if(i>=lampCount)break;
-      light+=fireLight(rgb,point,ray,n,lamps[i],225.);
+      light+=fireLight(rgb,point,ray,n,lamps[i],289.);
     }
     // Плавное плечо при перекрытии нескольких огней.
     float peak=max(light.r,max(light.g,light.b));
@@ -213,7 +214,7 @@ const atmosphere = `
     vec3 tint = garden * mix(vec3(.58,.65,.58),vec3(1.23,1.24,1.06), lit*patio+.27*(1.-patio))
               + night * vec3(.51,.542,.55) * (1. - shade*.58 + flash*1.55)
               + wet * vec3(.21,.56,.72) * (.44+.4*pool+.4*(1.-deep))
-              + day * mix(vec3(.76,.86,.92), vec3(1.67,1.56,1.24), shade);
+              + day * mix(vec3(.69,.77,.82), vec3(1.21,1.19,1.08), shade);
     vec3 shaded = rgb * mix(tint, vec3(1.), signal*.9);
     // У подножия стен свет гаснет. У воды по ним идут слабые блики.
     float ao = clamp((p.y+.2)*.7,.0,1.);
@@ -227,7 +228,7 @@ const atmosphere = `
     float cloud = smoothstep(288.,342.,-p.z)*(1.-smoothstep(454.,469.,-p.z));
     float rain = night*cloud*smoothstep(.03,.24,-dir.y);
     float dawnWet = day*dawnDeckSlick(p,dir)*(.16+.53*dawnPuddles(p,hollow));
-    shaded += vec3(.71,.81,.82)*sheen*(dawnWet+rain*(.07+.15*puddles+.42*flash));
+    shaded += vec3(.45,.54,.58)*sheen*(dawnWet+rain*(.07+.15*puddles+.42*flash));
     float opening = openShaft();
     // Сохраняем контрастные маркеры. Вне полосы аварийных ламп виден
     // только силуэт — на светочувствительной плёнке красный проявляет бетон.
@@ -236,11 +237,16 @@ const atmosphere = `
     shaded *= 1. - darkness * (1.-.78*flash);
     shaded *= 1. - night*opening*.57*smoothstep(22.,88.,dist);
     float altitude=smoothstep(-34.,6.,cameraPosition.y)*smoothstep(790.,819.,-cameraPosition.z);
-    float haze = max(dist - 3., 0.) * (night*mix(.029,.023,opening) + wet*.018 + day*.009)
+    float haze = max(dist - 3., 0.) * (night*mix(.029,.023,opening) + wet*.018 + day*.0105)
                + depth * (.036+.056*day)*(1.-.78*altitude);
     if (garden > 0.) {
       haze += garden * gardenDensity(p,dir,dist);
       float light = gardenLight(p);
+      vec3 dl=p-vec3(${dollLampSite.x},${dollLampSite.y+1.29},${dollLampSite.z});
+      vec3 post=p-vec3(${lanternSite.x},${lanternSite.y+1.17},${lanternSite.z});
+      float zone=(1.-smoothstep(9.,16.,length(post.xz)))*(1.-smoothstep(1.,5.,post.y));
+      shaded*=1.-zone*(.74-.17*apronPower);
+      shaded+=apronPower*(rgb+.065)*(vec3(1.85,.62,.14)/(1.+dot(dl,dl)*1.72)+vec3(1.8,1.18,.78)/(1.+dot(post,post)*.66))*zone;
       shaded += garden * (1.-signal) * light * (rgb*.46 + vec3(.063,.074,.058));
     }
     // Из полутьмы выступают только верхние плоскости близких опор.
@@ -252,14 +258,21 @@ const atmosphere = `
     vec3 mist = garden * gardenHorizon(dir,glow)
               + night * (1.-.31*smoothstep(34.,56.,-cameraPosition.z)) * mix(vec3(.026,.034,.047) + vec3(.19,.21,.23)*glow + flash*.56, shaftHorizon(dir,glow), opening)
               + wet * mix(vec3(.026,.139,.21),vec3(.41,.78,.96),top*top)
-              + day * mix(vec3(.74,.82,.83),vec3(1.,.975,.88),glow+.2);
+              + day * mix(vec3(.62,.711,.74),vec3(.88,.855,.78),min(1.,glow+.16));
     // Лучи под единым углом на ближнем и дальнем планах.
     float axis = (dir.x - .6*dir.y)/(abs(dir.z)+.32);
     float shafts = .48 + .26*sin(axis*78.+sin(axis*36.)) + .08*cos(axis*270.) + .18*sin(axis*21.);
     float base = smoothstep(.1,.77,dir.y);
-    vec3 veil = glow*(.09+.23*shafts)*vec3(1.,.89,.59)*day
+    vec3 veil = glow*(.052+.148*shafts)*vec3(1.,.89,.59)*day
               + vec3(.28,.77,1.)*wet*shafts*(.14*base+.03);
     vec3 ambient = mix(shaded, mist, f) + veil*smoothstep(.8,13.,dist);
+    // Below the outfall the drowned footings disappear before their lower ends.
+    if(wet>.0 && -cameraPosition.z>850.){
+      float sink=max(0.,-38.-vShaft.y);
+      float murk=1.-exp(-.062*max(0.,dist-6.)-.097*max(0.,sink-4.));
+      vec3 deepWater=mix(vec3(.006,.026,.043),vec3(.034,.12,.166),smoothstep(-.7,.12,dir.y));
+      ambient=mix(ambient,deepWater,murk*wet*(1.-smoothstep(-38.,-31.,vShaft.y)));
+    }
     gl_FragColor.rgb = ambient*(1.-sealed) + lamp + shaftStormLight(rgb,vShaft,dist,flash)*sealed;
   }
 `

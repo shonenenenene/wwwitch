@@ -60,8 +60,7 @@ const nodes: Node[] = [
   ...blackNodes(lift.bottom),
   // The pressurised horizontal intake widens before the transparent rising main.
   [535, 0, -70, tubeDiameter, 'wall'], [574, 0, -70, tubeDiameter, 'wall'],
-  [598, 0, -64, tubeDiameter, 'wall'], [643, 4, -48, tubeDiameter, 'wall'],
-  [699, -4, -29, tubeDiameter, 'wall'], [756, 2, -8, tubeDiameter, 'wall'],
+  [596, 0, -64, tubeDiameter, 'wall'], [796, 0, 5, tubeDiameter, 'wall'],
   [800, 0, 6, tubeDiameter, 'wall'], [810, 0, 7, tubeDiameter, 'wall'],
   [waterfall.lip, 0, waterLevel + waterfall.height - 1.7, tubeDiameter, 'free'],
   [waterfall.impact, 0, waterLevel - 1.7, 16, 'free'],

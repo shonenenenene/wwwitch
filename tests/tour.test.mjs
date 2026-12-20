@@ -2,8 +2,8 @@ import { homeZ } from '../src/shaft/starter.ts'
 import assert from 'node:assert/strict'
 import { starterFloor } from '../src/shaft/starter.ts'
 import test from 'node:test'
-import { advanceTour, tourPressTime, tourView, duration, usesTourCamera } from '../src/shaft/tour.ts'
-import { presses, pressMotion } from '../src/shaft/presses.ts'
+import { advanceTour, tourCircuitTime, tourView, duration, usesTourCamera } from '../src/shaft/tour.ts'
+import { rails, pulsePhase } from '../src/shaft/circuitPulses.ts'
 import { end, lift, depthAt, routeAt } from '../src/shaft/route.ts'
 
 test('Pause, sheet, hidden tab, end and restart', () => {
@@ -35,17 +35,17 @@ test('The camera crosses the intake, outlet, plunge and stair pool and stays ins
   assert.equal(passes, 4)
 })
 
-test('Автотур без остановок следует через трубу и поворачивается к прессам',()=>{
+test('Автотур без остановок следует через трубу и показывает бюст и микросхему',()=>{
   const offset=duration-60
   for(let t=27;t<48;t+=.1)assert.ok(tourView(offset+t+.1).s>tourView(offset+t).s)
-  const left=tourView(offset+36.35)
-  assert.ok(left.yaw>1 && left.pitch<-.4)
+  const right=tourView(offset+36.35)
+  assert.ok(right.yaw < -1 && right.pitch>0)
   for(const [i,t] of [33,39.8].entries()){
-    const {s,x}=presses[i],side=-Math.sign(x)
+    const {s,x}=rails[i],side=-Math.sign(x)
     const view=tourView(offset+t)
     assert.ok(Math.abs(view.s-s)<6 && view.yaw*side>.75)
-    const impact=tourPressTime(offset+t)
-    assert.ok(pressMotion(impact-1.99,presses[i]).lift>.94)
-    assert.ok(pressMotion(impact+.04,presses[i]).lift<.001)
+    const impact=tourCircuitTime(offset+t)
+    assert.ok(pulsePhase(impact-.01,rails[i]).age>13)
+    assert.ok(pulsePhase(impact+.04,rails[i]).age<.05)
   }
 })

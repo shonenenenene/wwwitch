@@ -14,7 +14,8 @@ const sides=[-1,1]
 // behind the first. The opening frames the break in the clouds from the deck.
 function aperture({stone,metal}:Kit,x:number,y:number,s:number,r:number,w:number,d:number){
   const pt=(a:number,radius:number,depth:number):XYZ=>[
-    x+radius*Math.cos(a),y+radius*Math.sin(a),depth-s,
+    x+radius*Math.cos(a)*Math.cos(.22)+depth*Math.sin(.22),y+radius*Math.sin(a),
+    depth*Math.cos(.22)-s-radius*Math.cos(a)*Math.sin(.22),
   ]
   for(let i=0;i<64;i++){
     const a=i*tau/64,b=a+tau/64
@@ -36,7 +37,17 @@ function stairway({stone,metal}:Pick<Kit,'stone'|'metal'>){
   // The collision slope passes through the middle of each tread, keeping the view steady.
   // Submerged foundation ties the first tread into the spill basin.
   const bottom=routeAt(exit),landing=routeAt(stairTop)
-  stone.box(0,bottom.y-6.02,-(stairTop+exit)/2,bottom.width,12,stairTop-exit,steel)
+  stone.box(0,bottom.y-48.02,-(stairTop+exit)/2,bottom.width,96,stairTop-exit,steel)
+  // Extend the stair supports into the dark water beneath the landing.
+  for(const s of [874,880]){
+    const {width,y}=routeAt(s)
+    stone.box(0,y-.26,-s,width,.45,.72,0x596568)
+    for(const side of sides){
+      const x=side*(width*.5-.48)
+      stone.box(x,y-48,-s,.52,95.7,.67,0x424e52)
+      metal.beam([x,y-3.8,-s],[x*.48,y-.34,-s],.12,steel)
+    }
+  }
   const approach=(s:number,side:number,h:number):XYZ=>{
     const floor=routeAt(s)
     return [side*(floor.width*.5-.08),floor.y+h,-s]
@@ -118,13 +129,13 @@ function promenade({stone,metal,white}:Kit){
 export function skyline(kit:Kit,monuments=kit.stone){
   const {stone,metal}=kit
   promenade(kit)
-  aperture(kit,14,-4,1032,28,3.5,2.45)
-  aperture(kit,14,-4,1041,27.5,1.4,.74)
+  aperture(kit,14,-2,1032,32,3.8,2.45)
+  aperture(kit,12,-2,1041,31.5,1.4,.74)
   for(const side of sides){
     const x=14+side*16
-    stone.box(x,-59,-1032,5,69,6.85,lime)
-    stone.box(x,-26.1,-1032,5.75,1,7.05,steel)
-    metal.box(x,-25.5,-1032,5.81,.28,7.07,paint)
+    stone.box(x,-59,-1032-side*3.49,5,69,6.85,lime)
+    stone.box(x,-26.1,-1032-side*3.49,5.75,1,7.05,steel)
+    metal.box(x,-25.5,-1032-side*3.49,5.81,.28,7.07,paint)
   }
   // Four distinct civic silhouettes, with a continuous slice of dawn between them.
   // The actual stair, promenade and sun aperture stay part of the original route.

@@ -8,7 +8,7 @@ export const duration = 60 + extraDescent
 export const liftStart = 5.6
 const liftEnd = liftStart + lift.seconds
 // The first ram hits when the tour looks into the first bay.
-export const tourPressTime = (time:number)=>time-(33+extraDescent)
+export const tourCircuitTime = (time:number)=>time-(33+extraDescent)
 
 export function usesTourCamera(mode: Mode, source: 'play' | 'tour') {
   return mode === 'tour' || (mode === 'finish' && source === 'tour')
@@ -21,12 +21,12 @@ const keys = [
   [liftStart + lift.seconds * .49, lift.center, -.22, 0], [liftEnd, lift.center, -.05, 0],
   ...[
   [9.9, 37, .04, 0], [12.4, 126, .36, -.22], [14.9, 214, .18, .16],
-  [18, 336, .09, 0], [22, 474, .08, 0], [23.3, 500, -.08, 0],
+  [18, 336, .09, 0], [22, 474, -.29, 0], [23.3, 500, -.44, 0],
   [23.9, drain, -.52, 0], [24.8, 515, -1.02, .04],
   [25.6, 525, -.48, .01], [26.4, 535, .11, 0],
-  [29.5, 587, .23, 0], [31.3, 612, .13, -.83], [33, 642, -.13, -1.55],
-  [34.4, 664, .09, -.38], [36.35, 694, -.54, 1.22], [38, 720, .13, -.37],
-  [39.8, 743, -.19, -1.35], [41.8, 789, .32, 0],
+  [29.5, 587, .23, 0], [31.3, 612, .04, .39], [33, 642, -.51, 1.18],
+  [34.4, 664, .09, -.38], [36.35, 694, .09, -1.22], [38, 720, .13, -.45],
+  [39.8, 743, -.42, 1.13], [41.8, 789, .32, 0],
   [43.3, waterfall.lip, -.21, 0], [44.8, 839.5, -.8, -.06],
   [46.4, waterfall.impact, -.72, 0], [47, waterfall.pool, .13, 0],
   [48.5, exit, .33, 0], [51, 905, .20, .35], [54, 934, .29, -.48],

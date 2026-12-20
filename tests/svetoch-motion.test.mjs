@@ -21,7 +21,7 @@ function setup(t,aspect=16/9){
   function frame(dt=1/60,input={},reduced=false){
     camera.position.set(p.x,p.y+1.7,p.z)
     camera.updateMatrixWorld()
-    stepDarkGear(g,dt,p,input)
+    stepDarkGear(g,dt,p,input,false,undefined,0,null,g.hasBlower)
     v.update(camera,dt,g,reduced)
   }
   return {v,p,g,hand,ground,tip,camera,frame,lights}
@@ -43,8 +43,8 @@ test('В раскрывающихся дверях видны только су�
   v.update(camera,.02,null,false,0,true)
   const names=[]
   v.root.traverseVisible(o=>{if(o.geometry)names.push(o.parent.name)})
-  assert.deepEqual(names.sort(),['ShaftBag','ShaftBarrier'])
-  assert.equal(v.root.getObjectByName('ShaftBarrier').rotation.z,0)
+  assert.deepEqual(names.sort(),['ShaftBag'])
+  assert.equal(v.root.getObjectByName('ShaftBarrier'),undefined)
   assert.equal(lights.flare.value.w,0)
   v.update(camera,.02,null,false)
   assert.ok(!v.root.visible)
@@ -121,10 +121,9 @@ test('Уже горящий светоч поднимается из-за кра
   frame(.01,{take:true})
   frame(.01,{ignite:true})
   for(let i=0;i<60;i++)frame()
-  g.remaining=1
   frame(.01,{release:true})
   for(let i=0;i<90;i++)frame()
-  assert.ok(!g.hasFlare && g.lights[0].rest)
+  assert.ok(g.hasFlare && !g.lit && g.lights[0].rest)
   frame(.01,{take:true})
   assert.ok(g.lit && !g.ignited && tip().y<-1)
   frame(.1)
@@ -174,7 +173,7 @@ test('Упавший на край столешницы огонь не пров
   assert.ok(Math.abs(g.lights[0].y-lift.bottom-.84-.035)<.001)
 })
 
-test('В автотуре створ поднимается перед камерой без появления манипулятора',t=>{
+test('В автотуре видна сумка без появления манипулятора',t=>{
   const {v,camera,lights}=setup(t)
   const gate=v.root.getObjectByName('ShaftBarrier')
   const bag=v.root.getObjectByName('ShaftBag')
@@ -182,8 +181,7 @@ test('В автотуре створ поднимается перед каме�
     camera.position.z=-s
     v.update(camera,.016,null,false,0,true,true)
     assert.equal(bag.visible,s<63)
-    assert.equal(gate.visible,s<80)
-    assert.equal(gate.rotation.z,s<42 ? 0 : s<47 ? Math.PI/4 : Math.PI/2)
+    assert.equal(gate,undefined)
     assert.equal(lights.flare.value.w,0)
   }
 })
@@ -224,4 +222,22 @@ test('Камера мягко кивает, совпадает с прицело
   assert.ok(throwSway(g).pitch<0)
   frame(.25)
   assert.deepEqual(throwSway(g),{pitch:0,roll:0})
+})
+
+test('The one-handed strike passes fully outside the frame and smoothly returns',t=>{
+  for(const aspect of [16/9,390/844]){
+    const {g,frame,tip}=setup(t,aspect)
+    g.hasBlower=true
+    frame(.01,{take:true})
+    for(let i=0;i<36;i++)frame()
+    frame(.01,{ignite:true})
+    let outside=false,returning=false
+    for(let i=0;i<65;i++){
+      frame()
+      const v=tip()
+      if(g.struck)outside=Math.abs(v.x)>1 || v.y< -1
+      if(g.lit && v.x> -1 && v.y> -1)returning=true
+    }
+    assert.ok(outside && returning && Math.abs(tip().x)<1)
+  }
 })

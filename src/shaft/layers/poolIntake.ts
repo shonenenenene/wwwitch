@@ -23,6 +23,7 @@ function catchBasin(m:Batch){
   const pt=(a:number,r:number,y:number):XYZ=>[Math.cos(a)*r,y,-525+Math.sin(a)*r]
   for(let i=0;i<56;i++){
     const a=tau*i/56,b=tau*(i+1)/56
+    if(Math.abs(Math.cos((a+b)*.5))<.32 && Math.sin(a)>0)continue
     const water=-38
     m.quad(pt(a,spillRadius,water+.52),pt(b,spillRadius,water+.52),pt(b,spillRadius,water-5),pt(a,spillRadius,water-5),i%7===0?0x303b43:0x27343e)
     m.quad(pt(a,spillRadius,water+.52),pt(a,spillRadius+.79,water+.58),pt(b,spillRadius+.79,water+.58),pt(b,spillRadius,water+.52),i%6===0?0x49545b:0x39464d)

@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { MeshBasicMaterial, PerspectiveCamera, Vector3 } from 'three'
+import { upperTransfer } from "../src/shaft/layers/upperTransfer.ts"
+import { DoubleSide, Group, Raycaster, MeshBasicMaterial, PerspectiveCamera, Vector3 } from 'three'
 import { Batch } from '../src/shaft/batch.ts'
 import { deckHeight } from '../src/shaft/starter.ts'
 import { yardWind } from '../src/shaft/layers/yardWind.ts'
@@ -35,8 +36,8 @@ test('after arc arrival the camera settles closer on the actual trailer and hold
     const wide=gridRestoreView(true,false,aspect,0)
     const begin=gridRestoreView(true,false,aspect,2.8)
     const move=gridRestoreView(true,false,aspect,3.06)
-    const end=gridRestoreView(true,false,aspect,4.0)
-    const later=gridRestoreView(true,false,aspect,4.35)
+    const end=gridRestoreView(true,false,aspect,4.65)
+    const later=gridRestoreView(true,false,aspect,5.25)
     assert.deepEqual(begin,wide)
     assert.notDeepEqual(move,end)
     assert.deepEqual(end,later)
@@ -100,10 +101,10 @@ test('restoration camera is still easing in while the lights rise and stops befo
   const aspect=16/9
   const sceneAt=age=>gridRestoreView(true,false,aspect,age)
   const point=age=>new Vector3(...sceneAt(age).eye)
-  const total=point(0).distanceTo(point(4.5))
+  const total=point(0).distanceTo(point(5.3))
   assert.ok(point(3.35).distanceTo(point(0))<total*.68,'no snap to the close-up')
-  assert.ok(point(3.55).distanceTo(point(4.5))>total*.08,'camera still easing towards the trailer')
-  assert.ok(point(3.95).distanceTo(point(4.5))<total*.01,'land on the facade before its second flicker')
+  assert.ok(point(3.55).distanceTo(point(5.3))>total*.08,'camera still easing towards the trailer')
+  assert.ok(point(4.59).distanceTo(point(5.3))<total*.01,'settle on the facade before the cut')
 })
 
 test('restoration eases into the wide shot before the arc reaches the gantry',async()=>{
@@ -113,4 +114,26 @@ test('restoration eases into the wide shot before the arc reaches the gantry',as
   assert.deepEqual(gridReturn(.265,duration,false),{picture:'trailer',shade:1})
   assert.ok(gridReturn(.42,duration,false).shade>0 && gridReturn(.42,duration,false).shade<1)
   assert.deepEqual(gridReturn(.60,duration,false),{picture:'trailer',shade:0})
+})
+
+test('The restoration camera and near plane clear the arch in landscape and portrait',()=>{
+  const geometry=new Batch(),group=new Group()
+  upperTransfer({stone:geometry,metal:geometry})
+  geometry.attach(group,new MeshBasicMaterial({side:DoubleSide}))
+  group.updateMatrixWorld(true)
+  const ray=new Raycaster()
+  for(const aspect of [.41,390/844,.56,1,1.22,16/9,2.2]){
+    let previous=new Vector3(...gridRestoreView(true,false,aspect,0).eye)
+    for(let i=1;i<=180;i++){
+      const eye=new Vector3(...gridRestoreView(true,false,aspect,2.8+i/90).eye)
+      if(eye.equals(previous))continue
+      ray.ray.direction.subVectors(eye,previous).normalize()
+      ray.far=eye.distanceTo(previous)+.16
+      for(const x of [-.14,0,.14])for(const y of [-.14,0,.14]){
+        ray.ray.origin.set(previous.x+x,previous.y+y,previous.z)
+        assert.equal(ray.intersectObject(group).length,0,[aspect,...eye.toArray()].join(','))
+      }
+      previous=eye
+    }
+  }
 })

@@ -1,25 +1,19 @@
+import { DossierPortrait } from '../DossierPortrait'
 import type { RefObject } from 'react'
 import { pick, useLanguage } from '../i18n'
+import { displayName } from '../profile'
 import ui from './Start.module.css'
+import boot from './Loading.module.css'
+
+export type SceneStage = 'module' | 'assets' | 'optics' | 'ready'
 
 type Props = {
   tracker?: RefObject<HTMLDivElement | null>
   instruments?: RefObject<HTMLDivElement | null>
-  ready: boolean
-  failed: boolean
+  stage: SceneStage | 'failed'
   found: boolean
   resume: () => void
   deploy: () => void
-}
-
-function DossierPortrait() {
-  return <svg className={ui.portrait} data-dossier-portrait="" viewBox="0 0 64 108" fill="currentColor"
-    aria-hidden="true">
-    {/* Safety-sign silhouette: solid hard hat, blank face and a rounded workwear profile. */}
-    <path data-engineer-helmet="" fillRule="evenodd" d="M20 21a1.7 1.7 0 0 1 1.7-1.7h.9c0-5.7 2.7-9.5 7.3-10.5V7.5h4.2v1.3c4.6 1 7.3 4.8 7.3 10.5h.9a1.7 1.7 0 0 1 0 3.4H21.7A1.7 1.7 0 0 1 20 21Zm7-2.7h1.2c.2-3.1.9-5.3 1.8-6.7h-1c-1.1 1.5-1.8 3.8-2 6.7Z"/>
-    <path d="M25 24h14c-.6 5-3.3 8-7 8s-6.4-3-7-8Z"/>
-    <path data-engineer-silhouette="" fillRule="evenodd" d="M25.2 33.4c1.9 1.6 3.9 2.3 6.8 2.3 2.8 0 4.8-.7 6.8-2.3l5.5 2c4.1 1.5 5.3 5.5 6.4 10.4l2.2 10.5 2.3 12c.5 2.8-.5 4.7-2.7 5.1-2 .4-3.6-1-4.1-3.1l-4-13.6-1.9-7.9-1.3 10.4c-.5 3.7.7 7.4.4 11.6l-1.4 13.5-.6 10.9 3.5 2.7c1.7 1.4 1 3.9-1.3 3.9h-8c-1.5 0-2.2-1.2-2-2.6l.5-4.2-.5-11.3.15-12.6c0-.7-.35-1.1-.85-1.1s-.85.4-.85 1.1l.15 12.6-.5 11.3.5 4.2c.2 1.4-.5 2.6-2 2.6h-8c-2.3 0-3-2.5-1.3-3.9l3.5-2.7-.6-10.9-1.4-13.5c-.3-4.2.9-7.9.4-11.6l-1.3-10.4-1.9 7.9-4 13.6c-.5 2.1-2.1 3.5-4.1 3.1-2.2-.4-3.2-2.3-2.7-5.1l2.3-12 2.2-10.5c1.1-4.9 2.3-8.9 6.4-10.4Zm-1.6 25.8v1.4h16.8v-1.4Zm-9.3-3.5.35-1.25 3.3.85-.35 1.25Zm35.4 0-.35-1.25-3.3.85.35 1.25ZM24 78.9l.1 1.25 4.4-.45-.1-1.25Zm16 0-.1 1.25-4.4-.45.1-1.25Z"/>
-  </svg>
 }
 
 function DossierPencil() {
@@ -30,21 +24,90 @@ function DossierPencil() {
   </svg>
 }
 
-export function Start({ ready, failed, found, resume, deploy, tracker, instruments }: Props) {
+function JacketMatch() {
   const language = useLanguage()
   const t = (ru:string, en:string) => pick(language,ru,en)
-  const status = failed ? t('3D-сцена недоступна','3D scene unavailable')
-    : found ? t('Обнаружены признаки жизни','Life signs detected') : t('Поиск сигнала','Searching for signal')
-
   return <>
-    {!failed && <>
-      <div ref={tracker} className={ui.sight} data-found={found} data-life-tracker="" aria-hidden="true">
-        <svg viewBox="0 0 100 100" fill="none" stroke="currentColor">
+    <span className={boot.frame} aria-hidden="true">
+      <img src="/jacket-scan.jpg" width="880" height="880" alt="" fetchPriority="high"/>
+      <svg className={boot.reticle} viewBox="0 0 400 400" fill="none" stroke="currentColor">
+        <path strokeWidth="2" d="M104 101V77h24 M289 77h24v24 M313 298v24h-24 M128 322h-24v-24"/>
+        <path d="M16 200h18m332 0h18 M200 16v18m0 332v18 M200 190v20m-10-10h20"/>
+        <path strokeDasharray="1 6" d="M20 115v170 M380 115v170"/>
+        <rect x="234" y="165" width="34" height="34"/>
+        <path d="M268 165l45-45h87"/>
+      </svg>
+      <span className={boot.archive}>{t('Гараж','Garage')} / CAM 01</span>
+      <span className={boot.match}>✓ ID</span>
+    </span>
+    <span className={boot.profile} id="jacket-match">
+      <span className={boot.verified}>
+        <svg viewBox="0 0 22 22" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+          <path d="M1 7V1h6m8 0h6v6m0 8v6h-6M7 21H1v-6m4-4 4 4 8-8"/>
+        </svg>
+        {t('Куртка распознана','Jacket identified')}
+      </span>
+      <strong>{displayName}</strong>
+      <span className={boot.role}>{t('Инженер сектора · Fullstack-разработчик','Sector engineer · Fullstack developer')}</span>
+      <span className={boot.cta}>
+        <DossierPortrait className={boot.icon}/>
+        <span>{t('Карточка инженера','Engineer card')}</span>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+          <path d="M2 12h19m-8-8 8 8-8 8"/>
+        </svg>
+      </span>
+    </span>
+  </>
+}
+
+function LoadingStatus({ stage }: { stage: Exclude<Props['stage'],'ready'> }) {
+  const language = useLanguage()
+  const t = (ru:string, en:string) => pick(language,ru,en)
+  if (stage === 'failed') return <div className={boot.status} role="status">
+    <span>{t('3D-сцена недоступна','3D scene unavailable')}</span>
+  </div>
+  const steps = {
+    module: t('Загрузка системы','Loading system'),
+    assets: t('Загрузка сектора','Loading sector'),
+    optics: t('Калибровка оптики','Calibrating optics'),
+  }
+  return <div className={boot.status} role="status" data-loading={stage}>
+    <span>{steps[stage]}</span>
+    <span aria-hidden="true">0{Object.keys(steps).indexOf(stage)+1} / 03</span>
+    <span className={boot.meter} aria-hidden="true"><i/><i/><i/></span>
+  </div>
+}
+
+export function Start({ stage, found, resume, deploy, tracker, instruments }: Props) {
+  const language = useLanguage()
+  const t = (ru:string, en:string) => pick(language,ru,en)
+  const status = found ? t('Обнаружены признаки жизни','Life signs detected') : t('Поиск сигнала','Searching for signal')
+
+  const ready = stage === 'ready'
+  return <>
+    <div ref={tracker} className={ui.targets} data-found={found} data-live={ready}>
+      {ready && <div className={ui.sight} data-life-tracker="">
+        <svg viewBox="0 0 100 100" fill="none" stroke="currentColor" aria-hidden="true">
           <path vectorEffect="non-scaling-stroke" d="M1 15V1h14M85 1h14v14M99 85v14H85M15 99H1V85"/>
         </svg>
-        <span className={ui.lock} data-life-lock={found ? '' : undefined}>{status}</span>
-      </div>
-      <div ref={instruments} className={ui.instruments} aria-label={t('Приборы дрона','Drone instruments')} role="group">
+        <button type="button" className={ui.land} aria-label={t('Высадка','Deploy')} aria-describedby="scan-state" onClick={deploy}>
+          <span className={ui.tag}>
+            <small id="scan-state" data-life-lock={found ? '' : undefined}>{status}</small>
+            <span>{t('Высадка','Deploy')}</span>
+          </span>
+        </button>
+      </div>}
+      <button type="button" className={ready ? ui.dossier : boot.access} data-start-dossier="" aria-describedby={ready ? undefined : "jacket-match"}
+        aria-label={t('Открыть карточку инженера сектора','Open sector engineer card')} onClick={resume}>
+        {!ready ? <JacketMatch/> : <span className={ui.tag}>
+          <DossierPencil/><DossierPortrait className={ui.portrait}/>
+          <small>{displayName}</small>
+          <span>{t('Карточка инженера','Engineer card')}</span>
+        </span>}
+      </button>
+    </div>
+    {stage !== 'failed' &&
+      <div ref={instruments} hidden={!ready} className={ui.instruments} aria-label={t('Приборы дрона','Drone instruments')} role="group">
         {([
           ['altitude', t('Высота','Altitude'), t('м','m')],
           ['heading', t('Курс','Heading'), '°'],
@@ -57,7 +120,7 @@ export function Start({ ready, failed, found, resume, deploy, tracker, instrumen
             <span className={ui.gaugeValue}><span data-readout={field}>—</span><small>{unit}</small></span>
           </div>)}
       </div>
-    </>}
+    }
     <section className={ui.console} aria-labelledby="drone-console-name">
       <header className={ui.top}>
         <div className={ui.identity}>
@@ -65,21 +128,13 @@ export function Start({ ready, failed, found, resume, deploy, tracker, instrumen
           <span aria-hidden="true">/</span>
           <span data-drone-id="">{t('ФЛОРА-81','FLORA-81')}</span>
         </div>
-        <div className={ui.links}>
-          <button type="button" className={ui.dossier} data-start-dossier="" onClick={resume}>
-            <DossierPencil/><DossierPortrait/><span>{t('ОТКРЫТЬ КАРТОЧКУ ИНЖЕНЕРА СЕКТОРА','OPEN SECTOR ENGINEER CARD')}</span>
-          </button>
-        </div>
       </header>
-      <div className={ui.actions}>
+      {!ready ? <LoadingStatus stage={stage}/> : <div className={ui.actions}>
         <p role="status">
-          {!failed && <span className={ui.bars} aria-hidden="true" data-linked={found}><i/><i/><i/><i/><i data-signal-fade=""/></span>}
-          {found && !failed ? <><span className={ui.announcement}>{status}</span><span aria-hidden="true">{t('Сигнал получен','Signal received')}</span></> : status}
+          <span className={ui.bars} aria-hidden="true" data-linked={found}><i/><i/><i/><i/><i data-signal-fade=""/></span>
+          {found ? <><span className={ui.announcement}>{status}</span><span aria-hidden="true">{t('Сигнал получен','Signal received')}</span></> : status}
         </p>
-      </div>
-      {!failed && <button type="button" className={ui.land} disabled={!ready} onClick={deploy}>
-        <span>{t('Высадка','Deploy')}</span>
-      </button>}
+      </div>}
     </section>
   </>
 }

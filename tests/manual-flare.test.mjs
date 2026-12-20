@@ -27,7 +27,7 @@ test('bag and every subsequent flare are visibly held unlit until a separate ign
   assert.deepEqual([strikes,ignitions,g.igniting,g.lit,g.charge,g.lights.length],[1,1,false,true,0,0])
   stepDarkGear(g,.016,bag,{release:true})
   tick(g,.8)
-  assert.ok(g.hasFlare&&!g.lit&&!g.igniting&&g.remaining===8&&g.lights.length===1)
+  assert.ok(g.hasFlare&&!g.lit&&!g.igniting&&g.remaining===Infinity&&g.lights.length===1)
   tick(g,4)
   assert.ok(!g.lit)
   stepDarkGear(g,.016,bag,{ignite:true})
@@ -42,10 +42,10 @@ test('input edges on an oversized ignite frame never toss the same flare',()=>{
 })
 test('recovering a lit flare replaces the unlit one in hand and never replays ignition',()=>{
   const g=createDarkGear()
-  stepDarkGear(g,.016,bag,{take:true});g.remaining=5
+  stepDarkGear(g,.016,bag,{take:true})
   g.lights.push({x:bag.x,y:bag.y+.035,z:bag.z-.85,vx:0,vy:0,vz:0,age:1,rest:true,roll:0,yaw:0,spin:0})
   stepDarkGear(g,.016,bag,{take:true})
-  assert.ok(g.lit && g.recovered && !g.ignited && g.remaining===6 && g.lights.length===0)
+  assert.ok(g.lit && g.recovered && !g.ignited && g.remaining===Infinity && g.lights.length===0)
   tick(g,.5)
   assert.ok(g.lit && !g.struck && !g.ignited)
 })

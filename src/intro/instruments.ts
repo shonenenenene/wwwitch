@@ -25,7 +25,7 @@ export function sightClosure(t:number){
 export function aimCorrection(seconds:number,reduced:boolean,landing:number){
   if(reduced || landing>=.44)return 0
   const u=unit(seconds/flightDuration)
-  return .088*(1-u*u*(3-2*u))
+  return .022*(1-u*u*(3-2*u))
 }
 
 export function droneReadings(seconds:number,v:ReturnType<typeof droneView>){

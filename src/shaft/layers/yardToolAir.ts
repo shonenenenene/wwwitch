@@ -1,15 +1,19 @@
 import {
-  BufferGeometry, DataTexture, DoubleSide, DynamicDrawUsage, Float32BufferAttribute,
+  BufferGeometry, DataTexture, InstancedBufferGeometry, InstancedBufferAttribute, DynamicDrawUsage, Float32BufferAttribute,
   LinearFilter, Mesh, RepeatWrapping, ShaderMaterial, Vector3, type Object3D,
 } from 'three'
-import { collideBroom, type CartLocation } from '../broomCollision.ts'
+import { broomGround, collideBroom, type CartLocation } from '../broomCollision.ts'
+import type { lightingUniforms } from '../../components/Scene/ps1.ts'
+import { maxLights } from '../darkGear.ts'
+import { groundDust } from './groundDust.ts'
+import { blowerRange } from '../blowerAir.ts'
 import { deckHeight } from '../starter.ts'
 
 type Jet = { origin: Vector3; direction: Vector3; length: number; power: number }
 const clamp=(v:number,lo:number,hi:number)=>Math.max(lo,Math.min(hi,v))
 const saturate=(v:number)=>clamp(v,0,1)
 const ease=(t:number)=>t*t*(3-2*t)
-const rayLimit=6.05
+const rayLimit=blowerRange
 const tipWorld=new Vector3()
 const floorSample=new Vector3()
 
@@ -17,10 +21,22 @@ const floorSample=new Vector3()
 // behind walls and a stream sent over the edge cannot kick up floor dust.
 export function traceBlowerJet(origin:Vector3,direction:Vector3,cart?:CartLocation){
   tipWorld.copy(origin);tipWorld.y+=deckHeight
-  const touch=collideBroom(tipWorld,direction.x*rayLimit,direction.y*rayLimit,direction.z*rayLimit,.018,cart)
-  const length=touch ? touch.t*rayLimit : rayLimit
-  const floor=touch?.ny===1 && direction.y<-.17
-    ? floorSample.copy(origin).addScaledVector(direction,length) : null
+  // Don't skip the deck near its rim just because the full ray ends in space.
+  const level=broomGround(origin.x,origin.z)
+  const reach=level!==null && direction.y<-.01 && tipWorld.y>level
+    ? Math.min(rayLimit,(tipWorld.y-level+.01)/-direction.y) : rayLimit
+  let distance=reach
+  let hit=collideBroom(tipWorld,direction.x*reach,direction.y*reach,direction.z*reach,.018,cart)
+  if(!hit && reach<rayLimit){
+    distance=rayLimit
+    hit=collideBroom(tipWorld,direction.x*distance,direction.y*distance,direction.z*distance,.018,cart)
+  }
+  if(!hit)return {length:rayLimit,floor:null}
+  const length=hit.t*distance
+  floorSample.copy(origin).addScaledVector(direction,length)
+  const height=broomGround(floorSample.x,floorSample.z)
+  const floor=hit.ny===1 && height!==null && Math.abs(floorSample.y+deckHeight-height)<.07
+    ? floorSample : null
   return {length,floor}
 }
 
@@ -50,52 +66,78 @@ function eddyTexture(){
   return t
 }
 
-export function yardToolAir(parent:Object3D){
+export function yardToolAir(parent:Object3D,lighting?:ReturnType<typeof lightingUniforms>){
+  const floor=groundDust()
   const swirl=eddyTexture()
   const nozzle={value:new Vector3()},axis={value:new Vector3()},jetSpan={value:0},jetAlpha={value:0},jetTime={value:0}
-  const strip=new BufferGeometry()
-  const verts:number[]=[],jetUV:number[]=[],triangles:number[]=[]
-  const sections=14
-  for(let i=0;i<=sections;i++){
-    verts.push(0,0,0,0,0,0);jetUV.push(0,i/sections,1,i/sections)
-    if(i<sections){
-      const a=i*2
-      triangles.push(a,a+1,a+2,a+1,a+3,a+2)
-    }
-  }
-  strip.setAttribute('position',new Float32BufferAttribute(verts,3))
-  strip.setAttribute('uv',new Float32BufferAttribute(jetUV,2))
-  strip.setIndex(triangles)
-  const jet=new Mesh(strip,new ShaderMaterial({
-    transparent:true,depthWrite:false,side:DoubleSide,toneMapped:false,
-    uniforms:{nozzle,axis,span:jetSpan,amount:jetAlpha,clock:jetTime,swirl:{value:swirl}},
+  // Advect a volume of soft eddies in nozzle space. Each samples the shaft
+  // lighting at its own position; only the sprite corners face the camera.
+  const volume=new InstancedBufferGeometry()
+  volume.setAttribute('position',new Float32BufferAttribute([-1,-1,0,1,-1,0,1,1,0,-1,1,0],3))
+  volume.setIndex([0,1,2,0,2,3])
+  const puffs=32
+  volume.instanceCount=puffs
+  volume.setAttribute('phase',new InstancedBufferAttribute(Float32Array.from({length:puffs},(_,i)=>(i+.5)/puffs),1))
+  const jet=new Mesh(volume,new ShaderMaterial({
+    transparent:true,depthWrite:false,toneMapped:false,
+    uniforms:{...lighting,nozzle,axis,span:jetSpan,amount:jetAlpha,clock:jetTime,swirl:{value:swirl}},
     vertexShader:`
-      uniform vec3 nozzle,axis;uniform float span,clock;
-      varying vec2 vJetUv;
+      attribute float phase;
+      uniform vec3 nozzle,axis;
+      uniform float span,clock,amount;
+      uniform vec4 flare,arc,climate,lamps[${maxLights}];
+      uniform int lampCount;
+      varying vec2 corner;
+      varying vec4 smoke;
+      varying float seed;
+      float illumination(vec3 point,vec4 lamp,float reach){
+        vec3 delta=lamp.xyz-point;
+        float d2=dot(delta,delta);
+        return lamp.w*(1.-smoothstep(.16*reach,reach,d2))/(1.+.065*d2);
+      }
+      vec3 scatter(vec3 point){
+        float night=smoothstep(37.,43.,-cameraPosition.z)*(1.-smoothstep(503.5,505.,-cameraPosition.z));
+        vec3 daylight=vec3(.69,.76,.76);
+        if(night==0.)return daylight;
+        float heat=illumination(point,flare,182.);
+        for(int i=0;i<${maxLights};i++){
+          if(i>=lampCount)break;
+          heat+=illumination(point,lamps[i],289.);
+        }
+        vec3 red=vec3(1.,.14,.055)*min(heat,1.3);
+        vec3 blue=vec3(.54,.77,1.)*(illumination(point,arc,60.)+climate.w);
+        return mix(daylight,red+blue,night);
+      }
       void main(){
-        float s=uv.y;vJetUv=vec2(uv.x*2.-1.,s);
-        vec3 viewStart=(modelViewMatrix*vec4(nozzle,1.)).xyz;
-        vec3 viewAxis=normalize(mat3(modelViewMatrix)*axis);
-        vec3 nearSide=cross(viewAxis,normalize(-viewStart));
-        vec3 across=length(nearSide)>.011?normalize(nearSide):vec3(1.,0.,0.);
-        float bulge=smoothstep(.02,.92,s);
-        float radius=.032+(span*.197+.045)*bulge;
-        float wisp=sin(s*12.-clock*7.)*.023*bulge;
-        vec3 at=viewStart+viewAxis*(.005+span*s)+across*(vJetUv.x*radius+wisp);
-        gl_Position=projectionMatrix*vec4(at,1.);
+        corner=position.xy;
+        seed=phase*147.32;
+        float t=fract(phase+clock*8./max(1.6,span));
+        float distanceAlong=t*span;
+        float angle=seed*1.63+t*2.7+clock*.95;
+        vec3 side=normalize(cross(axis,abs(axis.y)>.97?vec3(1.,0.,0.):vec3(0.,1.,0.)));
+        vec3 radial=side*cos(angle)+cross(axis,side)*sin(angle);
+        float width=.022+distanceAlong*.14;
+        vec3 center=nozzle+axis*distanceAlong+radial*width*(.12+.64*fract(seed));
+        vec4 world=modelMatrix*vec4(center,1.);
+        vec4 at=viewMatrix*world;
+        at.xy+=corner*width*(.88+.52*fract(7.23*phase));
+        gl_Position=projectionMatrix*at;
+        float fade=smoothstep(0.,.075,t)*(1.-smoothstep(.54,1.,t));
+        float gust=.75+.25*sin(14.*t-9.*clock);
+        vec3 light=scatter(world.xyz);
+        smoke=vec4(light,amount*fade*gust*clamp(max(light.r,max(light.g,light.b))*1.6,0.,1.));
       }`,
     fragmentShader:`
-      uniform sampler2D swirl;uniform float clock,amount;varying vec2 vJetUv;
+      uniform sampler2D swirl;
+      uniform float clock;
+      varying vec2 corner;
+      varying vec4 smoke;
+      varying float seed;
       void main(){
-        float s=vJetUv.y;
-        vec2 uv=vec2(vJetUv.x*.44+.033*sin(s*15.-clock*6.),s*1.56-clock*2.7);
-        float a=texture2D(swirl,uv).r;
-        float b=texture2D(swirl,uv*vec2(1.7,1.3)+vec2(.11,clock*.46)).g;
-        float crossJet=vJetUv.x+(a-.5)*.49;
-        float edge=1.-smoothstep(.17,1.,abs(crossJet));
-        float strands=smoothstep(.27,.75,a*.66+b*.34);
-        float nose=smoothstep(.006,.095,s)*(1.-smoothstep(.46,1.,s));
-        gl_FragColor=vec4(vec3(.41,.44,.407),amount*nose*edge*(.29+.71*strands));
+        float r=dot(corner,corner);
+        float grain=texture2D(swirl,.21*corner+vec2(seed,clock*.14+seed*.78)).r;
+        float density=pow(max(0.,1.-r),2.)*(.46+.76*grain);
+        gl_FragColor=vec4(smoke.rgb,smoke.a*density);
         #include <colorspace_fragment>
       }`
   }))
@@ -106,7 +148,7 @@ export function yardToolAir(parent:Object3D){
 
   // A small fixed pool, each billboard from a different world-space centre
   // and noise slice. Wind and shallow toroidal curl peel wisps off the floor.
-  const count=16
+  const count=36
   const spray=Array.from({length:count},()=>({x:0,y:0,z:0,dx:0,dz:0,age:2,lifetime:.7,seed:0,phase:0,strength:0}))
   const geometry=new BufferGeometry()
   const position=new Float32BufferAttribute(new Float32Array(count*4*3),3).setUsage(DynamicDrawUsage)
@@ -145,9 +187,9 @@ export function yardToolAir(parent:Object3D){
         float fine=texture2D(swirl,q*2.7+vec2(clock*.14,-clock*.17)).g;
         r+=.23*(broad-.5)+.07*(fine-.5);
         float shape=(1.-smoothstep(.09,.98,r))*smoothstep(-.07,.05,ground);
-        float veil=smoothstep(.12,.77,broad*.74+fine*.26);
-        vec3 soot=mix(vec3(.235,.213,.170),vec3(.385,.350,.286),veil);
-        gl_FragColor=vec4(soot,shape*alpha*(.22+.78*veil));
+        float veil=.42+.42*broad+.16*fine;
+        vec3 soot=mix(vec3(.235,.213,.170),vec3(.56,.47,.32),veil);
+        gl_FragColor=vec4(soot,shape*alpha*(.36+.52*veil));
         #include <colorspace_fragment>
       }`
   }))
@@ -161,21 +203,23 @@ export function yardToolAir(parent:Object3D){
     jet.visible=!!(flow && flow.power>.03 && flow.length>.08)
     if(jet.visible && flow){
       nozzle.value.copy(flow.origin);axis.value.copy(flow.direction)
-      jetSpan.value=Math.min(flow.length,2.85)
-      jetAlpha.value=flow.power*(still?.13:.30);jetTime.value=still?0:time
+      jetSpan.value=Math.min(flow.length,blowerRange)
+      jetAlpha.value=flow.power*(still?.034:.085)*Math.min(1,flow.length/1.6);jetTime.value=still?0:time
     }
-    const burstRate=flow?15:23
-    if(still || !ground)emit=0
-    else if(dt<.22){
-      emit+=dt*burstRate
+    const intensity=saturate((drift.length()-1)/1.6)
+    const burstRate=flow?29:27+intensity*34
+    if(still || !ground || dt>=.22){emit=0;floor.stop()}
+    else {
+      const remaining=floor.disturb(ground.x,ground.z,dt,flow?1.95:2.55+intensity*1.6)
+      emit+=dt*burstRate*remaining
       while(emit>=1){
         emit--
         const id=cursor++,p=spray[id%count],phase=id*2.39996
-        p.seed=(id%173)*.217;p.phase=phase;p.age=0;p.lifetime=.64+.25*Math.sin(phase)**2
+        p.seed=(id%173)*.217;p.phase=phase;p.age=0;p.lifetime=.89+.25*Math.sin(phase)**2
         p.x=ground.x+.12*Math.cos(phase);p.z=ground.z+.12*Math.sin(phase);p.y=ground.y
-        const gust=flow?.power ? 1.27 : .56
+        const gust=flow?.power ? 2.1 : .86
         p.dx=drift.x*gust + .11*Math.cos(phase);p.dz=drift.z*gust + .11*Math.sin(phase)
-        p.strength=flow?.power??.8
+        p.strength=(flow?.power??(.76+.57*intensity))*Math.sqrt(remaining)
       }
     }
     let visible=false
@@ -190,18 +234,24 @@ export function yardToolAir(parent:Object3D){
       const fade=smoothFade(life)
       const curl=.135*Math.sin(p.age*5+p.phase)*ease(life)
       const x=p.x+p.dx*p.age-curl*p.dz, z=p.z+p.dz*p.age+curl*p.dx
-      const y=p.y+.049+.139*ease(life)+.033*Math.sin(life*7+p.phase)*life
-      const span=.29+.40*ease(life),h=.14+.26*ease(life)
+      const y=p.y+.049+.34*ease(life)*p.strength+.033*Math.sin(life*7+p.phase)*life
+      const span=.34+.59*ease(life),h=.17+.38*ease(life)
       for(let j=0;j<4;j++){
         const slot=i*4+j
-        position.setXYZ(slot,x,y,z);puff.setXYZW(slot,span,h,p.seed,p.strength*fade*.43)
+        position.setXYZ(slot,x,y,z);puff.setXYZW(slot,span,h,p.seed,p.strength*fade*.38)
       }
       visible ||= fade>.001
     }
     if(visible){position.needsUpdate=true;puff.needsUpdate=true}
     dust.visible=visible
   }
-  return {jet,dust,update}
+  function reset(){
+    floor.reset();emit=0
+    for(const p of spray)p.age=2
+    puff.array.fill(0)
+    dust.visible=false
+  }
+  return {jet,dust,update,reset}
 }
 function smoothFade(t:number){return ease(saturate(t/.18))*(1-ease(saturate((t-.18)/.82)))}
 

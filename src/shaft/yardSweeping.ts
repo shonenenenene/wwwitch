@@ -17,6 +17,7 @@ export const sweepSpan=.432
 export const sweepStart=.19,sweepEnd=.73
 export const broomGravity=15
 export const broomStrokeSeconds=.61
+export const sweepWindupMs=380
 export type SweepDirection=-1|1
 export type BroomRest={x:number;y:number;z:number;yaw:number;balanced?:boolean}
 export type BroomFlight=BroomRest & {vx:number;vy:number;vz:number;spin:number;roll:number;age:number;pitch:number;settling:number;support:number|null;blower?:BlowerBody}
@@ -26,7 +27,7 @@ const cap=(n:number)=>Math.max(0,Math.min(1,n))
 type Position={x:number;y:number;z:number}
 type ShaftLaunch=Position & {yaw:number;pitch:number;strength:number}
 export function createBroom(){
-  return {rack:0,blowing:false,inShaft:false,shaftLaunch:null as ShaftLaunch|null,airPitch:0,airAspect:1.55,airJet:null as BlowerJet|null,lost:[false,false],spareDrop:null as BroomRest|null,held:false,charge:0,flight:null as BroomFlight|null,drop:null as BroomRest|null,direction:-1 as SweepDirection,strokes:0,x:0,y:deckHeight,z:0,yaw:0,readyAt:-Infinity,collected:0,sweepAt:null as number|null}
+  return {rack:0,windup:0,force:0,blowing:false,inShaft:false,shaftLaunch:null as ShaftLaunch|null,airPitch:0,airAspect:1.55,airJet:null as BlowerJet|null,lost:[false,false],spareDrop:null as BroomRest|null,held:false,charge:0,flight:null as BroomFlight|null,drop:null as BroomRest|null,direction:-1 as SweepDirection,strokes:0,x:0,y:deckHeight,z:0,yaw:0,readyAt:-Infinity,collected:0,sweepAt:null as number|null}
 }
 export type BroomState=ReturnType<typeof createBroom>
 export const carriesBlower=(b:Pick<BroomState,'held'|'rack'>)=>b.held && b.rack===1
@@ -147,7 +148,7 @@ export function useBroom(b:BroomState,target:BroomAction|'sweep'|'throw',x:numbe
   if(target==='sweep'){
     if(b.rack===1 || !b.held || b.charge>0 || now<b.readyAt || !onGround(x,z,y))return false
     b.readyAt=now+broomStrokeSeconds*1000
-    b.strokes++;b.direction=direction
+    b.strokes++;b.direction=direction;b.force=cap(strength);b.windup=0
     aimStroke(b,x,y,z,yaw,pitch,cart)
     return true
   }

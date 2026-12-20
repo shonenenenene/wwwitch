@@ -129,7 +129,12 @@ export class Soundscape {
     noise.connect(filter).connect(amp);whine.type='triangle';whine.frequency.setValueAtTime(82,now)
     whine.frequency.exponentialRampToValueAtTime(258,now+.20);trim.gain.value=.18
     whine.connect(trim).connect(amp);amp.connect(bus);amp.gain.value=0;amp.gain.setTargetAtTime(.22,now,.082)
-    noise.start();whine.start()
+    const rotor=ctx.createOscillator(),motor=ctx.createGain(),housing=ctx.createBiquadFilter()
+    rotor.type='sawtooth';rotor.frequency.setValueAtTime(38,now)
+    rotor.frequency.exponentialRampToValueAtTime(129,now+.22)
+    housing.type='lowpass';housing.frequency.value=690;motor.gain.value=.35
+    rotor.connect(housing).connect(motor).connect(amp)
+    rotor.start();noise.start();whine.start()
     this.blowerStop=()=>{
       const t=ctx.currentTime
       const hold=(p:AudioParam)=>{
@@ -138,8 +143,9 @@ export class Soundscape {
       }
       hold(amp.gain);amp.gain.setTargetAtTime(0,t,.057)
       hold(whine.frequency);whine.frequency.setTargetAtTime(78,t,.092)
-      noise.stop(t+.32);whine.stop(t+.32)
-      whine.onended=()=>{for(const n of [noise,whine,filter,amp,trim])n.disconnect()}
+      hold(rotor.frequency);rotor.frequency.setTargetAtTime(34,t,.085)
+      rotor.stop(t+.32);noise.stop(t+.32);whine.stop(t+.32)
+      whine.onended=()=>{for(const n of [noise,whine,filter,amp,trim,rotor,motor,housing])n.disconnect()}
     }
   }
 

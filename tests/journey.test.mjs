@@ -42,29 +42,26 @@ test('Walking and running reach the terrace via the lift and drain without a jum
   const run = walk(true), walkTimes = walk(false)
   const slowFrames = walk(true, 1 / 60)
   assert.ok(walkTimes[3] > run[3])
-  assert.ok(walkTimes[2]-walkTimes[1]>35 && walkTimes[2]-walkTimes[1]<46)
+  assert.ok(walkTimes[2]-walkTimes[1]>21 && walkTimes[2]-walkTimes[1]<29)
   assert.ok(walkTimes[3]-walkTimes[2]>15 && walkTimes[3]-walkTimes[2]<25)
   assert.ok(Math.abs(run[3] - slowFrames[3]) < .5)
   console.log('Sprint / walk, cumulative seconds', run.map(Math.round), walkTimes.map(Math.round))
 })
 
-test('Stay on the rim, retreat, then enter the drain once without input or forced camera rotation', () => {
-  const p = spawnAt(drain - .4)
-  const keys = { ...neutral(), pitch: -.36 }
-  advance(p, keys, 2)
-  assert.equal(p.z, -drain + .4)
-  keys.forward = -1
-  advance(p, keys, .5)
-  assert.ok(p.z > -drain + 1)
-  keys.forward = 1
-  advance(p, keys, 1)
-  keys.forward = 0
-  advance(p, keys, 7)
-  assert.ok(!p.grounded && !p.falling && p.y < waterLevel - 10)
-  assert.equal(keys.pitch, -.36)
-  const pos = p.z
-  advance(p, keys, 2)
-  assert.ok(Math.abs(pos - p.z) < .02)
+test('The slope carries the player into a tightening spiral while the view remains free', () => {
+  const p = spawnAt(456), other = spawnAt(456)
+  const keys = { ...neutral(), pitch: -.36, yaw: .44, forward:-1, side:1, jump:true }
+  let right=0,left=0
+  for(let i=0;i<1200;i++){
+    step(p,keys,1/120)
+    step(other,neutral(),1/120)
+    right=Math.max(right,p.x)
+    left=Math.min(left,p.x)
+    assert.deepEqual([p.x,p.y,p.z],[other.x,other.y,other.z])
+  }
+  assert.ok(right>3 && left<-.2)
+  assert.ok(-p.z>535 && !p.grounded && p.y<waterLevel-10)
+  assert.deepEqual([keys.yaw,keys.pitch],[.44,-.36])
 })
 
 export function spawnAt(s) {

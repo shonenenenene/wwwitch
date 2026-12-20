@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type PointerEvent } from 'react'
 import { type Input } from './motion'
 import { captionMaxTapMs } from './captionLane'
-import { turnInspection, type InspectionView } from './bonsaiInspection'
+import { turnInspection, type InspectionView } from './inspectionInput'
 import { pick, useLanguage } from '../i18n'
 import s from '../App.module.css'
 

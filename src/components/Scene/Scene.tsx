@@ -1,24 +1,25 @@
-import { tremor } from '@/shaft/presses';
-import { use, useEffect, useLayoutEffect, useRef, type RefObject } from 'react';
+import { tremor } from '@/shaft/circuitPulses';
+import type { SceneStage } from '@/intro/Start';
+import { Suspense, use, useEffect, useLayoutEffect, useRef, type RefObject } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { PerspectiveCamera, Vector3, type BufferGeometry } from 'three';
 import { buildShaft } from '@/shaft/architecture';
 import { createBonsaiInspection, type InspectionView, type TreeInspection } from '@/shaft/bonsaiInspection';
 import { loadCabinAtlas, loadCabinModel, type CabinAtlas } from '@/shaft/cabin';
 import { loadGarage, type Garage } from '@/shaft/garage';
-import { droneView, landingDuration, lifeTarget, placeAtDeployment } from '@/intro/flight';
+import { droneView, landingDuration, jacketTarget, lifeTarget, placeAtDeployment } from '@/intro/flight';
 import { aimCorrection, createInstrumentFeed, sightClosure } from '@/intro/instruments';
 import { createDeploymentMist } from '@/intro/deploymentMist';
 import {
   advanceTour,
   duration,
-  tourPressTime,
+  tourCircuitTime,
   tourView,
   usesTourCamera,
   type Mode,
 } from '@/shaft/tour';
 import { starterHeight } from '@/shaft/starter';
-import { checkpoints, drain, layerAt, lift, smooth, waterfall } from '@/shaft/route';
+import { checkpoints, clamp, streamStart, layerAt, lift, smooth, waterfall } from '@/shaft/route';
 import { yardAction } from '@/shaft/yardActions';
 import { carriesBlower,nearShaftBlower,nearestBroom,stepBroom } from '@/shaft/yardSweeping';
 import { aimedQuestYardAction } from '@/shaft/robotScanner';
@@ -29,10 +30,10 @@ import { gridRestoreView } from '@/shaft/gridRestoreView';
 import { createFeederLook, createServiceLanternLook, gridReturn } from '@/shaft/introCameraCue';
 import { diagnosisSeconds, restoreSeconds } from '@/shaft/introQuest';
 import { dollSite, serviceFloorHeight } from '@/shaft/serviceWalk';
-import { stepInWater, waterTransition, weather, type Weather } from '@/shaft/journey';
+import { createLanceCue, stepInWater, waterTransition, weather, type Weather } from '@/shaft/journey';
 import { reset, step, liftPanel, type Input, type Player } from '@/shaft/motion';
 import type { Soundscape } from '@/shaft/audio';
-import { flareGate, shade, stepDarkGear, type DarkGear } from '@/shaft/darkGear';
+import { shade, stepDarkGear, type DarkGear } from '@/shaft/darkGear';
 import { throwSway } from '@/shaft/svetochMotion';
 import { createDarkGearVisual } from '@/shaft/darkGearVisual';
 import type { DarkHud, DarkInput } from '@/shaft/DarkPanel';
@@ -75,7 +76,7 @@ type Props = {
   reduced: boolean;
   onLayer: (index: number) => void;
   onNearby: (item: ReturnType<typeof yardAction>) => void;
-  onReady: () => void;
+  onStage: (stage: SceneStage) => void;
   deploymentShade: RefObject<HTMLDivElement | null>;
   lifeTracker: RefObject<HTMLDivElement | null>;
   instruments: RefObject<HTMLDivElement | null>;
@@ -116,7 +117,7 @@ function Shaft({
   tour,
   slider,
   hidden,
-  onReady,
+  onStage,
   onError,
   deploymentShade,
   lifeTracker,
@@ -144,6 +145,7 @@ function Shaft({
   const flight = useRef(0);
   const landing = useRef(0);
   const sensor=useRef(createInstrumentFeed());
+  const lanceCue=useRef(createLanceCue());
   const targetNdc=useRef(new Vector3());
   useLayoutEffect(() => {
     if (mode === 'title') { flight.current = 0; landing.current = 0; }
@@ -211,8 +213,7 @@ function Shaft({
           engulf: gear.engulf,
           equipped: gear.equipped,
           flare: gear.lit,
-          refills: gear.refills,
-          remaining: gear.remaining,
+          remaining: gear.equipped ? '∞' : 0,
           charge: gear.charge,
           lamps: gear.lights.length,
           burned: !!gear.burn,
@@ -317,7 +318,8 @@ function Shaft({
         flight.current,
         size.width <= size.height,
         reduced,
-        landing.current
+        landing.current,
+        size.width/size.height
       );
       if (deploymentShade.current) deploymentShade.current.style.opacity = String(view.blackout);
       if (mode === 'landing') deploymentMist.current?.frame(landing.current,view.mist);
@@ -337,8 +339,11 @@ function Shaft({
         if(scale>0){
           camera.updateMatrixWorld();
           const ndc=targetNdc.current.set(lifeTarget.x,lifeTarget.y,lifeTarget.z).project(camera);
-          put('--track-x',((ndc.x+1)*50).toFixed(2)+'%');
+          put('--track-x',((ndc.x+1)*50).toFixed(2)+'vw');
           put('--track-y',((1-ndc.y)*50).toFixed(2)+'%');
+          ndc.set(jacketTarget.x,jacketTarget.y,jacketTarget.z).project(camera);
+          put('--jacket-x',((ndc.x+1)*50).toFixed(2)+'vw');
+          put('--jacket-y',((1-ndc.y)*50).toFixed(2)+'%');
           const distance=Math.hypot(view.x-lifeTarget.x,view.y-lifeTarget.y,view.z-lifeTarget.z);
           put('--scan-size',Math.round(size.height*1.35/(distance*Math.tan(view.fov*Math.PI/360))/2)*2+'px');
         }
@@ -368,7 +373,8 @@ function Shaft({
       if (!found && view.found) onFound();
       if (!ready.current) {
         ready.current = true;
-        onReady();
+        // Fiber renders synchronously after useFrame. Reveal only after that draw.
+        requestAnimationFrame(() => onStage('ready'));
       }
       if (mode === 'landing' && (reduced || landing.current >= landingDuration)) onLanded();
       return;
@@ -389,15 +395,7 @@ function Shaft({
       const travel = player.travel;
       const count = Math.ceil(dt * 120);
       for (let i = 0; i < count; i++) {
-        if (
-          step(
-            player,
-            input,
-            dt / count,
-            gear.equipped || carriesBlower(player.broom) || -player.z >= flareGate ? Infinity : flareGate - 0.55
-          )
-        )
-          fell = true;
+        if (step(player,input,dt / count)) fell = true;
       }
       if (fell && player.checkpoint === 0) placeAtDeployment(player,input);
       const landed = !wasGrounded && player.grounded;
@@ -409,6 +407,16 @@ function Shaft({
         const splash = stepInWater(player.x, player.y, player.z);
         sound.step(landed, splash);
         if (splash && !reduced) shaft.current?.ripple(player.x, player.z, landed);
+      }
+      if(-player.z>=streamStart && -player.z<waterfall.lip){
+        const tool=player.broom
+        if(carriesBlower(tool)){
+          tool.blowing=tool.held=tool.inShaft=false;
+          tool.airJet=null;
+          tool.lost[1]=true;
+          tool.charge=0;
+          sound.blower(false);
+        }
       }
       stepBroom(player.broom,dt,player.cart,world.flareCollision);
       const panel = liftPanel(player,quest.powered);
@@ -472,9 +480,15 @@ function Shaft({
         ? 0
         : smooth(waterfall.lip - 3, waterfall.lip + 18, -player.z) *
           (1 - smooth(waterfall.impact - 4, waterfall.pool, -player.z));
+      // Keep look input independent of the current, including inside the spiral.
+      const station=player.intakeProgress || -player.z;
+      const slope=reduced?0:smooth(streamStart-2,streamStart+10,station)*(1-smooth(518,542,station));
+      const plunge=.41+.52*smooth(505,517,station);
+      const board=reduced?0:smooth(580,619,station)*(1-smooth(621,657,station));
+      const bust=reduced?0:smooth(625,669,station)*(1-smooth(681,750,station));
       camera.rotation.set(
-        input.pitch - fall * Math.max(0, 0.68 + input.pitch * 0.6),
-        input.yaw,
+        clamp(input.pitch - slope*plunge - fall * Math.max(0, .68 + input.pitch*.6) + bust*.12 - board*.42,-1.49,1.49),
+        input.yaw - bust*.67 + board*.56 + slope*.44*smooth(505,512,station)*(1-smooth(512,516,station)),
         0,
         'YXZ'
       );
@@ -510,7 +524,7 @@ function Shaft({
     const settled = sleeves?.settledFlip;
     if (mode === 'play' && picker && settled && settled === picker.turn04)
       onPickerFlipSettled(settled);
-    const machineTime = mode === 'tour' ? tourPressTime(tour.time) : time.current;
+    const machineTime = mode === 'tour' ? tourCircuitTime(tour.time) : time.current;
     if (!reduced && -camera.position.z > 535 && -camera.position.z < waterfall.lip) {
       const shake = tremor(machineTime, -camera.position.z);
       camera.position.y += shake.y;
@@ -525,7 +539,8 @@ function Shaft({
       onLayer(layer);
     }
     const atmosphere = weather(s, y, time.current, reduced, x, liftProgress);
-    const inShaft = mode === 'play' && layer === 1 && player.liftProgress === 1 && s < drain;
+    lanceCue.current(atmosphere,dt,reduced);
+    const inShaft = mode === 'play' && layer === 1 && player.liftProgress === 1 && s < streamStart;
     const touring = mode === 'tour';
     const showLandingKit =
       layer === 1 && atmosphere.gate > 0 && (touring ? s < 80 : mode === 'play' && s < lift.exit);
@@ -550,7 +565,6 @@ function Shaft({
           lit: gear.lit,
           igniting: gear.igniting,
           canTake: gear.prompt.startsWith('E ·'),
-          remaining: gear.remaining,
           charge: darkInput.holding ? Math.floor(gear.charge * 16) / 16 : 0,
         }
       : null;
@@ -580,6 +594,7 @@ function Shaft({
       camera
     );
     if (inShaft) {
+      for(const a of gear.shades)if(a.activation>.56 && !a.burn && !a.dispersed)sound.darkCue('hunt',a)
       if (gear.landed) sound.darkCue('land', gear.landed);
       if (gear.hit) sound.darkCue('burn', gear.hitShade ?? shade);
       if (gear.dispersedShade) sound.darkCue('disperse', gear.dispersedShade);
@@ -640,7 +655,14 @@ export default function Scene(props: Props) {
     if (!supported) onError();
   }, [onError]);
   if (!supported) return null;
-  return <TexturedScene {...props} />;
+  return <Suspense fallback={<LoadingAssets onStage={props.onStage} />}>
+    <TexturedScene {...props} />
+  </Suspense>;
+}
+
+function LoadingAssets({ onStage }: Pick<Props, 'onStage'>) {
+  useLayoutEffect(() => onStage('assets'), [onStage]);
+  return null;
 }
 
 let yardAssets: Promise<[CabinAtlas, Garage, BufferGeometry]> | undefined;
@@ -650,6 +672,7 @@ function TexturedScene(props: Props) {
   const [cabinImage, garage, room] = use(
     (yardAssets ??= Promise.all([loadCabinAtlas(), loadGarage(), loadCabinModel()]))
   );
+  useLayoutEffect(() => props.onStage('optics'), [props.onStage]);
   return (
     <Canvas
       className={styles.canvas}
@@ -663,7 +686,7 @@ function TexturedScene(props: Props) {
             ? 'demand'
             : 'always'
       }
-      camera={{ near: 0.045, far: 550, fov: 62 }}
+      camera={{ near: 0.045, far: 820, fov: 62 }}
       gl={{ antialias: false, alpha: false, powerPreference: 'high-performance' }}
       flat
     >

@@ -13,37 +13,26 @@
   letter-spacing: .065em;
   user-select: none;
 }
-.app[data-failed=true] { background: #202824 url('/drone.jpg') center / cover no-repeat }
 .app canvas { opacity: 1; transition: opacity .38s ease; }
 .app[data-ready=false] canvas { opacity: 0 }
-.menuShell { --drone-dossier-height:48svh; --drone-dossier-size:min(40svh,34vw); position: absolute; inset: 0; pointer-events: none; transition: opacity .42s ease; }
+.menuShell { position: absolute; inset: 0; pointer-events: none; transition: opacity .42s ease; }
 .menuShell button { pointer-events: auto }
-.menuShell:has(.devLocations) { --mobile-dev-lane: 33px }
 .menuShell[data-deploying=true] { opacity: 0 }
 .menuShell[data-deploying=true] button { pointer-events: none }
 @media (prefers-reduced-motion: reduce) {
   .app canvas, .menuShell { transition: none }
 }
-.shade, .look {
+.introShade, .look {
   position: absolute;
   inset: 0;
   pointer-events: none;
 }
-.shade {
-  background:
-    linear-gradient(90deg, rgba(6,8,7,.9), rgba(7,8,7,.58) 26%, transparent 58%),
-    linear-gradient(180deg, #090a0890, transparent 22%, transparent 63%, #060705c7),
-    radial-gradient(ellipse at 60% 48%, transparent 43%, #05050365 100%);
-}
 .app[data-play="true"] { touch-action: none }
-.app[data-play="true"] .shade {
-  background: radial-gradient(ellipse, transparent 44%, #090a0866), linear-gradient(#0006, transparent 18%, transparent 84%, #0008);
-}
-.app[data-intro=true] .shade {
+.introShade {
   background: linear-gradient(90deg, #08100b8a,transparent 56%),
     linear-gradient(#07110bb3, transparent 26%, transparent 50%, #08100cc4);
 }
-.app[data-intro=true][data-play=true] .shade { opacity: .63; transition: opacity .4s ease; }
+.app[data-play=true] .introShade { opacity: .63; transition: opacity .4s ease; }
 .header, .footer, .hud {
   position: absolute;
   left: max(var(--edge), env(safe-area-inset-left));
@@ -328,14 +317,12 @@
 .jump { right: var(--control-right); width: 68px; height: 68px; font-size: 30px }
 
 @media (max-aspect-ratio: 1/1) {
-  .app[data-failed=true] { background-image: url('/drone-portrait.jpg') }
-  .app[data-intro=true] .shade {
+  .introShade {
     background: linear-gradient(180deg, #07100db8,transparent 22%, transparent 46%,#07100cdd);
   }
 
   .hero { top: auto; bottom: 16%; transform: none; left: var(--edge) }
   .hero h1 { font-size: min(17vw,12svh) }
-  .shade { background: linear-gradient(180deg, #080907ce, transparent 20%, transparent 30%, #06070499 59%, #070805e8), linear-gradient(70deg,#070805bf,transparent 58%) }
   .role { margin-bottom: 12px; font-size: 11px }
   .actions { margin-top: 32px }
 }
@@ -674,16 +661,6 @@ button.darkHint { pointer-events:auto; min-height:44px }
 .app[data-intro=true] .footer .gear { color:var(--optic-text) }
 .app[data-intro=true] .footer .gear:hover { color:var(--orange) }
 
-/* Keep the DEV shortcut outside the square card's hit area on the intro. */
-@media(min-width:671px), (orientation:landscape) {
-  .app[data-intro=true] .menuShell:has([data-start-dossier]) .devLocations {
-    right:calc(max(var(--edge),env(safe-area-inset-right)) + var(--drone-dossier-size) + 14px);
-  }
-}
-@media(max-width:670px) and (orientation:portrait) {
-  .menuShell { --drone-dossier-size:min(48vw,38svh) }
-}
-
 .app[data-input=touch] .interact.shaftBlowerPickup { bottom: max(29%, calc(var(--control-floor) + 188px)); z-index: 4 }
 
 .darkPanel[data-touch=true][data-with-blower=true] { bottom: max(42%, calc(var(--control-floor) + 225px)); z-index: 4 }
@@ -696,3 +673,34 @@ button.darkHint { pointer-events:auto; min-height:44px }
   color: #ffdfc5; text-shadow: 0 1px 5px #000; pointer-events: none; font: 300 11px/1.1 var(--sans);
 }
 .darkTouch button:disabled { opacity: .63 }
+
+.app[data-paused=true] canvas { filter:blur(2px) brightness(.74); transform:scale(1.014) }
+.hud kbd { border:1px solid var(--ui-line); padding:.25em .48em; color:var(--ui-amber); font:500 .9em var(--mono) }
+.crosshair { opacity:.76; scale:1.28; transform-origin:0 0 }
+.app[data-action-ready=true] .crosshair { opacity:1; scale:.9 }
+.app[data-action-ready=true] .crosshair::after {
+  content:""; position:absolute; inset:4px; background:currentColor;
+}
+@media(prefers-reduced-motion:no-preference) {
+  .app canvas { transition:opacity .38s,filter .3s ease,transform .33s ease }
+  .crosshair { transition:opacity .15s,scale .18s }
+  .refocus {
+    position:absolute; inset:0; pointer-events:none; z-index:12;
+    animation:refocus .37s ease-out both;
+  }
+}
+@keyframes refocus {
+  0% { opacity:0 }
+  22% { opacity:1; backdrop-filter:blur(3px) brightness(1.16) }
+  58% { backdrop-filter:blur(0) brightness(.96) }
+  74% { backdrop-filter:blur(.8px) brightness(1.02) }
+  100% { opacity:0; backdrop-filter:none; visibility:hidden }
+}
+
+.app[data-paused=true] .menuShell {
+  background:linear-gradient(100deg,#071210eb,#0a1714a6 56%,#081412ba),linear-gradient(transparent 62%,#091210b8);
+}
+.app[data-paused=true] .devLocationOptions { top:auto; bottom:100% }
+.app[data-paused=true] .devLocations { top:auto; bottom:max(calc(var(--inset) - 8px),env(safe-area-inset-bottom)) }
+.app[data-paused=true] .devLocations summary { border:0; background:none; color:var(--ui-amber) }
+.app[data-paused=true] .footer { right:auto }

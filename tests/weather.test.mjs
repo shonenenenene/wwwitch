@@ -7,8 +7,9 @@ test('Дождь гаснет при погружении, после всплы
   const view = s => weather(s, routeAt(s).y + 1.7, 9.2, false)
   assert.equal(view(0).garden, 1)
   assert.equal(view(100).rain, 0)
-  assert.equal(view(440).rain, 0)
-  assert.ok(view(514).rain > .7)
+  assert.ok(view(260).rain>0 && view(260).rain<1)
+  assert.equal(view(440).rain, 1)
+  assert.ok(weather(514,-37,9.2,false).rain > .7)
   assert.ok(view(514).spray > .7)
   assert.equal(view(590).water, 1)
   assert.equal(view(590).rain, 0)
@@ -56,4 +57,21 @@ test('Дальнюю молнию иногда видно отдельно от 
   assert.ok([...ids.values()].every((t,i,all)=>!i || t-all[i-1]>3.1))
   assert.equal(weather(0,1.7,13.32,false).storm,null)
   assert.equal(weather(121,-27,13.32,true).bolt,0)
+})
+
+test('The lance reveal fires once per approach and honours reduced motion',async()=>{
+  const {createLanceCue}=await import('../src/shaft/journey.ts')
+  const cue=createLanceCue()
+  const at=(s,reduced=false)=>{
+    const w=weather(s,routeAt(s).y+1.7,1,reduced)
+    cue(w,.1,reduced)
+    return w.flash
+  }
+  assert.equal(at(315,true),0)
+  at(315)
+  for(let i=0;i<6;i++)assert.ok(at(316)>1)
+  for(let i=0;i<15;i++)at(317)
+  assert.equal(at(318),0)
+  at(120);at(315)
+  assert.ok(at(316)>1)
 })

@@ -8,10 +8,10 @@ export function weather(s: number, y: number, time: number, reduced: boolean, x 
   const garden = 1 - descent
   const depth = depthAt(s, y, x)
   // Быстрый провал в шахту и выход из трубы требуют разной ширины перехода.
-  const range = s < 600 ? 4.5 : .82
+  const range = s < 600 ? 2.2 : .82
   const water = smooth(-range, range, depth)
   const dawn = smooth(790, waterfall.lip, s) * (1 - water)
-  const rain = smooth(drain, drain + 9, s) * (1 - smooth(drain + 10, drainCenter, s)) * (1 - water)
+  const rain = smooth(246, 281, s) * (1 - smooth(drain + 10, drainCenter, s)) * (1 - water)
   const mist = smooth(waterfall.lip-5,waterfall.lip+3,s) * (1-smooth(waterfall.impact,waterfall.pool+8,s))
   const spray = smooth(437, drain + 7, s) * (1 - smooth(drain + 13, drainCenter + 10, s))
     + mist*(.16+.50*smooth(waterfall.lip+16,waterfall.impact,s))
@@ -37,6 +37,22 @@ export function weather(s: number, y: number, time: number, reduced: boolean, x 
 }
 
 export type Weather = ReturnType<typeof weather>
+
+// A single longer discharge on approach. Rearm only after returning to the earlier tunnel.
+export function createLanceCue(){
+  let age=-1
+  return (w:Weather,dt:number,reduced:boolean)=>{
+    if(w.s<280)age=-1
+    if(reduced||w.s>340)return
+    if(age<0 && w.s>=315 && w.s<325)age=0
+    if(age<0 || age>1.82)return
+    const pulse=smooth(0,.13,age)*(1-smooth(.53,1.82,age))
+    w.flash=Math.max(w.flash,1.62*pulse)
+    w.bolt=Math.max(w.bolt,pulse)
+    w.storm={id:-714,age,bearing:-.26,strength:1.28}
+    age+=dt
+  }
+}
 
 // Перемотка, возврат к точке и смена ракурса в режиме уменьшения движения
 // сбрасывают следы на воде и капли на экране, даже если пересекли поверхность.

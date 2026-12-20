@@ -1,26 +1,29 @@
+import { PerspectiveCamera, Vector3 } from 'three'
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { droneView, flightDuration, landingDuration, orbitPeriod, lifeTarget, placeAtDeployment, deploymentCloud } from '../src/intro/flight.ts'
+import { droneView, flightDuration, landingDuration, orbitPeriod, jacketTarget, lifeTarget, placeAtDeployment, deploymentCloud } from '../src/intro/flight.ts'
 import { cabin, porch } from '../src/shaft/home.ts'
 import { homeX, homeZ, deckHeight, starterFloor } from '../src/shaft/starter.ts'
 import { neutral, spawn, step } from '../src/shaft/motion.ts'
 
 const close=(a,b)=>assert.ok(Math.abs(a-b)<1e-7,`${a} vs ${b}`)
 const eyeKeys=['x','y','z','yaw','pitch','fov']
-test('the surveillance orbit circles the island with its optical axis locked on the bonsai canopy',()=>{
-  for(const portrait of [false,true]){
-    const angles=[]
+test('both scan targets remain in frame throughout the approach and idle loop',()=>{
+  for(const aspect of [.45,.75,1,1.05,1.4,1.78,2.4]){
+    const portrait=aspect<=1
     for(let i=0;i<=120;i++){
-      const t=orbitPeriod*i/120,v=droneView(t,portrait)
-      const dx=lifeTarget.x-v.x,dy=lifeTarget.y-v.y,dz=lifeTarget.z-v.z
-      const len=Math.hypot(dx,dy,dz)
-      close(-Math.sin(v.yaw)*Math.cos(v.pitch),dx/len);close(Math.sin(v.pitch),dy/len);close(-Math.cos(v.yaw)*Math.cos(v.pitch),dz/len)
+      const t=orbitPeriod*i/120,v=droneView(t,portrait,false,0,aspect)
+      const camera=new PerspectiveCamera(v.fov,aspect)
+      camera.position.set(v.x,v.y,v.z)
+      camera.rotation.set(v.pitch,v.yaw,0,'YXZ')
+      camera.updateMatrixWorld()
+      for(const subject of [lifeTarget,jacketTarget]){
+        const p=new Vector3().copy(subject).project(camera)
+        assert.ok(Math.abs(p.x)<.8 && Math.abs(p.y)<.45 && Math.abs(p.z)<1)
+      }
       assert.ok(v.y>deckHeight+5 && v.y<deckHeight+14)
       assert.equal(v.found,t>=flightDuration)
-      angles.push(Math.atan2(v.x-homeX,v.z))
     }
-    const turn=angles.slice(1).reduce((sum,a,i)=>sum+Math.atan2(Math.sin(a-angles[i]),Math.cos(a-angles[i])),0)
-    close(Math.abs(turn),2*Math.PI)
     for(const k of eyeKeys)close(droneView(0,portrait)[k],droneView(orbitPeriod,portrait)[k])
     assert.deepEqual(droneView(0,portrait,true),droneView(20,portrait,true))
   }

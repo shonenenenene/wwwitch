@@ -2,6 +2,7 @@ import type { Vector3 } from 'three'
 import { blowerObstructed,broomGround,collideBroom,type AirflowTarget,type Body,type CartLocation } from './broomCollision.ts'
 import type { BroomState } from './yardSweeping.ts'
 
+export const blowerRange=8.8
 export type BlowerJet={origin:Body;direction:Body}
 
 // A broadening jet follows the held nozzle, not a cursor-centred force field.
@@ -9,26 +10,37 @@ export function blowerStrength(b:BroomState,x:number,z:number,cart?:CartLocation
   if(!b.held||b.rack!==1||!b.blowing||b.charge||b.airPitch>.32)return 0
   const dx=x-b.x,dz=z-b.z,c=Math.cos(b.yaw),s=Math.sin(b.yaw)
   const forward=-dx*s-dz*c,side=dx*c-dz*s-.15
-  if(forward<.15||forward>7||Math.abs(side)>.43+.34*forward)return 0
+  if(forward<.12||forward>blowerRange||Math.abs(side)>.58+.38*forward)return 0
   const surface=broomGround(x,z)
   if(surface==null||Math.abs(surface-b.y)>.46)return 0
-  const pitch=b.airPitch-.12,co=Math.cos(pitch),si=Math.sin(pitch)
   const vertical=surface+.08-(b.y+1.39)
-  const axis=forward*co+vertical*si, miss=vertical*co-forward*si
-  const radius=.41+.34*axis
-  if(axis<=0||axis>6.85||side*side+miss*miss>=radius*radius)return 0
+  const jet=blowerJet(b)
+  if(!jet)return 0
+  const {origin:o,direction:d}=jet
+  const u=x-o.x,v=surface+.06-o.y,w=z-o.z
+  const along=u*d.x+v*d.y+w*d.z
+  const radial2=Math.max(0,u*u+v*v+w*w-along*along)
+  const radius=.49+.335*forward
+  if(along<-.22||radial2>=radius*radius)return 0
   if(collideBroom({x:b.x+.15*c,y:b.y+1.39,z:b.z-.15*s},dx-.15*c,vertical,dz+.15*s,0,cart))return 0
-  return (1-.63*axis/6.85)*Math.min(1,(6.85-axis)/.55)*(1-.78*(side*side+miss*miss)/(radius*radius))
+  const range=Math.max(0,forward-1.3)/1.94
+  const falloff=1/(1+range*range)
+  const rim=1-radial2/(radius*radius)
+  return falloff*Math.min(1,(blowerRange-forward)/1.2)*rim*rim
 }
 // Props use the world-space nozzle, including the small yaw/pitch offset of
 // the hand rig. Dry geometry tests and the first frame have a nominal fallback.
 export function blowerJet(b:BroomState):BlowerJet|null {
   if(!b.held||b.rack!==1||!b.blowing||b.charge)return null
   if(b.airJet)return b.airJet
-  const yaw=b.yaw+.18,pitch=b.airPitch-.12,co=Math.cos(pitch)
+  const pitch=b.airPitch,co=Math.cos(pitch),si=Math.sin(pitch)
   const c=Math.cos(b.yaw),s=Math.sin(b.yaw)
-  const direction={x:-Math.sin(yaw)*co,y:Math.sin(pitch),z:-Math.cos(yaw)*co}
-  return {origin:{x:b.x+.15*c+.95*direction.x,y:b.y+1.39+.95*direction.y,z:b.z-.15*s+.95*direction.z},direction}
+  const range=si<-.12?Math.min(blowerRange,1.7/-si):5
+  const forward=co*(range-.56)-si*.31,up=si*(range-.56)+co*.31
+  const length=Math.hypot(forward,up,.15)
+  const direction={x:(-forward*s-.15*c)/length,y:up/length,z:(-forward*c+.15*s)/length}
+  return {origin:{x:b.x+.15*c-.56*co*s-.31*si*s+.687*direction.x,
+    y:b.y+1.7+.56*si-.31*co+.687*direction.y,z:b.z-.15*s-.56*co*c-.31*si*c+.687*direction.z},direction}
 }
 export function coneExposure(jet:BlowerJet,x:number,y:number,z:number){
   const {origin:o,direction:d}=jet,dx=x-o.x,dy=y-o.y,dz=z-o.z

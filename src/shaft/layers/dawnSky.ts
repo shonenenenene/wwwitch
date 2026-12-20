@@ -17,7 +17,9 @@ export const dawnSkyGLSL = `
       vec3 daylight = mix(vec3(.85,.89,.87), vec3(.24,.34,.44), smoothstep(.025,.7,dir.y));
       daylight += (clouds-.5)*smoothstep(.0,.24,dir.y)*1.13;
       daylight += vec3(.48,.4,.29)*glow + .58*exp(-d*d*36.);
-      return daylight;
+      // Roll off bright clouds and retain detail around the ring.
+      vec3 excess=max(daylight-.78,vec3(0.));
+      return min(daylight,vec3(.78))+.24*(1.-exp(-excess*3.8));
   }
   vec3 dawnStormSky(vec3 dir) {
       vec3 sun = normalize(vec3(.32,.54,-1.));

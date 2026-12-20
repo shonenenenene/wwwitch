@@ -31,14 +31,14 @@ export const fieldCopy={
       map:(sector:string)=>`На схеме карандашом отмечен путь через лифт «${sector}». На полях — рисунки одного дерева, от ростка с двумя листьями до дерева перед входом.`,
       door:'На двери нацарапано «Два удара — я здесь».',terminal:'Компьютер',cv:'Открыть резюме',record:'Посмотреть запись · 1 мин',back:'Вернуться в вагончик'},
     archive:'Архив смен',resume:'Продолжить',pause:'Пауза',seek:'Перемотка отчёта',
-    guide:(sector:string)=>`Вы управляете поисковым роботом. На компьютере в вагончике остался журнал инженера. Если питание отключено, осмотрите вагончик и проверьте ближайшую ЛЭП. Со двора слева от входа видны лавка и бонсай, справа открыта мастерская. Идите прямо до поперечного моста и поверните налево. Под оранжевой лампой пройдите через портал «${sector}» к платформе лифта. Без электричества лифт не работает. После подачи питания можно выбрать этаж или дождаться отправления. Внизу возьмите девять светочей. У сумки можно дважды пополнить запас. Идите по настилу к водосбросу. За краем вас подхватит течение.`,
+    guide:(sector:string)=>`Вы управляете поисковым роботом. На компьютере в вагончике остался журнал инженера. Если питание отключено, осмотрите вагончик и проверьте ближайшую ЛЭП. Со двора слева от входа видны лавка и бонсай, справа открыта мастерская. Идите прямо до поперечного моста и поверните налево. Под оранжевой лампой пройдите через портал «${sector}» к платформе лифта. Без электричества лифт не работает. После подачи питания нажмите E в кабине. Внизу справа на столе лежит сумка с бесконечным запасом светочей. Идите по настилу к водосбросу. На склоне вас подхватит течение. В трубе можно осматриваться, после водопада плывите к лестнице.`,
   },
   en:{
     desk:{title:'Shift log',latest:'Last entry',entry:'The spillway took all the water again. Gone to get more. I’ll be back in time to water the tree.',
       map:(sector:string)=>`A pencil line on the plan leads through lift ${sector}. In the margins are sketches of the same tree, from a two-leaf seedling to the tree outside the door.`,
       door:'Scratched into the door: “Two knocks mean I’m here.”',terminal:'Computer',cv:'Open résumé',record:'Play recording · 1 min',back:'Return to the trailer'},
     archive:'Shift archive',resume:'Resume',pause:'Pause',seek:'Seek through recording',
-    guide:(sector:string)=>`You control a search robot. The engineer’s log is on the computer in the trailer. If the power is out, inspect the trailer and check the nearest pylon. In the yard, there’s a bench and a bonsai to the left of the entrance. The workshop is open on the right. Go straight to the bridge and turn left. Under the orange light, pass through gate ${sector} to reach the lift. The lift won’t run without power. Once power is back, select a floor or wait for it to leave. At the bottom, take nine flares. The bag has two more refills. Follow the walkway to the spillway. Once you go over the edge, the current will carry you.`,
+    guide:(sector:string)=>`You control a search robot. The engineer’s log is on the computer in the trailer. If the power is out, inspect the trailer and check the nearest pylon. In the yard, there’s a bench and a bonsai to the left of the entrance. The workshop is open on the right. Go straight to the bridge and turn left. Under the orange light, pass through gate ${sector} to reach the lift. The lift won’t run without power. Once power is back, press E in the lift. The bag on the right downstairs supplies unlimited flares. Follow the walkway to the spillway. The current takes over on the slope. Look around inside the pipe. Swim to the stairs after the waterfall.`,
   },
 } as const
 
@@ -52,12 +52,12 @@ const touchControls:Record<Language,string[][]>={
 }
 const keys:Record<Language,string[][]>={
   ru:[['W A S D','Двигаться'],['Мышь','Обзор. Клик по сцене возвращает управление мышью. Если захват недоступен, удерживайте кнопку и тяните.'],['Shift','Бежать'],['Пробел','Прыгнуть'],
-    ['E','Осмотреть предмет, выбрать пластинку или взять светоч'],['ЛКМ','Клик — оставить светоч у ног. Для дальнего броска зажмите кнопку и отпустите'],
+    ['E','Осмотреть предмет, выбрать пластинку или взять светоч'],['ЛКМ / ПКМ','С веником удерживайте для замаха влево или вправо, отпустите для взмаха. ЛКМ включает воздуходувку. ПКМ зажигает светоч. Зажмите ПКМ ещё раз и отпустите для броска.'],
     ['Shift в воде','Дать полную тягу двигателя'],['В воде','Плыть по взгляду; пробел вверх, C вниз'],
     ['F','Взяться за тележку с бонсаем или отпустить её. Идите с помощью WASD. Тележка повернёт вслед за вами.'],
     ['R','Вернуться на площадку'],['M','Переключить звук'],['Esc','Пауза и меню']],
   en:[['W A S D','Move'],['Mouse','Look around. Click the scene to capture the mouse again. If capture is unavailable, click and drag.'],['Shift','Run'],['Space','Jump'],
-    ['E','Inspect an object, choose a record or pick up a flare'],['Left mouse','Click to drop a flare at your feet. Hold and release to throw it farther.'],
+    ['E','Inspect an object, choose a record or pick up a flare'],['LMB / RMB','Hold to wind up left or right, release to sweep. Hold LMB to blow. Press RMB to light a flare, then hold and release RMB to throw.'],
     ['Shift underwater','Engage full thrust'],['Underwater','Swim where you look; Space to rise, C to dive'],
     ['F','Grab or release the bonsai cart. Move with WASD; the cart turns with you.'],
     ['R','Return to the checkpoint'],['M','Toggle sound'],['Esc','Pause and open the menu']],

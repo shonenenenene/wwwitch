@@ -7,11 +7,12 @@ import { poolSpills } from './layers/poolIntake'
 import { dawnDamOutletSpacing, dawnDamSpills } from './layers/dawnDam'
 import { Reflector } from 'three/addons/objects/Reflector.js'
 import type { Weather } from './journey'
-import { basinHeight, drain, drainCenter, routeAt, streamStart, waterfall, waterLevel } from './route'
+import { basinHeight, drain, drainCenter, smooth, routeAt, streamStart, waterfall, waterLevel } from './route'
 import { curtainFragment, mirrorFragment, mirrorVertex, surfaceVertex, vortexFragment } from './waterShaders'
 import { makePrecipitation, makeSpray, waterLens } from './waterEffects'
 
-const lip = routeAt(drain).y + .042
+const lip = routeAt(drain).y + .09
+const slopeRise=routeAt(streamStart).y-routeAt(drain).y
 const sheet = { transparent: true, depthWrite: false, side: DoubleSide, forceSinglePass: true }
 
 // Сечения поверхности сгущаются у оси воронки. Снаружи достаточно нескольких
@@ -125,7 +126,7 @@ export function waterFeatures(_metal: Material, lighting?: WetLighting) {
     return spray
   }
   const falls: Cascade[] = [...poolSpills]
-  falls.push({ x: 0, y: lip, z: -drain, width: 12, reach: 7, dx: 0, dz: -1, bottom: waterLevel - 1 })
+
   const spray = addFalls(drainGroup, falls)
   const outflow=new Group()
   outflow.name='dawn-outflow'
@@ -143,10 +144,10 @@ export function waterFeatures(_metal: Material, lighting?: WetLighting) {
     },
     update(t: number, height: number, reduced: boolean, w: Weather, cut: boolean) {
       const { s } = w
-      wetAdapt.value = s<drain || s>625 ? 1 : .16+.84*Math.min(1,(s-drain)/15)
+      wetAdapt.value = s<streamStart || s>625 ? 1 : .34+.66*smooth(streamStart,drain+10,s)
       seconds.value = t
       // До кромки никакого света из самой воды: только светочи и гроза.
-      shaftBlack.value = Number(s < drain && s > 348)
+      shaftBlack.value = Number(s < streamStart && s > 348)
       spray.visible = !shaftBlack.value
       flash.value = w.flash
       drainGroup.visible = s > 348 && s < 625
@@ -156,10 +157,12 @@ export function waterFeatures(_metal: Material, lighting?: WetLighting) {
       mirror.visible = (drainGroup.visible && s < drain + 9) ||
         (s > 795 && s < 1070 && w.depth < 19)
       if (drainGroup.visible) {
-        mirror.scale.set(12, drain - streamStart, 1)
-        mirror.position.set(0, lip, -(streamStart + drain) / 2)
+        mirror.rotation.x=-Math.PI/2-Math.atan2(slopeRise,drain-streamStart)
+        mirror.scale.set(12, Math.hypot(drain-streamStart,slopeRise), 1)
+        mirror.position.set(0, lip+slopeRise*.5, -(streamStart + drain) / 2)
       } else {
-        mirror.scale.set(580, 600, 1)
+        mirror.rotation.x=-Math.PI/2
+        mirror.scale.set(1450, 1460, 1)
         mirror.position.set(0, waterLevel, -970)
       }
       if (cut || reduced) for (const wake of wakes) wake.w = 0

@@ -161,18 +161,18 @@ test('Под водой слышны механический фон и редк
   assert.equal(zone.tails.size,0)
   at(1,{underwater:1})
   assert.ok(zone.machinery.level.gain.value>.008)
-  assert.ok(zone.machineryFilter.frequency.value<320,'прессы глушит толща воды')
-  assert.ok(zone.machineryPan.pan.value>.12)
+  assert.ok(zone.machineryFilter.frequency.value<320,'разряды глушит толща воды')
+  assert.ok(zone.machineryPan.pan.value<-.12)
   const before=nodes.length
   at(1.2,{underwater:1})
   assert.equal(nodes.length,before)
   at(6.84,{underwater:1})
   const pan=nodes.slice(before).find(node=>node.kind==='pan')
-  assert.ok(pan?.pan.value>.12)
+  assert.ok(pan?.pan.value<-.12)
   const previous=nodes.length
   camera.rotation.y=Math.PI
   at(6.92,{underwater:1})
-  assert.ok(pan?.pan.value<-.12,'короткий удар остаётся в мире, а не в одном ухе')
+  assert.ok(pan?.pan.value>.12,'короткий удар остаётся в мире, а не в одном ухе')
   assert.equal(nodes.length,previous,'удар не повторяется в каждом кадре')
   at(7.5)
   assert.equal(zone.machinery.level.gain.value,0)
@@ -320,7 +320,7 @@ test('Гром с коротким ударом и длинным шумовым
   assert.ok(count()>first)
   sound.close()
 })
-test('press resonances swell mechanically and fall silent on the surface',t=>{
+test('circuit resonances swell mechanically and fall silent on the surface',t=>{
   const {sound,nodes,at,camera}=setup(t)
   sound.toggle(true); camera.position.set(-54,-73,-701)
   at(.2,{underwater:1}); const zone=sound.darkZone, voice=zone.casingResonance
@@ -331,14 +331,14 @@ test('press resonances swell mechanically and fall silent on the surface',t=>{
   at(2.5,{underwater:0}); assert.equal(voice.level.gain.value,0)
   sound.close(); assert.ok(voice.source.disconnected)
 })
-test('sound follows the closest press and height affects distance',t=>{
+test('sound follows the closest rail and height affects distance',t=>{
   const {sound,at,camera}=setup(t)
   sound.toggle(true);const amp=()=>sound.darkZone.machinery.level.gain.value
   camera.position.set(1,-8,-746); at(2,{underwater:1})
-  const near=amp();assert.ok(sound.darkZone.machineryPan.pan.value>.4)
+  const near=amp();assert.ok(sound.darkZone.machineryPan.pan.value<-.4)
   camera.position.y=-180; at(2,{underwater:1}); assert.ok(amp()<near*.85)
   camera.position.set(4,-48,-645); at(2,{underwater:1}); assert.ok(amp()>near*.95)
-  assert.ok(sound.darkZone.machineryPan.pan.value>.4)
+  assert.ok(sound.darkZone.machineryPan.pan.value<-.4)
   sound.close()
 })
 

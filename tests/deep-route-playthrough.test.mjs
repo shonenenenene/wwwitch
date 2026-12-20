@@ -2,15 +2,14 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { step, neutral, spawn } from '../src/shaft/motion.ts'
 import { lift, routeAt, drain, exit, end } from '../src/shaft/route.ts'
-import { createDarkGear, flareBag, flareGate, shade, stepDarkGear } from '../src/shaft/darkGear.ts'
+import { createDarkGear, flareBag, bagHintEnd, stepDarkGear } from '../src/shaft/darkGear.ts'
 
-test('Playable route: ride, lamp barrier, one drifting shadow, glass disposal tunnel and exit', () => {
+test('Playable route: ride, open landing, three pursuing shadows, glass disposal tunnel and exit', () => {
   const p={...spawn(),x:0,y:0,z:-lift.center}
   const keys=neutral(), gear=createDarkGear()
   let time=0, hits=0, underwater=false
   const frame=(action={})=>{
-    const limit=gear.equipped || -p.z >= flareGate ? Infinity : flareGate-.55
-    const fell=step(p,keys,1/120,limit)
+    const fell=step(p,keys,1/120)
     stepDarkGear(gear,1/120,p,{...action,yaw:keys.yaw,pitch:keys.pitch},fell)
     assert.equal(fell,false)
     if(gear.hit)hits++
@@ -37,7 +36,7 @@ test('Playable route: ride, lamp barrier, one drifting shadow, glass disposal tu
   // You may inspect the landing but not bypass the lamp.
   keys.forward=1
   for(let i=0;i<630;i++)frame()
-  assert.equal(-p.z,flareGate-.55)
+  assert.ok(-p.z>bagHintEnd && !gear.equipped)
   keys.forward=-1
   while(-p.z>flareBag.s)frame()
   keys.forward=0
@@ -51,16 +50,22 @@ test('Playable route: ride, lamp barrier, one drifting shadow, glass disposal tu
   go(92)
   frame({release:true})
   for(let i=0;i<25;i++)frame()
-  assert.ok(gear.lights.length===1 && gear.remaining===8)
-  go(-shade.z-13)
-  keys.yaw=0
-  frame({ignite:true})
-  for(let i=0;i<100;i++)frame()
-  for(let i=0;i<150;i++)frame({holding:true})
-  frame({release:true})
+  assert.ok(gear.lights.length===1 && gear.remaining===Infinity)
+  for(const a of gear.shades){
+    go(a.spawn-10)
+    keys.yaw=Math.atan2(p.x-a.x,p.z-a.z)
+    frame({ignite:true})
+    for(let i=0;i<100;i++)frame()
+    for(let i=0;i<125;i++)frame({holding:true})
+    frame({release:true})
+    for(let i=0;i<155;i++)frame()
+    assert.ok(a.burn,'shade '+a.spawn)
+  }
+  go(457)
+  assert.ok(!gear.equipped && !gear.lights.length && !gear.hasFlare)
   go(567.5)
   go(596)
-  assert.equal(hits,1)
+  assert.equal(hits,3)
   assert.ok(underwater && !p.grounded)
   go(631)
   const y=p.y

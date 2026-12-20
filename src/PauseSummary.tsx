@@ -1,3 +1,5 @@
+import { DossierPortrait } from './DossierPortrait'
+import { displayName } from './profile'
 import {type ReactNode,useLayoutEffect,useRef,useState} from 'react'
 import {pick,useLanguage} from './i18n'
 import ui from './GameplayHUD.module.css'
@@ -73,31 +75,37 @@ export function PauseSummary({audio,location,goal,task,touch,touring,showHud,onS
 
   if(settings)return <SettingsPanel audio={audio} controls={controls} showHud={showHud} onSetHud={onSetHud} onReset={onReset} onBack={closeSettings}/>
 
-  return <section className={`${ui.pausePanel} ${ui.journal}`} aria-labelledby="pause-heading">
-      <div className={ui.pauseHeader}>
-        <span><i/> {t('Сводка · КОНТУР','Briefing · CONTOUR')}</span>
+  return <section className={ui.dashboard} aria-labelledby="pause-heading">
+    <header className={ui.pauseHeader}>
+      <span><i/> {t('КОНТУР / ФЛОРА-81','CONTOUR / FLORA-81')}</span>
+      <span>Ⅱ {t('Стоп-кадр','Freeze frame')}</span>
+    </header>
+    <div className={ui.readings}>
+      <div>
+        <h1 id="pause-heading">{t('Пауза','Paused')}</h1>
+        <dl className={ui.summary}>
+          <div><dt>{t('Локация','Location')}</dt><dd>{location}</dd></div>
+          {!touring && <>
+            <div><dt>{t('Общая цель','Main goal')}</dt><dd>{goal}</dd></div>
+            <div className={ui.activeTask}><dt>{t('Текущее задание','Current objective')}</dt><dd>{task}</dd></div>
+          </>}
+        </dl>
       </div>
-      <h1 id="pause-heading" data-optic-enter="">{t('Пауза','Paused')}</h1>
-      <div className={ui.journalBody}>
-      <dl className={ui.summary}>
-        <div><dt>{t('Локация','Location')}</dt><dd>{location}</dd></div>
-        {!touring && <>
-          <div><dt>{t('Общая цель','Main goal')}</dt><dd>{goal}</dd></div>
-          <div className={ui.activeTask}><dt>{t('Текущее задание','Current objective')}</dt><dd>{task}</dd></div>
-        </>}
-      </dl>
-      <p className={ui.shortHelp}>{touch
-        ? t('Левый стик — движение. Свайп по сцене — обзор. Действия появляются у предметов.','Left stick to move. Swipe to look. Actions appear near objects.')
-        : t('WASD — движение · мышь — обзор · E — действие','WASD to move · mouse to look · E to interact')}</p>
-      <div className={ui.links}>
-        <button type="button" data-pause-dossier="" onClick={dossier}>{t('Карточка Сектор-инженера','Sector Engineer Card')} <span aria-hidden="true">↗</span></button>
-        <button type="button" ref={settingsButton} onClick={()=>setSettings(true)}>{t('Настройки','Settings')}</button>
-      </div>
-      </div>
-      <div className={ui.session}>
-        <button type="button" className={ui.primary} onClick={resume}>{t('Продолжить','Resume')} <span aria-hidden="true">→</span></button>
-        <button type="button" onClick={restart}>{t('Начать заново','Start over')}</button>
-        <button type="button" onClick={home}>{t('В меню','Main menu')}</button>
-      </div>
-    </section>
+      <button type="button" className={ui.engineer} data-pause-dossier="" onClick={dossier}>
+        <DossierPortrait className={ui.profile}/>
+        <span className={ui.callsign}>{displayName}</span>
+        <span>{t('Карточка инженера сектора','Sector Engineer Card')} <span aria-hidden="true">↗</span></span>
+      </button>
+    </div>
+    <div className={ui.session}>
+      <button type="button" className={ui.primary} onClick={resume}>
+        <span aria-hidden="true">▷</span> {t('Продолжить','Resume')}
+        {!touch && <kbd>Esc</kbd>}
+      </button>
+      <button type="button" onClick={controls}>{t('Управление','Controls')}</button>
+      <button type="button" ref={settingsButton} onClick={()=>setSettings(true)}>{t('Настройки','Settings')}</button>
+      <button type="button" onClick={restart}>{t('Начать заново','Start over')}</button>
+      <button type="button" onClick={home}>{t('В меню','Main menu')}</button>
+    </div>
+  </section>
 }

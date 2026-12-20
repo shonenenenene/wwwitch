@@ -1,14 +1,14 @@
-import { presses, pressure } from './presses.ts'
+import { rails, pressure } from './circuitPulses.ts'
 import { clamp, smooth } from './route.ts'
 
 export type DarkAudioFrame = Readonly<{time:number,underwater:number,machineTime?:number,cut?:boolean,inHand?:boolean,lights?:readonly (Point & {y:number})[]}>
-export type DarkCue = 'land' | 'strike' | 'burn' | 'flare' | 'arc' | 'disperse'
+export type DarkCue = 'land' | 'strike' | 'burn' | 'flare' | 'arc' | 'disperse' | 'hunt'
 type Point = Readonly<{x:number,z:number}>
 type Voice = { source:OscillatorNode, level:GainNode }
 type Tail = { sources:AudioScheduledSourceNode[], level:GainNode, pan:StereoPannerNode, point?:Point, range:number, until:number, stopping:boolean }
 
-const hitSpacing:Record<DarkCue,number>={strike:.35,land:.16,burn:1,flare:.35,arc:.55,disperse:.55}
-const tailsByCue:Record<DarkCue,number>={strike:.25,land:.28,burn:1.55,flare:1.04,arc:.33,disperse:1.18}
+const hitSpacing:Record<DarkCue,number>={strike:.35,land:.16,burn:1,flare:.35,arc:.55,hunt:2.55,disperse:.55}
+const tailsByCue:Record<DarkCue,number>={strike:.25,land:.28,burn:1.55,flare:1.04,arc:.33,hunt:1.7,disperse:1.18}
 
 function softCeiling() {
   const curve = new Float32Array(257)
@@ -105,16 +105,16 @@ export class DarkZoneAudio {
     this.firePan.pan.setTargetAtTime(balance/Math.max(.001,energy),now,.054)
     const wet=this.wet=smooth(.14,.83,frame.underwater)
     let weight=0,pan=0
-    if(wet>0)for(const press of presses){
-      const direction=steer(press,listener)
-      const distance=Math.hypot(direction.distance,press.y-listener[13])
+    if(wet>0)for(const rail of rails){
+      const direction=steer(rail,listener)
+      const distance=Math.hypot(direction.distance,rail.y-listener[13])
       const gain=1/(1+(distance/100)**2)
       if(gain>weight){weight=gain;pan=direction.pan}
-      const {age,cycle,volume}=pressure(frame.machineTime ?? time,-listener[14],press)
-      const last=this.lastImpacts.get(press.s)
-      this.lastImpacts.set(press.s,cycle)
+      const {age,cycle,volume}=pressure(frame.machineTime ?? time,-listener[14],rail)
+      const last=this.lastImpacts.get(rail.s)
+      this.lastImpacts.set(rail.s,cycle)
       if(!frame.cut && wet>.28 && volume>.02 && last!==undefined && cycle>last && age<.35)
-        this.knock(press,wet*Math.sqrt(volume))
+        this.discharge(rail,wet*Math.sqrt(volume))
     }
     if(!wet)this.lastImpacts.clear()
     const rotor=(.5+.5*Math.sin(.39*time+.32))**2
@@ -144,7 +144,11 @@ export class DarkZoneAudio {
     // Нельзя наслоить произвольное число звуков даже при повторных событиях.
     if(this.tails.size>=(kind==='disperse'?6:5))return
     const tail=this.tail(now+tailsByCue[kind],point,kind==='disperse'?17:15)
-    if(kind==='arc'){
+    if(kind==='hunt'){
+      this.hiss(tail,now,1.31,285,.108,1340,true,.39)
+      this.hit(tail,now+.12,1.33,91,39,.117,'triangle',.29)
+      this.hiss(tail,now+.68,.72,1930,.095,210,true,.09)
+    }else if(kind==='arc'){
       this.hiss(tail,now,.091,5800,.12,2100)
       this.hit(tail,now,.056,1800,127,.09,'triangle',.002)
       this.hiss(tail,now+.103,.117,3400,.058,870)
@@ -173,15 +177,16 @@ export class DarkZoneAudio {
     }
   }
 
-  private knock(point:Point,force:number) {
+  private discharge(point:Point,force:number) {
     if(this.tails.size>=5) return
     const now=this.ctx.currentTime
     const tail=this.tail(now+1.4,point,84)
-    this.hit(tail,now,.94,87,33,.37*force,'sine',.009)
-    this.hit(tail,now,.44,169,72,.19*force,'triangle',.005)
-    this.hiss(tail,now,.39,1420,.19*force,203,false,.008)
-    this.hit(tail,now+.20,1.1,74,45,.15*force,'triangle')
-    this.hiss(tail,now+.24,.86,530,.062*force,170,true)
+    this.hit(tail,now,.45,113,46,.18*force,'sine',.032)
+    for(const offset of [0,.072,.16]){
+      this.hiss(tail,now+offset,.12,2300,.17*force,420,false,.003)
+      this.hit(tail,now+offset,.12,630,167,.075*force,'triangle',.003)
+    }
+    this.hiss(tail,now+.20,1.1,510,.064*force,150,true)
   }
 
   private tail(until:number,point?:Point,range=15):Tail {

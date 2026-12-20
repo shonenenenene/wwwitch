@@ -194,7 +194,7 @@ export function createShadowVisual(){
       const awake=g.active ? smooth(.008,.94,a.activation) : fade
       const residue=a.dispersed?smooth(0,shadeDriftDuration,a.airAge):0
       u.visibility.value=fade*awake*(1-residue)
-      u.bodyScale.value=burn?1:shadeCoreScale(a.air,residue)
+      u.bodyScale.value=burn?1:shadeCoreScale(a.air,residue)*(.36+.64*awake)
       mesh.visible=cover.amount.value<1&&u.visibility.value>.002&&(!burn||burn.age<shadeBurnDuration)
       if(!mesh.visible)continue
       if(!reduced)u.time.value+=dt

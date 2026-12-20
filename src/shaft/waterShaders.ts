@@ -94,7 +94,9 @@ export const mirrorFragment = surface + `
     q+=n(q*.64-t*.21)*1.7;
     vec2 a=vec2(n(q), n(q+11.))-.5;
     vec2 b=vec2(n(q*3.1+t*1.14),n(q*2.87-t*.72+9.))-.5;
-    return a+.38*b;
+    vec2 swell=vec2(sin(p.x*.91+p.y*.41+t*1.04),cos(p.y*1.16-p.x*.37-t*.87));
+    vec2 capillary=vec2(sin(q.y*4.1+b.x*9.),cos(q.x*4.7+a.y*6.));
+    return a+.48*b+.26*swell+.09*capillary;
   }
 
   void main(){
@@ -104,11 +106,12 @@ export const mirrorFragment = surface + `
     vec3 eye=view/max(.001,dist);
     vec2 p=world.xz;
     float t=seconds;
-    float edge=1.-smoothstep(mix(92.,48.,flood),mix(279.,108.,flood),dist);
+    float edge=1.-smoothstep(mix(220.,48.,flood),mix(485.,108.,flood),dist);
     if(edge<.002) discard;
     vec2 field=p;
     float current=flood*smoothstep(0.,.55,st.y);
-    field.y+=t*flood*4.;
+    field.y+=t*flood*7.;
+    field.x+=flood*.16*sin(field.y*.85+p.x*2.7);
     vec2 waves=slope(field);
     vec3 rings=wake(p);
     if(flood>.5){
@@ -120,7 +123,7 @@ export const mirrorFragment = surface + `
     float fresnel=pow(1.-clamp(dot(normal,eye),0.,1.),3.);
     vec3 light=normalize(vec3(.32,.54,-1.));
     float spec=pow(max(0.,dot(light,reflected)),160.);
-    vec3 tint=vec3(.06,.19,.25);
+    vec3 tint=vec3(.032,.086,.117);
     if(view.y<=.03) {
       // Снизу поверхность ловит свет из прохода, оставаясь полупрозрачной.
       float bleed=pow(max(0.,dot(-eye,light)),3.);
@@ -136,9 +139,10 @@ export const mirrorFragment = surface + `
     if(shaftBlack<.5){
       vec3 mirror=texture2D(tDiffuse,clamp(uv,.002,.998)).rgb;
       mirror=sqrt(max(mirror,vec3(0.)));
-      col=mix(tint,mirror*vec3(.88,.97,1.),.42+.54*fresnel);
+      col=mix(tint,mirror*vec3(.82,.92,1.),.34+.63*fresnel);
     }
     col+=vec3(1.,.92,.7)*(spec*.88+pow(max(0.,dot(light,reflected)),24.)*.11)*(1.-flood);
+    col=mix(col,vec3(.43,.51,.56),smoothstep(80.,415.,dist)*(1.-flood));
     col+=vec3(.57,.84,.83)*rings.z*.58;
     float opacity=.87+fresnel*.12;
     if(flood<.5){
@@ -153,10 +157,10 @@ export const mirrorFragment = surface + `
     if(flood>.5){
       float bank=abs(st.x-.5)*2.;
       float strands=n(vec2(p.x*7.+waves.y*.61,field.y*1.3))*n(vec2(p.x*1.8,field.y*.51));
-      float foam=smoothstep(.43,.73,strands+bank*bank*.22+st.y*.08);
+      float foam=smoothstep(.27,.69,strands+bank*bank*.26+st.y*.16);
       vec3 fresh=vec3(.68,.81,.88)*(1.+flash*.45);
-      col=col*.55+vec3(.009,.029,.045)+fresh*(foam*(.41+waves.x*.63)+rings.z*.14);
-      opacity=(.36+foam*.36+st.y*.25)*smoothstep(0.,.19,st.y);
+      col=col*.78+vec3(.019,.046,.069)+fresh*(foam*(.41+waves.x*.63)+rings.z*.14);
+      opacity=(.64+foam*.26+st.y*.25)*smoothstep(0.,.19,st.y);
     }
     gl_FragColor=vec4(palette(waterLight(col)),opacity*edge*smoothstep(.03,.46,view.y));
   }`
@@ -192,6 +196,9 @@ export const vortexFragment = surface + `
     float openWater=n(delta*vec2(1.1,2.4)+vec2(seconds*.35,seconds*1.6));
     float glitter=smoothstep(.69,.94,openWater)*(.16+spray)*(.28+.72*ruffle);
     vec3 col=mix(vec3(.012,.024,.044),vec3(.055,.155,.195),eye);
+    float spiral=sin(ang*5.+r*2.4+seconds*4.5+streams*2.1);
+    foam+=.38*smoothstep(.65,.99,spiral)*smoothstep(.2,.72,breaking);
+    col*=vec3(.47,.67,.75);
     col+=vec3(.34,.52,.62)*(.15*streams + .2*eddies + glitter)*eye;
     col=mix(col,vec3(.74,.87,.91),min(1.,foam*eye*(.61+spray*.65)));
     // Вода заворачивается в горло тонкими косами; бриллиантовые блики редки, не белая заливка.
@@ -199,11 +206,14 @@ export const vortexFragment = surface + `
     float filament=smoothstep(.86,.99,braid)*smoothstep(.42,.79,eddies)*(1.-smoothstep(8.,17.,r));
     col+=vec3(.17,.28,.34)*filament*(.65+.35*detail);
     col*=.30+.70*eye;
-    col+=vec3(.58,.68,.77)*flash*(.38+.5*breaking);
+    col+=vec3(.40,.51,.61)*min(flash,1.)*(.38+.5*breaking);
     float underside=1.-smoothstep(-2.,.25,cameraPosition.y-world.y);
     col=mix(col,vec3(.07,.38,.53)*(.6+breaking),underside);
     float iris=smoothstep(.55,4.6,r+.42*(eddies-.5));
-    gl_FragColor=vec4(palette(waterLight(col)),fog*(.31+.69*iris)*(1.-.64*underside));
+    float inlet=(1.-smoothstep(5.5,6.1,abs(delta.x)))*smoothstep(18.,20.,delta.y);
+    float seam=1.-smoothstep(19.2,20.92,r+(.5-ruffle)*.68);
+    fog*=mix(1.,seam,inlet);
+    gl_FragColor=vec4(palette(waterLight(col*.81)),fog*(.31+.69*iris)*(1.-.64*underside));
   }`
 
 // Разные скорости у отдельных струй. Тонкие разрывы видны на просвет.
@@ -230,6 +240,8 @@ export const curtainFragment = surface + `
     float mist=smoothstep(.54,.99,v)*(.35+threads);
     vec3 top=vec3(.22,.31,.38);
     vec3 col=mix(top,vec3(.88,.96,1.),clamp(jets*.77+mist*.71+spray*.15,0.,1.));
+    float filament=n(vec2(world.x*3.4+world.z*.8,world.y*.31+seconds*4.5));
+    col=mix(col*.72,vec3(.78,.85,.89),smoothstep(.38,.93,filament)*.8);
     col*=mix(.5+.24*offset+.53*flash,.89+.18*offset,step(800.,-world.z));
     float alpha=distanceFade*(.82*density+.14*mist*banks)*smoothstep(0.,.04,st.y);
     gl_FragColor=vec4(palette(waterLight(col)),alpha);

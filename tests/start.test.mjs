@@ -15,16 +15,36 @@ test('Drone UI: localised live acquisition, separate unit ID and independent eng
   const { LanguageContext } = await vite.ssrLoadModule('/src/i18n.ts')
 
   for (const [lang, system, id, search, lock, offline, land, card, skip] of [
-    ['ru','КОНТУР','ФЛОРА-81','Поиск сигнала','Обнаружены признаки жизни','3D-сцена недоступна','Высадка','ОТКРЫТЬ КАРТОЧКУ ИНЖЕНЕРА СЕКТОРА','Пропустить подлёт'],
-    ['en','CONTOUR','FLORA-81','Searching for signal','Life signs detected','3D scene unavailable','Deploy','OPEN SECTOR ENGINEER CARD','Skip approach'],
+    ['ru','КОНТУР','ФЛОРА-81','Поиск сигнала','Обнаружены признаки жизни','3D-сцена недоступна','Высадка','Карточка инженера','Пропустить подлёт'],
+    ['en','CONTOUR','FLORA-81','Searching for signal','Life signs detected','3D scene unavailable','Deploy','Engineer card','Skip approach'],
   ]) {
+    const render = props => renderToStaticMarkup(h(LanguageContext.Provider,{value:lang},
+      h(Start,{resume:()=>{},deploy:()=>{},...props})))
+    for (const [stage,ru,en] of [
+      ['module','Загрузка системы','Loading system'],
+      ['assets','Загрузка сектора','Loading sector'],
+      ['optics','Калибровка оптики','Calibrating optics'],
+    ]) {
+      const html = render({stage,found:false})
+      assert.match(html,new RegExp('role="status" data-loading="'+stage+'"><span>'+(lang==='ru'?ru:en)))
+      const button = html.match(/<button[^>]*data-start-dossier=""[^>]*>.*?<\/button>/s)?.[0]
+      assert.ok(button && button.includes('>'+card+'<') && !button.includes('disabled'))
+      assert.match(button,/src="\/jacket-scan.jpg"/)
+      assert.match(button,lang==='ru'?/Куртка распознана/:/Jacket identified/)
+      assert.match(button,/skate witches/)
+      assert.doesNotMatch(html,/data-life-tracker|Высадка|Deploy/)
+      assert.match(html,/hidden=""[^>]*role="group"/)
+      if(lang==='en') assert.doesNotMatch(html,/[А-Яа-яЁё]/u)
+    }
     for (const [ready,found,failed,repeat] of [
-      [false,false,false,false],[true,false,false,false],[true,true,false,false],
+      [true,false,false,false],[true,true,false,false],
       [true,true,false,true],[false,false,true,false],[true,true,true,true],
     ]) {
       const make = () => {}
-      const html = renderToStaticMarkup(h(LanguageContext.Provider,{value:lang},
-        h(Start,{ready,found,failed,skip:repeat ? make : undefined,resume:make,deploy:make})))
+      const html = render({stage:failed?'failed':'ready',found,skip:repeat ? make : undefined})
+      assert.doesNotMatch(html,/Сканирование куртки|Scanning jacket/)
+      assert.equal(html.includes('jacket-scan.jpg'),failed)
+      if (failed) assert.doesNotMatch(html,/data-loading=/)
       const buttons = (html.match(/<button\b[^>]*>.*?<\/button>/gs) ?? [])
       const find = text => buttons.find(btn=>btn.includes('>'+text+'<'))
       assert.match(html,new RegExp('>'+system+'<'))
@@ -38,7 +58,7 @@ test('Drone UI: localised live acquisition, separate unit ID and independent eng
       if(!failed) assert.equal(find(land).includes('disabled='),!ready)
       assert.equal(find(skip),undefined)
       assert.match(find(card), /viewBox="0 0 64 108"/);
-      assert.match(find(card), /data-dossier-pencil/);
+      assert.equal(find(card).includes("data-dossier-pencil"),!failed)
       assert.match(find(card), /data-engineer-helmet/);
       assert.match(find(card), /data-engineer-silhouette/);
       assert.match(find(card), /<svg[^>]*data-dossier-portrait[^>]*aria-hidden="true"/);
@@ -49,6 +69,8 @@ test('Drone UI: localised live acquisition, separate unit ID and independent eng
         assert.match(tracker,/M1 15V1h14M85 1h14v14M99 85v14H85M15 99H1V85/)
         assert.doesNotMatch(tracker,/ФЛОРА|FLORA|Target:/i)
         assert.equal(tracker.includes('data-life-lock'),found)
+        assert.ok(tracker.includes(find(land)))
+        assert.ok(find(card).includes('skate witches'))
       }
       for(const field of ['altitude','heading','signal']) assert.equal(html.includes('data-readout="'+field+'"'),!failed)
       if(lang==='en') assert.doesNotMatch(html,/[А-Яа-яЁё]/u)

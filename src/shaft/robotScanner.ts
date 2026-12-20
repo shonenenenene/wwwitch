@@ -1,4 +1,4 @@
-import { Vector3, type PerspectiveCamera } from 'three'
+import type { Vector3, PerspectiveCamera } from 'three'
 import { cabin, homeWalls } from './home.ts'
 import { computerX } from './cabin/electronics.ts'
 import { receiver, repairShedSite, yardProps, yardTree, yardWalls, wasteBins } from './repairYard.ts'
@@ -37,8 +37,9 @@ const obstacles:Solid[]=[
   ...[yardProps.board,...wasteBins].map(([x,z,w,d,yaw=0])=>
     solid(x,floor+(w<.3?1.35:.66),z,w,w<.3?2.3:1.32,d,yaw)),
 ]
-const scanPoint=new Vector3()
-function intersects(s:Solid,eye:Vector3,x:number,y:number,z:number){
+type Eye = Pick<Vector3, 'x'|'y'|'z'>
+let projection:Vector3|undefined
+function intersects(s:Solid,eye:Eye,x:number,y:number,z:number){
   const [ox,oy,oz,hw,hh,hd,c,n]=s
   const ux=eye.x-ox,uz=eye.z-oz,dx=x-eye.x,dz=z-eye.z
   let lo=.0001,hi=.995
@@ -67,8 +68,8 @@ const lowerLanternFrame=[
 const blowerRackTarget=(x:number,z:number)=>[
   x-.10*Math.sin(repairShedSite.yaw),floor+.47,z-.10*Math.cos(repairShedSite.yaw),
 ] as const
-const approachEye=new Vector3()
-function obstructed(id:Id,eye:Vector3,x:number,y:number,z:number){
+const approachEye={x:0,y:0,z:0}
+function obstructed(id:Id,eye:Eye,x:number,y:number,z:number){
   return obstacles.some(s=>(id!=='upperPanel'||s!==upperCabinet)&&
     (id!=='pylonPanel'||s!==lowerCabinet)&&intersects(s,eye,x,y,z))
 }
@@ -116,13 +117,14 @@ function visibleAction<T extends YardAction>(item:T,p:Player,aim:InteractionAim,
     default:return null
   }
   if(!facesInteractionPoint(p,aim,...point,id==='desk'?.56:.47))return null
-  approachEye.set(p.x,p.y+1.7,p.z)
+  approachEye.x=p.x; approachEye.y=p.y+1.7; approachEye.z=p.z
   return obstructed(id,approachEye,...point)?null:item
 }
 // Only one physical object is tracked: focus/angle, usable distance and mission relevance
 // beat pure proximity. Pixel extents come from its oriented volume rather than a fixed reticle.
 export function pickScanTarget(camera:PerspectiveCamera,width:number,height:number,p:Player,layer:number,phase:string,near:Near,treeSeen=false):ScanFrame|null {
   if(near || !(width>0&&height>0))return null
+  const scanPoint=projection ??= camera.position.clone()
   const eye=camera.position,online=phase==='powered'||phase==='read'
   let selected:ScanFrame|null=null, best=Infinity
   function consider(id:Id,x:number,y:number,z:number,w:number,h:number,d:number,yaw:number,reach:number){

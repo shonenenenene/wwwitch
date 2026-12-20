@@ -2,27 +2,10 @@ import { Euler, MathUtils, Matrix4, Quaternion, Vector3, type PerspectiveCamera 
 import { pivotPoint } from './repairYard.ts'
 import { deckHeight } from './starter.ts'
 
-export type TreeInspection = 'outside' | 'looking' | 'returning'
+import type { InspectionView } from './inspectionInput.ts'
+export * from './inspectionInput.ts'
+
 type Specimen = Readonly<{x:number,z:number,yaw:number}>
-export type InspectionView = { yaw:number; pitch:number }
-
-export function turnInspection(view:InspectionView,dx:number,dy:number,factor:number) {
-  view.yaw=MathUtils.clamp(view.yaw-dx*factor,-.27,.27)
-  view.pitch=MathUtils.clamp(view.pitch-dy*factor,-.18,.22)
-}
-
-// Drag-to-look does not depend on lock support. Only a genuine lock loss means Escape.
-export function createInspectionPointer() {
-  let captured=false
-  return {
-    start(locked:boolean){captured=locked},
-    lost(locked:boolean){
-      const result=captured && !locked
-      captured=locked
-      return result
-    },
-  }
-}
 
 // Меняем только взгляд и угол объектива: робот остаётся на месте, камера
 // не проезжает сквозь ограду и не срывается за край площадки.

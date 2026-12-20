@@ -48,3 +48,47 @@ test('a sheet flutters below an open edge before removal',()=>{
  pool.advance(3);pool.advance(6)
  assert.equal(sample().amount,0)
 })
+
+test('Airborne wrappers clear the upper metre-high rail and drop outside the deck',()=>{
+ const b={...createBroom(),rack:1,held:true,blowing:true,x:30,y:deckHeight,z:4,yaw:-Math.PI/2,airPitch:-.36}
+ for(const fps of [30,60,120]){
+   const pool=sweptLitter(1)
+   pool.reset(0)
+   let r
+   for(let i=1;i<=fps*3;i++){
+     pool.advance(i/fps)
+     r=pool.sample(0,0,33,4,true,false,b,0,0)
+     if(r.x>=2.4 && r.x<=2.9)assert.ok(r.lift>1.05)
+   }
+   assert.ok(r.falling && r.x>6)
+ }
+})
+
+test('Charged sweeps lift and propel paper to the selected side',()=>{
+ for(const direction of [-1,1]){
+   const stroke=force=>{
+     const pool=sweptLitter(1),b={...createBroom(),x:32,z:5.5,sweepAt:1,strokes:1,direction,force}
+     const sample=()=>pool.sample(0,0,32,4.5,true,false,b,-.432,.432)
+     sample();pool.advance(.34)
+     return sample()
+   }
+   const tap=stroke(0),full=stroke(1)
+   assert.ok(full.lift>tap.lift+.72 && direction*(full.x-tap.x)>1)
+ }
+})
+
+test('overlapping sweep settles onto measured layers, then the pile can be swept again',()=>{
+  const pool=sweptLitter(10),b={...createBroom(),x:32,z:5.5,sweepAt:1,strokes:1,direction:1}
+  const batch=()=>Array.from({length:10},(_,i)=>pool.sample(i,0,31.58+i*.09,4.5,true,i%3===0,b,-.432,.432))
+  batch()
+  pool.advance(1.6)
+  const heap=batch()
+  assert.ok(Math.max(...heap.map(p=>p.lift))>.13)
+  assert.ok(heap.some(p=>p.lift===0) && heap.some(p=>Math.abs(p.flip)>.06))
+  pool.advance(3)
+  assert.deepEqual(batch(),heap)
+  Object.assign(b,{x:32.72,z:5.26,direction:-1,force:1,strokes:2})
+  batch()
+  pool.advance(3.21)
+  assert.ok(batch().filter((p,i)=>p.x<heap[i].x-.4 && p.lift>.33).length>=6)
+})

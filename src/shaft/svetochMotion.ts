@@ -64,6 +64,13 @@ export function animateThrow(left:Object3D,cap:Object3D,g:DarkGear,aspect:number
     mix(pitch,r.phase,reach)+.18*arc*power-.42*through+.63*retract,
     mix(turn,r.turn,reach)+.26*retract,
     twist*(1-reach)+.19*arc-.47*through,'YXZ')
+  if(g.hasBlower && !reduced && !idleUnlit && !g.recovered && !g.swing && g.hasFlare){
+    const swipe=smooth(.03,strikeAt,life)*(1-smooth(igniteAt,igniteAt+.41,life))
+    left.position.x-=swipe*(.42+.4*aspect)
+    left.position.y-=.36*swipe
+    left.position.z+=.13*swipe
+    left.rotation.z+=1.07*swipe
+  }
 }
 
 // При выпуске смещения проходят через ноль. Наклон применяется после

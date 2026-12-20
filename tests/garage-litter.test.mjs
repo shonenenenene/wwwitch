@@ -34,8 +34,10 @@ test('a garage wrapper slides in the same simulated blower flow as all yard litt
  const idx=garageLitterStart*36+17
  const p=scene.mesh.geometry.attributes.position
  const get=()=>new Vector3().fromBufferAttribute(p,idx)
+ cam.rotation.set(-.61,yaw,0,'YXZ')
  scene.broomFrame(b,cam,0,true,false,actor,{yaw,pitch:-.61});scene.update(0,false)
  const start=get()
+ cam.rotation.set(-.42,yaw,0,'YXZ')
  for(let n=1;n<80;n++){scene.broomFrame(b,cam,n/90,true,false,actor,{yaw,pitch:-.42});scene.update(n/90,false)}
  assert.ok(b.collected>=1)
  assert.ok(start.distanceTo(get())>.16,'visible wrapper moved, not only a score effect')

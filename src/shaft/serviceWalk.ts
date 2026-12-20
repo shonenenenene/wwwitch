@@ -66,6 +66,7 @@ export function relayAvailable(phase:string){
   return phase==='life'||phase==='search'||phase==='fault'||phase==='relay'
 }
 const dc=Math.cos(dollSite.yaw),ds=Math.sin(dollSite.yaw)
+export const dollLampSite={x:dollSite.x-.98*dc+.26*ds,y:bottom,z:dollSite.z+.98*ds+.26*dc}
 export const dollRadioSite={x:dollSite.x+.57*dc-.061*ds,y:bottom+.55,z:dollSite.z-.57*ds-.061*dc,yaw:dollSite.yaw}
 const kneeV=dv+.29*Math.sin(dollSite.yaw-towerYaw),kneeD=dd+.29*Math.cos(dollSite.yaw-towerYaw)
 const [lv,ld]=[6.48,6.45]

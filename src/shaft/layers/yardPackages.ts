@@ -61,8 +61,8 @@ export function packageGeometry(family:number){
       const u=i/(xs-1),v=j/(zs-1),seal=j===0||j===zs-1
       const x=(u-.5)*(seal?.97:1)+.018*Math.sin(i+3*j)
       const z=v-.5+(seal?.019:.013)*Math.sin(i*2.52+j)
-      const y=.10+.71*Math.sin(u*Math.PI)*Math.sin(v*Math.PI)+.10*Math.sin(i*2.4+j*1.1)+(seal?.09*Math.cos(i*3):0)
-      const n=vertex([x,Math.max(0,y),z],[u,v],.81+.16*Math.sin(u*Math.PI)-.08*(seal?1:0))
+      const y=.14+.82*Math.sin(u*Math.PI)*Math.sin(v*Math.PI)+.13*Math.sin(i*2.4+j*1.1)+(seal?.09*Math.cos(i*3):0)
+      const n=vertex([x,Math.max(0,y),z],[u,v],.72+.19*Math.sin(u*Math.PI)+.13*Math.cos(i*2.4+j*1.1)-.13*(seal?1:0))
       if(i&&j)idx.push(n-xs-1,n-xs,n-1,n-xs,n,n-1)
     }
   }else if(family===7){

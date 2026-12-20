@@ -51,7 +51,8 @@ export function createGridRelay(){
       // The arc ends at the feed; do not extend it to fake a rising interior light.
       frame.fault=!target;frame.travel=arrival<-1e-8?1+arrival/gridTravelSeconds:-1
       frame.voltage=target?ramp*ramp*(3-2*ramp):0
-      frame.light=frame.voltage*(1-softDip(arrival,1.10,.20,.30)-softDip(arrival,1.51,.20,.23))
+      frame.light=frame.voltage*(1-softDip(arrival,.56,.091,.31)-softDip(arrival,.747,.066,.22)
+        -softDip(arrival,1.10,.13,.30)-softDip(arrival,1.29,.063,.12)-softDip(arrival,1.51,.13,.23))
       return frame
     },
   }

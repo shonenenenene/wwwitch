@@ -1,7 +1,7 @@
-import { propel, swimmingAt } from './swim.ts'
+import { intake, propel, swimmingAt } from './swim.ts'
 import { parkedCart, rollCart } from './treeCart.ts'
 import { yardTree } from './repairYard.ts'
-import { checkpoints, clamp, courtyardWalls, depthAt, end, finalLantern, heading, lift, liftPose, routeAt, smooth, streamStart } from './route.ts'
+import { basinHeight,drain,drainCenter,checkpoints, clamp, courtyardWalls, depthAt, end, finalLantern, heading, lift, liftPose, routeAt, smooth, streamStart } from './route.ts'
 import { kitTable, landingEnd } from './liftLanding.ts'
 import { jumpLimit } from './home.ts'
 import { serviceFloorHeight, serviceMaxZ, slideOnFlight } from './serviceWalk.ts'
@@ -25,7 +25,6 @@ export function neutral(): Input {
   return { forward: 0, side: 0, run: false, jump: false, vertical: 0, yaw: 0, pitch: 0 }
 }
 
-const boardingSeconds = 4
 const hasStartFloor=(x:number,z:number)=> starterFloor(x,z) || serviceFloorHeight(x,z)!==null
 
 export function spawn(checkpoint = 0) {
@@ -33,9 +32,9 @@ export function spawn(checkpoint = 0) {
   const { x, y } = routeAt(s)
   return {
     x: checkpoint === 0 ? homeX : x, y:checkpoint===0 ? deckHeight : y, z: checkpoint === 0 ? homeZ : -s, vx: 0, vy: 0, vz: 0, grounded: !swimmingAt(s),
-    cart: parkedCart(), broom:createBroom(), serviceLamp:false, grace: .09, travel: 0, checkpoint, falling: false, boost: 0,
+    cart: parkedCart(), broom:createBroom(), serviceLamp:false, grace: .09, travel: 0, checkpoint, falling: false, intakeProgress: 0,
     liftProgress: s < lift.center ? 0 : 1,
-    liftWait: boardingSeconds, liftFloor: null as 0 | 1 | null,
+    liftRequested: false,
   }
 }
 
@@ -56,17 +55,43 @@ export function reset(p: Player, input: Input, checkpoint = p.checkpoint) {
 
 // 00 оставляет вход открытым, −01 запускает поездку. При выходе с площадки
 // выбор сбрасывается. После начала движения менять назначение нельзя.
-export function liftPanel(p:Player,powered=true): number | 'hold' | 'offline' | null {
-  if ((p.broom.held && !carriesBlower(p.broom)) || p.liftProgress || !p.grounded || -p.z<lift.center || p.liftFloor===1) return null
-  if (!powered) return 'offline'
-  return p.liftFloor===0 ? 'hold' : Math.ceil(p.liftWait)
+export function liftPanel(p:Player,powered=true): 'ready' | 'offline' | null {
+  if ((p.broom.held && !carriesBlower(p.broom)) || p.liftProgress || !p.grounded || -p.z<lift.center || p.liftRequested) return null
+  return powered ? 'ready' : 'offline'
 }
 
-export function selectLiftFloor(p:Player, floor:0|1, powered=true) {
-  if (powered && liftPanel(p)!==null) p.liftFloor=floor
+export function requestDescent(p:Player, powered=true) {
+  if (liftPanel(p,powered)==='ready') p.liftRequested=true
 }
 
-export function step(p: Player, input: Input, dt: number, walkLimit = Infinity) {
+export function step(p: Player, input: Input, dt: number) {
+  if(-p.z>=streamStart && -p.z<intake && !p.falling){
+    // Use a separate station through the spiral, where actual Z reverses.
+    const s=p.intakeProgress || -p.z
+    const next=Math.min(intake,s+dt*(6.8+7.5*smooth(streamStart,drain-8,s)
+      -8.7*smooth(drain-8,drain+2,s)+5.5*smooth(517,528,s)))
+    p.intakeProgress=next
+    input.jump=false
+    p.grounded=false;p.grace=p.vx=p.vy=p.vz=0
+    if(next<drain){
+      p.x*=Math.exp(-dt*1.35)
+      p.z=-next
+      p.y=routeAt(next).y+.04
+    }else if(next<520){
+      const u=(next-drain)/15
+      const radius=20*(1-u)**1.35
+      const theta=2*Math.PI*1.16*u*u
+      p.x=radius*Math.sin(theta)
+      p.z=-drainCenter+radius*Math.cos(theta)
+      p.y=basinHeight(radius)-.04-1.6*smooth(.57,1,u)
+    }else{
+      const k=smooth(520,527,next)
+      p.x=0;p.z=-drainCenter-Math.max(0,next-drainCenter)*smooth(525,529,next)
+      p.y=-50.64+(routeAt(next).y+50.64)*k
+    }
+    if(next===intake)p.intakeProgress=0
+    return false
+  }
   if(swimmingAt(-p.z) && !p.falling){
     propel(p,input,dt)
     return false
@@ -74,10 +99,8 @@ export function step(p: Player, input: Input, dt: number, walkLimit = Infinity) 
 
   // Без ручного пульта (автоматический проезд) посадка остаётся мгновенной.
   const powered = input.gridPowered!==false
-  const boarding = powered && input.liftPanel && liftPanel(p)!==null
-  if (boarding && p.liftFloor===null) p.liftWait=Math.max(0,p.liftWait-dt)
-  const waiting = boarding && p.liftWait>1e-8
-  if (powered && (!p.broom.held || carriesBlower(p.broom)) && !waiting && p.liftProgress < 1 && -p.z >= lift.center && p.grounded) {
+  const waitingForE = input.liftPanel && !p.liftRequested && !p.liftProgress
+  if (powered && (!p.broom.held || carriesBlower(p.broom)) && !waitingForE && p.liftProgress < 1 && -p.z >= lift.center && p.grounded) {
     const progress = p.liftProgress + dt / lift.seconds
     p.liftProgress = progress >= 1 - 1e-9 ? 1 : progress
     p.y = liftPose(p.liftProgress).y
@@ -113,7 +136,7 @@ export function step(p: Player, input: Input, dt: number, walkLimit = Infinity) 
   const prevX = p.x, prevZ = p.z
   const downstairs = p.liftProgress === 1
   const minS = downstairs ? lift.entry + .56 : -Math.max(islandRadius,serviceMaxZ)
-  const maxS = downstairs ? Math.min(end + 7, walkLimit) : input.liftPanel ? lift.center : lift.exit - .65
+  const maxS = downstairs ? end + 7 : input.liftPanel ? lift.center : lift.exit - .65
   let s = clamp(-p.z - p.vz * dt, minS, maxS)
   let next = routeAt(s, p.liftProgress)
   let x = p.x + p.vx * dt
@@ -159,27 +182,6 @@ export function step(p: Player, input: Input, dt: number, walkLimit = Infinity) 
     }
   }
 
-  // Водосброс подхватывает только после порога.
-  if (!p.falling && (before.span.border === 'drop' || next.span.border === 'drop')) {
-    if (before.span.border !== 'drop' && s < -p.z) {
-      s = before.span.s
-      next = routeAt(s)
-    } else {
-      const flow = before.span.border === 'drop' ? before.span : next.span
-      if (before.span !== flow) p.boost = Math.max(0, p.y - before.y)
-      s = Math.min(flow.to, Math.max(-p.z, flow.s) + dt * (flow.to - flow.s) / 1.8)
-      next = routeAt(s)
-      p.boost = Math.max(0, p.boost - dt * 2)
-      p.y = next.y + p.boost
-      p.z = -s
-      p.x += (next.x - p.x) * dt * 2.4
-      p.vx = p.vy = p.vz = p.grace = 0
-      p.grounded = false
-      return false
-    }
-  }
-
-  // С нижних ступеней можно вернуться в приёмный бассейн.
   if (!p.falling && swimmingAt(s)) {
     propel(p,input,dt)
     return false
@@ -207,10 +209,7 @@ export function step(p: Player, input: Input, dt: number, walkLimit = Infinity) 
   }
   p.x = x
   p.z = -s
-  if (!downstairs && s<lift.center) {
-    p.liftWait=boardingSeconds
-    if (s<=lift.entry) p.liftFloor=null
-  }
+  if (!downstairs && s<lift.center) p.liftRequested=false
   const previousFeet=p.y
   p.vy -= (wet ? 7 : 21) * dt
   p.y += p.vy * dt
@@ -240,7 +239,7 @@ export function step(p: Player, input: Input, dt: number, walkLimit = Infinity) 
   } else p.grace -= dt
 
   if (p.y < floor - 8) {
-    reset(p, input)
+    reset(p, input, downstairs && s<streamStart ? 1 : p.checkpoint)
     return true
   }
   return false

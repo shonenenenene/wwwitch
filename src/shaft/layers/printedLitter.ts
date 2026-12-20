@@ -13,7 +13,7 @@ export function printedLitterFinish(base:Material){
   mat.vertexColors=true
   if(typeof document!=='undefined'){
     const map=new TextureLoader().load(new URL('./yard-trash-atlas.webp',import.meta.url).href)
-    map.colorSpace=SRGBColorSpace;map.minFilter=LinearMipmapLinearFilter
+    map.anisotropy=4;map.colorSpace=SRGBColorSpace;map.minFilter=LinearMipmapLinearFilter
     mat.map=map
   }
   return mat
@@ -43,17 +43,17 @@ export function printedLitterGeometry(kind:number){
       const width=edge>.98?.050:edge>.73?.032:.055
       const x=(u-.5)*.167+.003*(2*v-1)*Math.sin(i*1.6)
       const z=(v-.5)*width+.002*Math.sin(i+v*3)
-      const y=.003+(.006+.009*mid)*(1-edge*.6)+.003*Math.sin(i*2.7+j*2)+
+      const y=.003+(.009+.016*mid)*(1-edge*.6)+.003*Math.sin(i*2.7+j*2)+
         (edge>.72 ? .0045*(.5+.5*Math.cos(j*Math.PI))+.003*(2*v-1) : 0)
-      point([x,y,z],0,[u,v],.77+.18*mid+.04*Math.sin(i*2+j))
+      point([x,y,z],0,[u,v],.7+.22*mid+.16*Math.sin(i*2.7+j*2))
       if(i&&j){const k=j*cols+i;quad(k-cols-1,k-cols,k,k-1)}
     }
   }else if(kind===5){
     // An empty carton with one corner pinched in and the flip-top lid lifted
     // slightly. No separate coplanar decals or per-face materials.
     const w=.033,l=.052
-    const a:Point=[-w,.018,-l+.002],b:Point=[w-.003,.016,-l],
-      c:Point=[w,.023,l],d:Point=[-w+.001,.021,l-.003]
+    const a:Point=[-w,.024,-l+.002],b:Point=[w-.003,.023,-l],
+      c:Point=[w,.03,l],d:Point=[-w+.001,.021,l-.003]
     const t=.26
     const mix=(v:Point,w:Point,k:number):Point=>[v[0]+(w[0]-v[0])*k,v[1]+(w[1]-v[1])*k,v[2]+(w[2]-v[2])*k]
     const left=mix(a,d,t),right=mix(b,c,t),seamL:Point=[left[0],left[1]+.0035,left[2]-.001],seamR:Point=[right[0],right[1]+.002,right[2]-.001]

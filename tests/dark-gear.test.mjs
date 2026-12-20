@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { PerspectiveCamera } from 'three'
-import { createDarkGear, stepDarkGear, flareBag, flareGate, shade } from '../src/shaft/darkGear.ts'
+import { createDarkGear, stepDarkGear, flareBag, bagHintEnd, shade } from '../src/shaft/darkGear.ts'
 import { createDarkGearVisual } from '../src/shaft/darkGearVisual.ts'
 import { lift, routeAt, drain } from '../src/shaft/route.ts'
 import { spawn, neutral, reset, step } from '../src/shaft/motion.ts'
@@ -29,19 +29,19 @@ function launch(g,p,time=0,yaw=0,fps=60){
   return g.lights.at(-1)
 }
 
-test('Внизу лифта берём девять светочей, первый в руке',()=>{
+test('Внизу лифта берём сумку без лимита, первый в руке',()=>{
   const g=createDarkGear(),p=at(flareBag.s)
-  assert.ok(flareBag.s>lift.exit && flareGate>flareBag.s)
+  assert.ok(flareBag.s>lift.exit && bagHintEnd>flareBag.s)
   stepDarkGear(g,.01,{...p,liftProgress:.6},{take:true})
   assert.ok(!g.equipped)
-  stepDarkGear(g,.01,at(flareGate-.5),{take:true})
-  assert.ok(g.requiresFlare && !g.equipped)
+  stepDarkGear(g,.01,at(bagHintEnd-.5),{take:true})
+  assert.ok(g.showBagHint && !g.equipped)
   tick(g,.5,p,{take:true})
-  assert.equal(g.remaining,9)
+  assert.equal(g.remaining,Infinity)
   assert.ok(g.hasFlare && !g.lit)
   launch(g,p)
   tick(g,1,p,{})
-  assert.equal(g.remaining,8)
+  assert.equal(g.remaining,Infinity)
   assert.ok(g.hasFlare)
 })
 
@@ -58,7 +58,6 @@ test('looking away hides the flare pickup and rejects E, then facing the bag per
 })
 test('a grounded flare can only be picked up while it is visible in front of the player',()=>{
   const g=equip(),p=at(102)
-  g.remaining=0
   g.hasFlare=g.lit=false
   g.lights=[{
     x:p.x,y:p.y+.035,z:p.z-1.18,vx:0,vy:0,vz:0,age:1,rest:true,roll:0,yaw:0,spin:0,
@@ -70,7 +69,7 @@ test('a grounded flare can only be picked up while it is visible in front of the
   assert.equal(g.lights.length,1,'a solid wall blocks the light pickup')
   stepDarkGear(g,.016,p,{yaw:0,pitch:-.88,take:true})
   assert.equal(g.lights.length,0)
-  assert.equal(g.remaining,1)
+  assert.equal(g.remaining,Infinity)
 })
 
 test('Тихий бросок остаётся у ног, сила непрерывна, дальность не зависит от кадров',()=>{
@@ -89,23 +88,23 @@ test('Тихий бросок остаётся у ног, сила непрер�
   assert.ok(distances[0]<1 && distances[1]>3 && distances[1]<14 && distances[2]>17)
 })
 
-test('Пауза отменяет замах. Девять огней остаются на земле, повторный подбор не создаёт десятый',()=>{
+test('Пауза отменяет замах. Подбор убирает один из десяти огней с настила',()=>{
   const g=equip(),p=at(74)
   tick(g,1,p,{holding:true})
   stepDarkGear(g,.01,p,{cancel:true,release:true})
   assert.ok(!g.charge && !g.lights.length)
   for(let i=0;i<10;i++){launch(g,p);tick(g,.75,p)}
   tick(g,90,p)
-  assert.equal(g.remaining,0)
-  assert.ok(!g.hasFlare && g.lights.length===9 && g.lights.every(l=>l.rest))
+  assert.equal(g.remaining,Infinity)
+  assert.ok(g.hasFlare && !g.lit && g.lights.length===10 && g.lights.every(l=>l.rest))
   for(const s of [82,-shade.z-13]){
     stepDarkGear(g,.01,at(s),{})
-    assert.equal(g.prompt,'','пустой запас не оставляет подсказку на экране')
+    assert.equal(g.prompt,'','нет подсказки вдали от светочей')
   }
   stepDarkGear(g,.01,p,{})
   assert.match(g.prompt,/Подобрать светоч/)
   stepDarkGear(g,.01,p,{take:true})
-  assert.ok(g.hasFlare && g.remaining===1 && g.lights.length===8)
+  assert.ok(g.hasFlare && g.remaining===Infinity && g.lights.length===9)
   stepDarkGear(g,.01,at(drain),{})
   assert.equal(g.active,false)
 })
@@ -163,9 +162,9 @@ test('Живая тень поглощает на контакте, не зад�
     assert.equal(p.liftProgress,1)
     assert.equal(p.z,-lift.center)
     assert.equal(g.engulf,0)
-    assert.ok(!g.equipped && !g.lights.length && !g.burn && g.refills===2)
+    assert.ok(!g.equipped && !g.lights.length && !g.burn)
     stepDarkGear(g,dt,at(flareBag.s,.2),{take:true})
-    assert.equal(g.remaining,9)
+    assert.equal(g.remaining,Infinity)
   }
 })
 
@@ -191,36 +190,32 @@ test('Оставленные огни делят геометрию, за пре
   lighting.overcast.value.dispose()
 })
 
-test('У сумки два пополнения до девяти. Полный запас и подбор на настиле не тратят попытку',()=>{
-  const g=equip(),bag=at(flareBag.s),p=at(78)
-  stepDarkGear(g,.016,bag,{take:true})
-  assert.equal(g.refills,2)
-  for(const left of [1,0]){
-    for(let i=0;i<9;i++){
-      launch(g,p)
-      tick(g,.9,p)
-    }
-    assert.equal(g.remaining,0)
-    stepDarkGear(g,.016,bag,{take:true})
-    tick(g,.8,bag)
-    assert.equal(g.remaining,9)
-    assert.equal(g.refills,left)
-  }
-  stepDarkGear(g,.016,p,{take:true})
-  assert.equal(g.remaining,9)
-  for(let i=0;i<9;i++){launch(g,p);tick(g,.9,p)}
-  stepDarkGear(g,.016,bag,{take:true})
-  assert.equal(g.remaining,0)
-  assert.equal(g.lights.length,27)
+test('Двадцать светочей на настиле, старейший исчезает первым, каждый гаснет через 600 секунд',()=>{
+  const g=equip(),p=at(78)
+  const first=launch(g,p)
+  tick(g,.9,p)
+  for(let i=0;i<19;i++){launch(g,p);tick(g,.9,p)}
+  assert.equal(g.lights[0],first)
+  const second=g.lights[1]
+  launch(g,p)
+  tick(g,.9,p)
+  assert.equal(g.lights.length,20)
+  assert.equal(g.lights[0],second)
+  assert.ok(g.hasFlare && g.remaining===Infinity)
   const v=createDarkGearVisual(lightingUniforms())
   const camera=new PerspectiveCamera()
   camera.position.set(p.x,p.y+1.7,p.z)
   v.update(camera,.016,g,false)
-  assert.equal(v.root.getObjectByName('GroundFlares').count,27)
+  assert.equal(v.root.getObjectByName('GroundFlares').count,20)
   v.dispose()
-  stepDarkGear(g,.016,p,{take:true})
-  assert.equal(g.remaining,1)
-  assert.equal(g.lights.length,26)
+  second.age=599.9
+  stepDarkGear(g,.05,p,{})
+  assert.equal(g.lights.length,20)
+  stepDarkGear(g,.06,p,{})
+  assert.equal(g.lights.length,19)
+  assert.ok(!g.lights.includes(second))
+  stepDarkGear(g,.01,at(lift.center),{},true)
+  assert.ok(!g.equipped && !g.lights.length && g.shades.every(s=>!s.dispersed&&!s.burn))
 })
 
 test('Огонь появляется на чирканье, перед броском есть замах без подсказки',()=>{

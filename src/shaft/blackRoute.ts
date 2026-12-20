@@ -21,6 +21,6 @@ export function blackNodes(bottom:number):Landing[] {
     [363,17,bottom+8,6,'wall'], [379,17,bottom+8,6,'rail'],
     [390,14,bottom+8,6,'rail'], [418,0,-19,7,'rail'],
     [429,-4,-19,7,'rail'], [444,-4,-17,8,'wall'],
-    [456,0,-17,12,'wall'], [505,0,-17,12,'drop'],
+    [456,0,-17,12,'wall'], [505,0,-38.06,12,'drop'],
   ]
 }

@@ -36,7 +36,7 @@ test('outage is cold; a live reset starts one feed run and the load closes at it
     assert.equal(voltage,1,'local lamp flicker does not drop the supply')
     last=light
   }
-  assert.equal(dips,2)
+  assert.equal(dips,3)
   assert.equal(r.sample(arrived+gridLightSettleSeconds).light,1)
   r.set(false,false);assert.equal(r.sample(56).fault,true)
   r.set(true,false);assert.deepEqual(r.sample(56),{voltage:1,light:1,travel:-1,fault:false})

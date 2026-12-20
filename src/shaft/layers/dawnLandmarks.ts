@@ -8,17 +8,17 @@ import { finalRoadMinistry } from './finalRoadMinistry.ts'
 type Builder=(kit:Pick<Kit,'stone'|'metal'>)=>void
 type Landmark={name:string,scale:number,from:XYZ,to:XYZ,build:Builder}
 export const dawnLandmarkLayout:readonly Landmark[]=[
-  {name:'Ronchamp',scale:1.75,from:[-45,-40,-954],to:[-70,-40,-926],build:ronchamp},
-  {name:'Assembly',scale:1.65,from:[63,-38,-959],to:[94,-38,-965],build:finalAssembly},
-  {name:'Road Ministry',scale:1.70,from:[-67,-31,-1017],to:[-107,-31,-1060],build:finalRoadMinistry},
-  {name:'Kyiv auditorium',scale:1.80,from:[66,-32,-1037],to:[117,-32,-1100],build:finalSaucer},
+  {name:'Ronchamp',scale:2.06,from:[-45,-40,-954],to:[-83,-42,-934],build:ronchamp},
+  {name:'Assembly',scale:2.13,from:[63,-38,-959],to:[114,-43,-977],build:finalAssembly},
+  {name:'Road Ministry',scale:2.15,from:[-67,-31,-1017],to:[-189,-41,-1095],build:finalRoadMinistry},
+  {name:'Kyiv auditorium',scale:2.26,from:[66,-32,-1037],to:[143,-38,-1116],build:finalSaucer},
 ]
 
 // The same warm grey stone on outward faces, rebates and trim. Keep authored
 // luminance so tips, bright planes and cut-outs still separate without glass colors.
 function stoneTint(colour:number){
   const light=(colour>>16)*.2126+((colour>>8)&255)*.7152+(colour&255)*.0722
-  const tone=Math.round(48+light*.69)
+  const tone=Math.round(40+light*.61)
   return (tone+2)*65536+tone*256+tone-2
 }
 

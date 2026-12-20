@@ -15,7 +15,7 @@ export type ShadeState=ReturnType<typeof makeShades>[number]
 export function makeShades(){
   return shadeStations.map((spawn,i)=>{
     const at=routeAt(spawn,1)
-    return {id:i,spawn,x:at.x,y:at.y+height[i],z:-spawn,radius:sizes[i],activation:0,burn:null as ShadeBurn|null,
+    return {id:i,spawn,x:at.x,y:at.y+height[i],z:-spawn,radius:sizes[i],activation:0,pursuit:0,burn:null as ShadeBurn|null,
       air:0,impulse:0,flowX:0,flowY:0,flowZ:0,dispersed:false,airAge:0}
   })
 }
@@ -52,7 +52,7 @@ export function stepShade(a:ShadeState,p:{x:number;y:number;z:number},dt:number,
   if(a.burn){a.burn.age+=dt;return false}
   if(a.dispersed){a.airAge+=dt;return false}
   const dist=Math.hypot(p.x-a.x,p.z-a.z)
-  const awake=(1-smooth(11,19,dist))*Number(Math.abs(p.y+1.7-a.y)<7)
+  const awake=(1-smooth(14,24,dist))*Number(Math.abs(p.y+1.7-a.y)<7)
   const blend=1-Math.exp(-dt*3.1)
   a.activation+=blend*(awake-a.activation)
   if(awake<.004&&a.activation<.004)a.activation=0
@@ -75,11 +75,17 @@ export function stepShade(a:ShadeState,p:{x:number;y:number;z:number},dt:number,
   }
   // The fog cannot take shortcuts across an abyss. Move along the local
   // landing's profile, then drift back toward its own anchor when left alone.
-  const s=-a.z,off=Math.abs(p.x-routeAt(-p.z,1).x)
-  const target=dist<11.2&&off<7&&awake>.5
-    ? clamp(-p.z,a.spawn-3.1,a.spawn+3.1):a.spawn
-  const speed=.75*(1-.82*clamp(a.air+a.impulse*.44))
+  const s=-a.z,lateral=p.x-routeAt(-p.z,1).x
+  const tracking=dist<11.2 && Math.abs(lateral)<7 && awake>.5
+  a.pursuit=tracking?Math.min(6,a.pursuit+dt):0
+  const target=tracking
+    ? clamp(-p.z,a.spawn-12,a.spawn+21):a.spawn
+  const speed=(.75+1.55*smooth(3.6,6,a.pursuit))*(1-.82*clamp(a.air+a.impulse*.44))
   const next=s+clamp(target-s,-speed*dt,speed*dt),r=routeAt(next,1)
-  a.z=-next;a.x=r.x;a.y=r.y+height[a.id]
+  const margin=Math.max(0,r.width*.5-.38)
+  const flank=tracking ? clamp(lateral,-margin,margin)*a.activation : 0
+  a.z=-next
+  a.x+=clamp(r.x+flank-a.x,-speed*dt,speed*dt)
+  a.y=r.y+height[a.id]+(1-a.activation)*.25
   return false
 }

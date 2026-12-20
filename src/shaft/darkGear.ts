@@ -1,4 +1,4 @@
-import { clamp, drain, lift, routeAt, smooth } from './route.ts'
+import { clamp, streamStart, lift, routeAt, smooth } from './route.ts'
 import { kitTable, landingEnd } from './liftLanding.ts'
 import type { FlareCollision } from './flareCollision.ts'
 import type { BlowerJet } from './blowerAir.ts'
@@ -6,10 +6,9 @@ import { freshShade, makeShades, shadeBase, shadeCoreScale, stepShade, type Shad
 import { facesInteractionPoint, type InteractionAim } from './interactionAim.ts'
 
 export const flareBag=kitTable
-export const flareGate=48
-export const capacity=9
-const refillLimit=2
-export const maxLights=capacity*(1+refillLimit)
+export const bagHintEnd=50
+export const maxLights=20
+export const flareLifetime=600
 export const strikeAt=.29, igniteAt=.41, swingTime=.18, drawTime=.31
 // Опорная поза в системе камеры: конец взмаха и начало свободного полёта совпадают.
 export const releasePose={x:-.177,y:.047,z:-.636,turn:-.62,phase:-.8}
@@ -25,8 +24,8 @@ type Burn=ShadeBurn
 
 export function createDarkGear(){
   return {
-    active:false,nearBag:false,requiresFlare:false,equipped:false,hasFlare:false,
-    remaining:0,refills:refillLimit,charge:0,sincePickup:0,sinceLight:0,heldAge:0,drawDelay:0,
+    active:false,nearBag:false,showBagHint:false,equipped:false,hasFlare:false,
+    remaining:0,charge:0,sincePickup:0,sinceLight:0,heldAge:0,drawDelay:0,
     swing:0,power:0,releaseYaw:0,releasePitch:0,lit:false,igniting:false,struck:false,recovered:false,
     lights:[] as Light[],burn:null as Burn|null,engulf:0,hasBlower:false,
     shades:makeShades(),hitShade:null as ShadeState|null,dispersedShade:null as ShadeState|null,engulfShade:null as ShadeState|null,
@@ -181,7 +180,7 @@ function fly(g:DarkGear,l:Light,dt:number,collision?:FlareCollision){
     // Слабый бросок сохраняет позу кисти до касания, кувырок — только с размаха.
     if(l.spin)l.roll-=h*l.spin*(15.9+Math.hypot(l.vx,l.vz)*.24)
     const floor=routeAt(-l.z,1)
-    if(-l.z<lift.entry || -l.z>=drain || Math.abs(l.x-floor.x)>floor.width*.5)continue
+    if(-l.z<lift.entry || -l.z>=streamStart || Math.abs(l.x-floor.x)>floor.width*.5)continue
     const overTable=Math.abs(-l.z-kitTable.s)<kitTable.depth*.5 && l.x>kitTable.left && l.x<kitTable.right
     const surface=overTable && previous>=lift.bottom+kitTable.height ? lift.bottom+kitTable.height : floor.y
     if(previous>=surface-.02 && l.y<surface+.035){
@@ -215,17 +214,14 @@ function nearby(g:DarkGear,p:Traveller,aim?:InteractionAim,collision?:FlareColli
 }
 
 function hint(g:DarkGear,p:Traveller,inBagRange:boolean,pickup:boolean){
-  if(g.requiresFlare || (!g.equipped && g.nearBag)){
-    if(g.nearBag)return 'E · Взять 9 светочей'
+  if(g.showBagHint || (!g.equipped && g.nearBag)){
+    if(g.nearBag)return 'E · Взять сумку со светочами'
     if(inBagRange)return ''
     return -p.z>flareBag.s ? 'Сумка со светочами позади' : 'Справа на столе · сумка со светочами'
   }
   if(!g.equipped || g.charge || g.swing || g.drawDelay || g.igniting)return ''
-  if(g.remaining<capacity && pickup)return 'E · Подобрать светоч'
-  if(g.nearBag && g.remaining<capacity){
-    return g.refills ? 'E · Пополнить до 9 · осталось пополнений — '+g.refills : 'Сумка пуста'
-  }
-  if(!g.remaining || !g.lit)return ''
+  if(pickup)return 'E · Подобрать светоч'
+  if(!g.lit)return ''
   if(!g.hasBlower && g.shades.some(a=>freshShade(a)&&p.z-a.z>3&&p.z-a.z<20))return 'ПКМ · Бросьте светоч сквозь тень'
   return ''
 }
@@ -238,8 +234,8 @@ function hand(g:DarkGear,dt:number,p:Traveller,input:Action,fell:boolean,collisi
   if(g.swing){
     g.swing=Math.max(0,g.swing-dt)
     if(!g.swing){
+      if(g.lights.length>=maxLights)g.lights.shift()
       g.lights.push(cast(p,{yaw:g.releaseYaw,pitch:g.releasePitch},g.power,collision))
-      g.remaining--
       g.hasFlare=g.lit=g.igniting=false
       g.drawDelay=drawTime
       g.charge=0
@@ -282,20 +278,21 @@ function hand(g:DarkGear,dt:number,p:Traveller,input:Action,fell:boolean,collisi
 function advanceFlares(g:DarkGear,dt:number,collision?:FlareCollision){
   for(let i=g.lights.length-1;i>=0;i--){
     const light=g.lights[i]
-    if(light.rest)igniteFromDeck(g,light)
+    if(light.rest){light.age+=dt;igniteFromDeck(g,light)}
     else fly(g,light,dt,collision)
-    if(light.y<lift.bottom-26)g.lights.splice(i,1)
+    if(light.age>=flareLifetime || light.y<lift.bottom-26)g.lights.splice(i,1)
   }
 }
 
 // Возвращает true ровно один раз за захват: пора сбросить игрока вместе со снаряжением.
 export function stepDarkGear(g:DarkGear,dt:number,p:Traveller,input:Action,fell=false,collision?:FlareCollision,reachBonus=0,air?:BlowerJet|null,hasBlower=false){
   const s=-p.z
+  if((fell && p.liftProgress===1) || (s>=streamStart && (g.equipped || g.lights.length)))resetDarkGear(g)
   g.hit=g.struck=g.ignited=false
   g.hitShade=g.dispersedShade=null
   g.hasBlower=hasBlower
   g.landed=null
-  g.active=p.liftProgress===1 && s>=lift.entry && s<drain
+  g.active=p.liftProgress===1 && s>=lift.entry && s<streamStart
   if(!g.active){
     g.engulf=g.charge=g.swing=0
     g.igniting=false
@@ -322,7 +319,7 @@ export function stepDarkGear(g:DarkGear,dt:number,p:Traveller,input:Action,fell=
   const aim=input.yaw===undefined?undefined:{yaw:input.yaw,pitch:input.pitch??0}
   const inBagRange=Math.abs(p.x)<lift.width*.47 && Math.hypot(s-flareBag.s,p.x-flareBag.x)<3.42+reachBonus && Math.abs(p.y-lift.bottom)<1.9
   g.nearBag=inBagRange && (!aim || facesInteractionPoint(p,aim,flareBag.x,lift.bottom+flareBag.height+.15,-flareBag.s))
-  g.requiresFlare=!g.equipped && !hasBlower && s>=lift.exit && s<flareGate+2
+  g.showBagHint=!g.equipped && !hasBlower && s>=lift.exit && s<bagHintEnd
 
   // Брошенный огонь проверяется первым: попадание в последний кадр спасает.
   const contact=g.shades.find(a=>{
@@ -337,7 +334,7 @@ export function stepDarkGear(g:DarkGear,dt:number,p:Traveller,input:Action,fell=
     g.prompt=''
     return false
   }
-  const canTake=!g.swing && !g.charge && !g.drawDelay && !g.igniting && g.remaining<capacity
+  const canTake=!g.swing && !g.charge && !g.drawDelay && !g.igniting
   let pickup=canTake ? nearby(g,p,aim,collision) : -1
   if(input.take && !fell && canTake){
     if(pickup>=0){
@@ -349,12 +346,10 @@ export function stepDarkGear(g:DarkGear,dt:number,p:Traveller,input:Action,fell=
         g.igniting=false
         g.sinceLight=g.heldAge=0
       }
-      g.remaining++
-    }else if(g.nearBag && (!g.equipped || g.refills>0)){
-      if(g.equipped)g.refills--
-      g.remaining=capacity
+    }else if(g.nearBag && !g.equipped){
+      g.remaining=Infinity
       g.equipped=true
-      g.requiresFlare=false
+      g.showBagHint=false
     }
   }
   if(g.equipped){

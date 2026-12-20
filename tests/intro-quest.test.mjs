@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createIntroQuest, introDialogue, restoreSeconds, restoreTravelSeconds, restoreHoldSeconds, treeInspectionSeconds, diagnosisSeconds as feederDiagnosisSeconds, diagnosisCaptionStart, lanternInspectionSeconds, questYardAction } from '../src/shaft/introQuest.ts'
 import { platformDollCaptionSeconds } from '../src/shaft/platformDollEncounter.ts'
-import { liftPanel, selectLiftFloor, spawn, step, neutral } from '../src/shaft/motion.ts'
+import { liftPanel, requestDescent, spawn, step, neutral } from '../src/shaft/motion.ts'
 import { homeX, homeZ, deckHeight, lift } from '../src/shaft/starter.ts'
 import { cabin, desk } from '../src/shaft/home.ts'
 import { placeAtDeployment } from '../src/intro/flight.ts'
@@ -227,10 +227,10 @@ test('no lift countdown, direct floor key or automatic descent bypasses a dead g
   for(const auto of [true,false]){
     const p=board(), input={...neutral(),liftPanel:!auto,gridPowered:false}
     assert.equal(liftPanel(p,false),'offline')
-    selectLiftFloor(p,1,false);assert.equal(p.liftFloor,null)
+    requestDescent(p,false);assert.equal(p.liftRequested,false)
     for(let i=0;i<1200;i++)step(p,input,1/120)
-    assert.equal(p.liftProgress,0);assert.equal(p.liftWait,4)
-    input.gridPowered=true;selectLiftFloor(p,1,true)
+    assert.equal(p.liftProgress,0);assert.equal(liftPanel(p,false),'offline')
+    input.gridPowered=true;requestDescent(p,true)
     for(let i=0;i<80;i++)step(p,input,1/120)
     assert.ok(p.liftProgress>0)
   }

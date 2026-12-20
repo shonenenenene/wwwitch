@@ -156,11 +156,11 @@ export function waterLens() {
         vec2 uv=st, p=uv*vec2(aspect,1.);
         float t=seconds;
         float ripples=n(p*vec2(8.,5.)+t*.9)-.5;
-        float waterline=normalize(ray).y-depth+ripples*.24+.016*sin(p.x*48.+t*7.);
+        float waterline=normalize(ray).y-depth+ripples*.13+.009*sin(p.x*48.+t*7.);
         float edge=1.-smoothstep(.0,.11,abs(waterline));
         float submerged=1.-smoothstep(-.06,.08,waterline);
         vec2 distortion=vec2(ripples,n(p*6.-t*1.6)-.5);
-        vec2 bend=distortion*(.062*immersion+.028*churn)+vec2(0.,edge*.029);
+        vec2 bend=distortion*(.022*immersion+.014*churn)+vec2(0.,edge*.013);
         // Линзы с разными размерами и скоростью, скользящие вниз по кадру.
         vec2 grid=p*vec2(10.,7.);
         grid.y+=t*.5 + sin(floor(grid.x)*8.)*t*.27;
@@ -173,7 +173,7 @@ export function waterLens() {
         bend+=q*drop*.22;
         vec3 col=texture2D(image,clamp(uv+bend,.001,.999)).rgb;
         col=mix(col,col*vec3(.58,.88,1.)+vec3(.0,.07,.085),submerged*immersion);
-        col+=vec3(.51,.68,.71)*(edge*.37+drop*max(0.,-q.y)*3.);
+        col+=vec3(.51,.68,.71)*(edge*.21+drop*max(0.,-q.y)*3.);
         col+=vec3(.37,.52,.56)*churn*(.23+abs(ripples));
         gl_FragColor=vec4(col,1.);
       }`,
@@ -197,7 +197,7 @@ export function waterLens() {
     update(t: number, w: Weather, cut: boolean, reduced: boolean) {
       if (cut || reduced) lastWet = -Infinity
       if (w.depth > 0) lastWet = t
-      const d = w.depth / (w.s < 600 ? 5 : .94)
+      const d = w.depth / (w.s < 600 ? 2.2 : .94)
       u.seconds.value = t
       u.depth.value = d
       u.immersion.value = 1 - smooth(.42, 1.48, Math.abs(d))

@@ -43,6 +43,7 @@ import { trailer, type CabinAtlas } from './cabin'
 import { liftShaft, mountLiftCar } from './layers/lift'
 import { landingHall } from './layers/liftLanding'
 import { landingPoster } from './layers/landingPoster'
+import { motherland } from './layers/colossi'
 import { skyline } from './layers/structures'
 import { dawnDam } from './layers/dawnDam'
 import { createPoolIntake } from './layers/poolIntake'
@@ -216,7 +217,7 @@ export function buildShaft(atlas: CabinAtlas, model: Garage, room: BufferGeometr
   fittings.attach(court,mats.plain)
   localLenses.attach(court,lensFinish)
   benchGlass.attach(bench,lensFinish)
-  const litter=yardLitter(mats.plain,mats.lighting.homeLight),yardAir=makeYardAirflow()
+  const litter=yardLitter(mats.plain,mats.lighting.homeLight,mats.lighting),yardAir=makeYardAirflow()
   let yardTool:Parameters<typeof litter.broomFrame>[0]|undefined
   const shaftToolScope=new Group();shaftToolScope.name='Shaft | carried maintenance tool'
   shaftToolScope.position.y=deckHeight;root.add(shaftToolScope)
@@ -253,6 +254,18 @@ export function buildShaft(atlas: CabinAtlas, model: Garage, room: BufferGeometr
     skyline(kit,monuments)
   })
   monuments.attach(sunrise,mats.castConcrete)
+  const memorial=new Batch()
+  motherland(memorial)
+  const statue=new MeshBasicMaterial({vertexColors:true,toneMapped:false})
+  statue.onBeforeCompile=shader=>{
+    shader.vertexShader='varying float altitude;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n altitude=position.y;')
+    shader.fragmentShader='varying float altitude;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+      float veil=.48+.35*(1.-smoothstep(-36.,110.,altitude));
+      outgoingLight=mix(outgoingLight*vec3(.39,.46,.54),vec3(.72,.79,.84),veil);
+      #include <opaque_fragment>`)
+  }
+  memorial.attach(sunrise,statue)
+  sunrise.children.at(-1)!.name='Volgograd | Motherland'
   const returnLight=mountTowerLantern(sunrise,finalLantern,mats.plain)
   zone(779,end+50,2,dawnDam,mats.damConcrete,mats.damSteel).name = 'DawnDam'
 
@@ -290,12 +303,13 @@ export function buildShaft(atlas: CabinAtlas, model: Garage, room: BufferGeometr
       mats.lighting.yardVoltage.value=voltage
       const houseLight=reduced?voltage:supply.light
       mats.lighting.homeLight.value=houseLight
+      mats.lighting.apronPower.value=serviceLamp?houseLight:0
       updateCar(w,voltage)
       for (const z of zones) z.group.visible = z.near <= s && s <= z.far
       island.visible=home.visible || court.visible
       if(courtyardZone.visible){
         sampleDollBreeze(mats.porcelainBreeze.value,time,reduced)
-        serviceLanding.update(time,reduced,serviceLamp,yardTool?.airJet)
+        serviceLanding.update(time,reduced,serviceLamp,yardTool?.airJet,houseLight)
       }
       if(sunrise.visible) returnLight.update(time,reduced,true)
       if(home.visible || garage.visible){

@@ -29,7 +29,21 @@ function swept(p:Player,dt:number){
 
 export function propel(p:Player, input:Input, dt:number){
   input.jump=false
-  if(-p.z>=waterfall.lip && -p.z<waterfall.pool){
+  if(-p.z<waterfall.lip){
+    const s=-p.z
+    const speed=19.5-4.2*clamp((s-580)/26)+3.5*clamp((s-780)/34)
+    const next=Math.min(waterfall.lip,s+speed*dt)
+    const axis=routeAt(next)
+    const ride=clamp((next-intake)/12)*clamp((waterfall.lip-next)/15)
+    p.z=-next
+    p.x=axis.x+.54*Math.sin(next*.106)*ride
+    p.y=axis.y+.31*Math.sin(next*.174)*ride
+    p.vx=p.vy=p.vz=p.grace=0
+    p.falling=p.grounded=false
+    p.checkpoint=Math.max(8,checkpoints.findLastIndex(mark=>next>=mark))
+    return
+  }
+  if(-p.z<waterfall.pool){
     swept(p,dt)
     return
   }
@@ -42,11 +56,10 @@ export function propel(p:Player, input:Input, dt:number){
   p.vx+=((side*cos-thrust*sin)*speed-p.vx)*response
   p.vz+=((-side*sin-thrust*cos)*speed-p.vz)*response
   p.vy+=(up*speed-p.vy)*response
-  const inPool=-p.z>=waterfall.pool
-  const s=clamp(-p.z-p.vz*dt,inPool?waterfall.pool:intake,inPool?exit:waterfall.lip)
+  const s=clamp(-p.z-p.vz*dt,waterfall.pool,exit)
   const axis=routeAt(s)
   const radius=axis.width*.5-.78
-  const vertical=inPool ? Math.min(1.19,(exit-s)*.16) : Math.min(radius,(waterfall.lip-s)*.44)
+  const vertical=Math.min(1.19,(exit-s)*.16)
   let dx=p.x+p.vx*dt-axis.x,dy=p.y+p.vy*dt-axis.y
   // The current carries the swimmer through bends when looking straight ahead.
   // Releasing forward leaves the player free to hover and inspect machinery.
@@ -65,8 +78,7 @@ export function propel(p:Player, input:Input, dt:number){
     dy=Math.sign(dy)*vertical
     p.vy=0
   }
-  if(s===intake || s===waterfall.pool)p.vz=Math.min(0,p.vz)
-  if(!inPool)dx=clamp(dx,-(waterfall.lip-s)*.7,(waterfall.lip-s)*.7)
+  if(s===waterfall.pool)p.vz=Math.min(0,p.vz)
   p.z=-s
   p.x=axis.x+dx
   p.y=axis.y+dy

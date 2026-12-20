@@ -2,6 +2,7 @@ import { packageFinish,packageGeometry,packageSizes,packageUv,softPrints } from 
 import { garageLitterFinish } from './garageLightField.ts'
 import { garageScraps,garageScrapAt,garageScrapSurface } from './garageLitter.ts'
 import { debrisCount,yardDebris } from './yardDebris.ts'
+import type { lightingUniforms } from '../../components/Scene/ps1.ts'
 import { yardToolAir } from './yardToolAir.ts'
 import { BufferGeometry, Color, DynamicDrawUsage, Float32BufferAttribute, Group, Mesh, Sphere, Vector3, type Material } from 'three'
 import { Batch, type XYZ } from '../batch.ts'
@@ -84,7 +85,7 @@ function cassette(m:Batch) {
   for(const x of [31.705,31.755])drum(m,1,x,.035,4.466,.013,.008,0x43483f,0x89857a)
 }
 
-export function yardLitter(material:Material,homeLight?:{value:number}) {
+export function yardLitter(material:Material,homeLight?:{value:number},lighting?:ReturnType<typeof lightingUniforms>) {
   const litterFinish=homeLight?garageLitterFinish(material,homeLight):material
   // Две стороны, складки и цветные края в одном меше на существующем материале.
   const photo=packageFinish(litterFinish)
@@ -135,7 +136,8 @@ export function yardLitter(material:Material,homeLight?:{value:number}) {
   const base=ribbonsStart+looseProps.length
   const rig=yardBroomRuntime(material,base+debrisCount)
   mesh.add(rig.brush,rig.spare,rig.hand)
-  const debris=yardDebris(mesh,litterFinish,photo,rig,base),toolAir=yardToolAir(mesh)
+  const debris=yardDebris(mesh,litterFinish,photo,rig,base),toolAir=yardToolAir(mesh,lighting)
+  let dustOwner:Parameters<typeof rig.frame>[0]|undefined
   const center:XYZ=[0,0,0]
   const collapsed=new Uint8Array(slots)
   function parcel(n:number,x:number,y:number,z:number,size:number,yaw:number,flip:number,air:number,time:number,falling=false) {
@@ -242,6 +244,7 @@ export function yardLitter(material:Material,homeLight?:{value:number}) {
   update(0,false)
   return {mesh,update,takeSweepSound:rig.takeSound,
     broomFrame(...args:Parameters<typeof rig.frame>){
+      if(args[0]!==dustOwner){dustOwner=args[0];toolAir.reset()}
       rig.frame(...args)
       toolAir.update(rig.time(),rig.effectJet(),rig.effectFloor(),rig.effectDrift(),args[4])
     },broomHands:rig.hand,blower:rig.spare,blowerJet:toolAir.jet}

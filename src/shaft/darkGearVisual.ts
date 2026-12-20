@@ -5,7 +5,7 @@ import {
 } from 'three'
 import { Batch, type XYZ } from './batch.ts'
 import { drum, wire } from './layers/machinery.ts'
-import { igniteAt, maxLights, flareBag, flareGate, type DarkGear } from './darkGear.ts'
+import { flareLifetime, igniteAt, maxLights, flareBag, type DarkGear } from './darkGear.ts'
 import { animateThrow } from './svetochMotion.ts'
 import { claw, forearm, wrist } from './robotManipulator.ts'
 import { createFlareFx, redStick } from './flareFx.ts'
@@ -14,7 +14,7 @@ import { lift, smooth } from './route.ts'
 import { applyPS1Material, type lightingUniforms } from '../components/Scene/ps1.ts'
 
 const tau=Math.PI*2
-const iron=0x30353a, rubber=0x16161b, clay=0x945540, steel=0x898273, enamel=0xd6c197
+const rubber=0x16161b, clay=0x945540, steel=0x898273, enamel=0xd6c197
 const hot=0xff4a21
 
 function equipment(parent:Group,name:string,make:(m:Batch)=>void,hand=false){
@@ -78,6 +78,16 @@ function rescueKit(m:Batch){
       [.197,.516,z+.046],[.26,.38,z]],.02,0x34291f)
     m.beam([-.137,.542,z+.034],[.093,.568,z+.051],.028,0x947352)
   }
+  // Reinforced gussets, folded side pockets and double stitched webbing.
+  for(const sign of [-1,1]){
+    const x=sign*.398
+    m.box(x,.169,.188,.18,.196,.12,0x64513c)
+    m.box(x,.252,.203,.2,.056,.14,0xa48a58)
+    m.box(x,.194,.257,.038,.113,.015,0x372f2b)
+    m.box(x,.184,.269,.052,.044,.014,steel)
+    for(let i=0;i<10;i++)m.box(sign*.236,.06+i*.029,.268,.012,.014,.006,0xd3af79)
+    wire(m,[[x,.12,-.16],[x,.29,-.16],[sign*.32,.369,-.14]],.028,0x382820)
+  }
   m.box(0,.201,.266,.337,.142,.024,0x8e4629)
   m.box(0,.273,.286,.34,.031,.022,0xbc7740)
   for(const x of [-.118,-.058,.002,.062,.122]){
@@ -91,20 +101,6 @@ function rescueKit(m:Batch){
   }
 }
 
-function barrier(m:Batch){
-  m.box(1.82,0,0,3.64,.211,.072,0x262522)
-  for(let i=0;i<17;i++){
-    const u=.068+.208*i
-    m.quad([u,-.091,.037],[u+.105,-.091,.037],[u+.184,.091,.037],[u+.079,.091,.037],0xd18d32)
-  }
-  for(const x of [.1,1.82,3.55]){
-    m.box(x,0,.055,.1,.152,.025,iron)
-    m.box(x,0,.073,.064,.109,.015,hot)
-  }
-  drum(m,2,0,0,0,.135,.195,iron,steel)
-}
-
-// Нулевая точка на тёрке совпадает с кончиком светоча при чирканье.
 function striker(m:Batch){
   drum(m,0,.052,0,0,.041,.092,0x972d19,clay)
   drum(m,0,.011,0,0,.046,.017,enamel,steel)
@@ -118,10 +114,8 @@ export function createDarkGearVisual(lighting:ReturnType<typeof lightingUniforms
   const root=new Group()
   root.name='ShaftRescueKit'
   const bag=equipment(root,'ShaftBag',rescueKit)
-  const gate=equipment(root,'ShaftBarrier',barrier)
   bag.position.set(flareBag.x,lift.bottom+flareBag.height,-flareBag.s)
   bag.rotation.y=-1.42
-  gate.position.set(-1.82,lift.bottom+1,-flareGate)
 
   const rig=new Group(), activeKit=new Group()
   root.add(activeKit)
@@ -146,7 +140,7 @@ export function createDarkGearVisual(lighting:ReturnType<typeof lightingUniforms
   ground.frustumCulled=false
   const pose=new Object3D()
   const tips=Array.from({length:maxLights},()=>new Vector3())
-  for(const entry of [bag,gate]){
+  for(const entry of [bag]){
     const mesh=entry.children[0] as Mesh<BufferGeometry,MeshBasicMaterial>
     applyPS1Material(mesh.material,{shaft:true,lighting,colorLevels:46})
   }
@@ -156,23 +150,20 @@ export function createDarkGearVisual(lighting:ReturnType<typeof lightingUniforms
   let clock=0
   root.visible=false
 
-  function update(camera:PerspectiveCamera,dt:number,g:DarkGear|null,reduced:boolean,lightning=0,showLandingKit=false,touring=false){
+  function update(camera:PerspectiveCamera,dt:number,g:DarkGear|null,reduced:boolean,lightning=0,showLandingKit=false,_touring=false){
     const {flare,lamps,lampCount}=lighting
     flare.value.w=lampCount.value=0
     const wasActive=root.visible && activeKit.visible
     activeKit.visible=!!g?.active
     root.visible=activeKit.visible || showLandingKit
     const s=-camera.position.z
-    bag.visible=s<63
-    gate.visible=s<80
+    bag.visible=s<63 && !g?.equipped
     if(!g?.active){
       if(wasActive)fire.reset()
-      gate.rotation.z=touring ? smooth(42,47,s)*Math.PI*.5 : 0
       return
     }
     clock+=dt
     const t=reduced ? 0 : clock
-    gate.rotation.z=(g.hasBlower ? 1 : g.equipped ? smooth(0,reduced ? .001 : .77,g.sincePickup) : 0)*Math.PI*.5
     rig.visible=g.hasFlare || (!reduced && g.drawDelay>0)
     stick.visible=g.hasFlare
     rig.position.copy(camera.position)
@@ -201,7 +192,7 @@ export function createDarkGearVisual(lighting:ReturnType<typeof lightingUniforms
     if(g.lit){
       left.localToWorld(tip.set(0,.17,0))
       const shimmer=reduced ? 1 : .97+.034*Math.sin(13*t)+.019*Math.sin(31*t)
-      flare.value.set(tip.x,tip.y,tip.z,(shimmer+.69*flash)*1.16)
+      flare.value.set(tip.x,tip.y,tip.z,(shimmer+.69*flash)*1.4)
     }
     let count=0
     for(const light of g.lights){
@@ -215,7 +206,7 @@ export function createDarkGearVisual(lighting:ReturnType<typeof lightingUniforms
       ground.setMatrixAt(count,pose.matrix)
       const end=tips[count].set(0,.17,0).applyMatrix4(pose.matrix)
       const flicker=reduced ? 1 : 1+.067*Math.sin(t*19+count*1.7)
-      lamps.value[count].set(end.x,end.y+.16,end.z,1.14*flicker*(1-smooth(62,82,depth)))
+      lamps.value[count].set(end.x,end.y+.16,end.z,1.35*flicker*(1-smooth(flareLifetime-8,flareLifetime,light.age))*(1-smooth(62,82,depth)))
       count++
     }
     lampCount.value=ground.count=count

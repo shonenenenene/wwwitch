@@ -1,11 +1,11 @@
 import type { Input, Player } from '../shaft/motion.ts'
-import { pivotPoint, yardTree } from '../shaft/repairYard.ts'
+import { pivotPoint, yardTree, repairShedSite as shed, shedFront } from '../shaft/repairYard.ts'
 import { deckHeight, homeX, homeZ } from '../shaft/starter.ts'
 import { cabin } from '../shaft/home.ts'
 
 // Acquisition time is independent of the continuous orbit and never gates deployment.
 export const flightDuration = 1.15
-export const orbitPeriod = 54
+export const orbitPeriod = 39
 const release=.53, touchdown=1.75
 export const landingDuration = touchdown+.52
 const tau=2*Math.PI
@@ -17,6 +17,8 @@ function ease(a:number,b:number,t:number){
 }
 const [cx,cz]=pivotPoint(yardTree,yardTree.x-.19,yardTree.z+.05)
 export const lifeTarget={x:cx,y:deckHeight+2.01,z:cz}
+const [jx,jz]=pivotPoint(shed,shed.x+1.691,shedFront-.18)
+export const jacketTarget={x:jx,y:deckHeight+1.32,z:jz}
 const dropX=homeX+1.25, dropZ=-9.15, eye=deckHeight+1.7
 const dropDepth=dropZ-(homeZ+cabin.front)
 const dropYaw=Math.atan2(dropX-homeX,dropDepth)
@@ -33,7 +35,7 @@ export function placeAtDeployment(p:Player,input:Input){
   Object.assign(input,{yaw:dropYaw,pitch:0,jump:false})
 }
 
-export function droneView(seconds:number,portrait:boolean,reduced=false,landing=0){
+export function droneView(seconds:number,portrait:boolean,reduced=false,landing=0,aspect=portrait ? .46 : 1.78){
   // Begin on the clear side of the overhead feed, not with a cable across the canopy.
   const angle=orbitAngle(reduced?0:seconds)
   const t=clamp(landing/landingDuration)*landingDuration
@@ -42,11 +44,17 @@ export function droneView(seconds:number,portrait:boolean,reduced=false,landing=
   const blackout=ease(0,.22,t)*(1-ease(.66,.93,t))
   const found=reduced || seconds>=flightDuration
   if(t<.44){
-    const x=homeX+12.8*Math.sin(angle),z=12.8*Math.cos(angle)
-    const y=deckHeight+8.65+.65*Math.cos(angle-.4)
-    return {x,y,z,yaw:Math.atan2(x-lifeTarget.x,z-lifeTarget.z),
-      pitch:Math.atan2(lifeTarget.y-y,Math.hypot(x-lifeTarget.x,z-lifeTarget.z)),
-      fov:portrait ? 60 : 48,found,blackout,mist:0}
+    // Keep the garage facade in view. Stay inside the overhead walkway in portrait.
+    const radius=portrait ? 1 : 2.15
+    const x=homeX+radius*Math.sin(angle)
+    const z=(portrait ? -12.5 : -15)+radius*Math.cos(angle)
+    const y=deckHeight+10.15+.88*Math.cos(angle-.4)+.26*Math.sin(2*angle)
+    const yawTo=(p:typeof lifeTarget)=>Math.atan2(x-p.x,z-p.z)
+    const pitchTo=(p:typeof lifeTarget)=>Math.atan2(p.y-y,Math.hypot(x-p.x,z-p.z))
+    const yaw=yawTo(lifeTarget)+Math.atan2(Math.sin(yawTo(jacketTarget)-yawTo(lifeTarget)),
+      Math.cos(yawTo(jacketTarget)-yawTo(lifeTarget)))/2
+    return {x,y,z,yaw,pitch:(pitchTo(lifeTarget)+pitchTo(jacketTarget))/2-(portrait ? 0 : .08),
+      fov:Math.max(49, 2*Math.atan((portrait ? .69 : .76)/aspect)*180/Math.PI),found,blackout,mist:0}
   }
   const fall=clamp((t-release)/(touchdown-release))
   // A short, accelerating drop from drone height, without a second high approach.

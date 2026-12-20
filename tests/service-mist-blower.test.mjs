@@ -68,3 +68,15 @@ test('banks keep rolling gently while the nozzle stays still; reduced motion res
   mist.update(295/60,true,jet)
   assert.deepEqual(a.array,base)
 })
+
+test('A sustained local jet clears the landing and the banks refill within 5–10 seconds',()=>{
+  const mist=createServiceMist()
+  for(let i=0;i<=240;i++)mist.update(i/60,false,{origin:near,direction:toward})
+  assert.ok(mist.density<.10)
+  mist.update(8,false)
+  assert.ok(mist.density>.4 && mist.density<.8)
+  mist.update(12,false)
+  assert.equal(mist.density,1)
+  mist.update(13,true,{origin:new Vector3(0,20,0),direction:toward})
+  assert.equal(mist.density,1)
+})

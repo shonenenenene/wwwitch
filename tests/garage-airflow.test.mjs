@@ -32,8 +32,8 @@ test('continuous airflow pushes light wrappers farther than tins; releasing stop
  const z0=light.z
  for(let i=31;i<=60;i++){litter.advance(i/60);light=litter.sample(0,0,32,4,true,false,b,0,0)}
  const drift=Math.abs(light.z-z0)
- assert.ok(drift>0 && drift<.65,'paper coasts a short distance when released')
+ assert.ok(drift>.65 && drift<6,'paper keeps its momentum when released')
  const z1=light.z
  for(let i=61;i<=90;i++){litter.advance(i/60);light=litter.sample(0,0,32,4,true,false,b,0,0)}
- assert.ok(Math.abs(light.z-z1)<drift*.12,'slows rather than continually accelerating')
+ assert.ok(Math.abs(light.z-z1)<drift*.55,'slows rather than continually accelerating')
 })

@@ -35,3 +35,18 @@ test('three recognizable printed kinds join the scatter as small instanced meshe
   result[0].onBeforeCompile(shader,null)
   assert.ok(shader.uniforms.litterBayVoltage)
 })
+
+test('crimped skin cream, toothpaste and glue share one volumetric instanced batch',()=>{
+  const root=yardLitter(new MeshBasicMaterial()).mesh
+  const mesh=root.children.find(m=>m.geometry?.getAttribute('tubePrint'))
+  assert.ok(mesh?.isInstancedMesh)
+  assert.match(mesh.name,/La Roche-Posay/)
+  assert.equal(mesh.count,7)
+  const ids=[...mesh.geometry.attributes.tubePrint.array]
+  assert.deepEqual([...new Set(ids)].sort(),[0,1,2])
+  const sites=groundPieces.filter(p=>p.kind===11)
+  assert.ok(sites.some((p,i)=>ids[i]===0 && Math.hypot(p.x-17.5,p.z+1.6)<1))
+  mesh.geometry.computeBoundingBox()
+  const size=mesh.geometry.boundingBox.getSize(new Vector3())
+  assert.ok(size.x>.065 && size.z>.17 && size.y>.04)
+})

@@ -73,7 +73,7 @@ test('Бросок игровым управлением с моста пере�
   run(1,current,{release:true,yaw,pitch})
   run(95,current)
   const flare=g.lights[0]
-  assert.equal(g.remaining,8)
+  assert.equal(g.remaining,Infinity)
   assert.ok(flare.rest && flare.x>5.85 && flare.x<7.36)
   assert.ok(Math.abs(flare.y-(lift.bottom-1.5+2*.19))<.07)
 })

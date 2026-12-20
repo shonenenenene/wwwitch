@@ -136,3 +136,20 @@ test('A charged throw smoothly leaves the camera hands, then follows physical co
  frame(.78);frame(1)
  assert.ok(rig.brush.position.distanceTo(new Vector3(31.9,.032,3.74))<.001)
 })
+
+test('a full windup pulls bristles behind either hip, with both hands attached on release',async()=>{
+  const {sweepWindupMs}=await import('../src/shaft/yardSweeping.ts')
+  assert.equal(sweepWindupMs,380)
+  for(const aspect of [1.65,.46])for(const direction of [-1,1]){
+    const {rig,b,frame,checkGrip,local}=setup(aspect)
+    b.held=true;frame(0);frame(.32)
+    b.windup=direction;frame(.7);checkGrip()
+    const back=local(rig.brush.position)
+    assert.ok(back.z>.2 && back.y<-.6 && back.x*direction<-.55)
+    useBroom(b,'sweep',32,5.5,0,700,direction,deckHeight,undefined,1,-.97)
+    frame(.71);checkGrip()
+    assert.ok(local(rig.brush.position).distanceTo(back)<.02)
+    frame(.71+broomStrokeSeconds*.46);checkGrip()
+    assert.ok(Math.abs(rig.brush.position.y)<.06)
+  }
+})

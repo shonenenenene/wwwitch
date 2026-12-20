@@ -30,11 +30,12 @@ test('Чёрная шахта: посадочная площадка, створ
   }
   for(const s of [streamStart,478,drain]){
     const {x,y,width}=routeAt(s)
-    assert.deepEqual([x,y,width],[0,-17,12])
+    assert.deepEqual([x,width],[0,12])
+    assert.ok(Math.abs(y+17+(s-streamStart)*21.06/(drain-streamStart))<1e-5)
   }
   for(const p of parts){
     assert.ok(p.to>p.s && Math.abs(p.tx-p.x)<p.to-p.s)
-    assert.ok(Math.abs((p.ty-p.y)/(p.to-p.s))<=.19)
+    assert.ok(Math.abs((p.ty-p.y)/(p.to-p.s))<=(p.s>=streamStart?.44:.19))
   }
   const length=parts.reduce((sum,p)=>sum+Math.hypot(p.to-p.s,p.tx-p.x,p.ty-p.y),0)
   assert.ok(length<495,'Длина от выхода из лифта до слива '+length)
@@ -70,7 +71,7 @@ test('От нижней кабины до кромки можно пробежа
   for(let i=0;i<1680 && -p.z<drain-.4;i++){
     keys.yaw=Math.atan2(p.x-routeAt(-p.z+2).x,2)
     assert.equal(step(p,keys,1/30),false)
-    if(-p.z<drain) assert.ok(p.grounded && p.y===routeAt(-p.z).y)
+    if(-p.z<streamStart) assert.ok(p.grounded && p.y===routeAt(-p.z).y)
   }
   assert.ok(-p.z>=drain-.4)
 })

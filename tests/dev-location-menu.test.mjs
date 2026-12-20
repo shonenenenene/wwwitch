@@ -26,6 +26,7 @@ test('DEV locations start at four real checkpoints, skip faulty flight state and
     if(i===3)assert.ok(p.grounded)
     const s=-p.z
     assert.equal(step(p,keys,1/120),false)
-    assert.equal(-p.z,s,'No stuck movement survives a location change')
+    if(i===2)assert.ok(-p.z>s,"the current carries the player")
+    else assert.equal(-p.z,s,'No stuck movement survives a location change')
   }
 })

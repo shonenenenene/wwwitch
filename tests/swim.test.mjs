@@ -7,38 +7,26 @@ function go(p,input,t,dt=1/120){
   for(let i=0;i<Math.round(t/dt);i++) assert.equal(step(p,input,dt),false)
 }
 
-test('В «Утилизации» робот держит набранную высоту без шага и может нырнуть ниже оси канала',()=>{
-  const p=spawn(9)
-  const start=p.y
-  assert.equal(p.grounded,false)
-  go(p,{...neutral(),vertical:1},2)
-  assert.ok(p.y>start+6 && p.y<start+6.6)
-  go(p,neutral(),2)
-  const stay=p.y
-  go(p,neutral(),2)
-  assert.ok(Math.abs(stay-p.y)<.01)
-  go(p,{...neutral(),vertical:-1},4)
-  assert.ok(p.y<start-6 && p.y>start-6.6)
-  assert.equal(p.travel,0)
-  assert.equal(p.falling,false)
-  const keys={...neutral(),vertical:1}
-  reset(p,keys)
-  assert.equal(p.y,start)
+test('Поток управляет движением в трубе, оставляя обзор свободным',()=>{
+  const p=spawn(9),other=spawn(9)
+  const keys={...neutral(),yaw:2.5,pitch:-.55,vertical:-1,forward:-1,side:1,waterBoost:true}
+  go(p,keys,5)
+  go(other,neutral(),5)
+  assert.deepEqual(p,other)
+  assert.ok(-p.z>670 && !p.grounded && !p.falling)
+  assert.deepEqual([keys.pitch,keys.yaw],[-.55,2.5])
+  reset(p,keys,9)
+  assert.deepEqual(p,spawn(9))
   assert.equal(keys.vertical,0)
 })
-
-test('Тяга направлена по взгляду, но из водовода нельзя выйти сквозь стену или дно',()=>{
-  const p=spawn(8)
-  const start=p.y
-  go(p,{...neutral(),forward:1,pitch:.6},.5)
-  assert.ok(p.y>start+.6 && -p.z>549)
-  go(p,{...neutral(),side:1,vertical:-1,run:true},3)
-  assert.ok(Math.hypot(p.x,p.y-start)<6.6)
-  go(p,{...neutral(),vertical:1,run:true},3)
-  assert.ok(p.y<start+6.6)
-  go(p,{...neutral(),forward:-1,run:true},5)
-  assert.ok(-p.z>=535)
-  assert.equal(p.grounded,false)
+test('Пролёт из бетона в стекло и обратно занимает меньше двадцати секунд',()=>{
+  for(const dt of [1/30,1/120]){
+    const p=spawn(8)
+    go(p,neutral(),9,dt)
+    assert.ok(-p.z>674 && -p.z<712)
+    go(p,neutral(),10,dt)
+    assert.ok(-p.z>=waterfall.lip && !p.grounded)
+  }
 })
 
 test('Водопад подхватывает без управления, после всплытия нельзя вернуться вверх по струе',()=>{
@@ -60,7 +48,8 @@ test('Водопад подхватывает без управления, по�
 
 test('Ускоритель даёт полную тягу без диагонального разгона и не влияет на движение по суше',()=>{
   for(const vector of [{forward:1},{side:-1},{vertical:1},{forward:1,side:1,vertical:-1}]){
-    const cruise=spawn(9), boost=spawn(9), touch=spawn(9)
+    const pool=()=>({...spawn(11),...routeAt(waterfall.pool+4),z:-waterfall.pool-4})
+    const cruise=pool(), boost=pool(), touch=pool()
     const speed=p=>Math.hypot(p.vx,p.vy,p.vz)
     go(cruise,{...neutral(),...vector},.14)
     go(boost,{...neutral(),...vector,run:true},.14)
