@@ -4,8 +4,9 @@ import { Euler, Quaternion, Vector3, type Mesh, type BufferGeometry, type Camera
 import { blowerRange } from '../blowerAir.ts'
 import { sweptLitter } from './sweptLitter.ts'
 import { deckHeight } from '../starter.ts'
-import { aimStroke, broomBalance, broomGravity, broomHalfWidth, broomLength, broomRadius, broomStrokeSeconds, broomRacks, sweepEnd, sweepFront,
-  sweepSide, sweepSpan, sweepStart, type BroomState, type BroomRest } from '../yardSweeping.ts'
+import { aimStroke, broomBalance, broomGravity, broomHalfWidth, broomLength, broomRadius, broomRacks, sweepProfile,
+  sweepSide, type BroomState, type BroomRest } from '../yardSweeping.ts'
+import { createBroomSwing } from './broomSwing.ts'
 import { blowerObstructed,broomGround } from '../broomCollision.ts'
 import { traceBlowerJet } from './yardToolAir.ts'
 import type { FlareCollision } from '../flareCollision.ts'
@@ -45,7 +46,7 @@ export function yardBroomRuntime(material:Material, slots:number) {
   let blowerState:BroomState|undefined,wasBlowerHeld=false,blowerCatch=-100,blowerRest:BroomRest|null=null,blowerFlight=false
   const outlet={origin:new Vector3(),direction:new Vector3(),length:0,power:0}
   const airWorldOrigin=new Vector3(),measuredAir={origin:airWorldOrigin,direction:outlet.direction}
-  const brushDrift=new Vector3()
+  const brushDrift=new Vector3(),swing=createBroomSwing()
   let dustPoint:Vector3|null=null
   const pathToTool=new Vector3(),sight=new Vector3()
   let pressure=0,lastPressureTime=-1
@@ -137,6 +138,7 @@ export function yardBroomRuntime(material:Material, slots:number) {
   const releasePosition=new Vector3(),targetPosition=new Vector3()
   const releaseRotation=new Quaternion(),targetRotation=new Quaternion(),euler=new Euler()
   let current:BroomState|undefined,stroke=0,clock=0,strokeStart=-Infinity,contact=false,revision=0
+  let profile=sweepProfile(0)
   let previous=1,from=0,to=0,player:Player|undefined
   let lastDrop:BroomRest|null=null, dropTime=-Infinity, dropDuration=.32
   let wasHeld=false, launched=false, releaseAt=-Infinity, pickedAt=-Infinity, rackAt=-Infinity, chargedRelease=false
@@ -166,16 +168,17 @@ export function yardBroomRuntime(material:Material, slots:number) {
     }
     if(state.strokes!==stroke){
       stroke=state.strokes;strokeStart=time;previous=0
+      profile=sweepProfile(state.force)
     }
-    const p=saturate((time-strokeStart)/broomStrokeSeconds),side=state.direction
+    const p=saturate((time-strokeStart)/profile.seconds),side=state.direction
     const charge=smooth(state.charge||0)
     if(owner && input && p<1 && active && state.held){
       if(owner.grounded)aimStroke(state,owner.x,owner.y,owner.z,input.yaw,input.pitch,owner.cart)
       else state.sweepAt=null
     }
     contact=active && state.held && !state.charge && state.sweepAt!==null &&
-      previous<sweepEnd && p>=sweepStart
-    from=sweepSide(previous,side);to=sweepSide(p,side)
+      previous<profile.end && p>=profile.start
+    from=sweepSide(previous,side,profile);to=sweepSide(p,side,profile)
     previous=p
     if(contact){revision++;litter.strike(state)}
     if(!state.held){
@@ -266,64 +269,16 @@ export function yardBroomRuntime(material:Material, slots:number) {
     // wraps throughout the lift, walking gait and draw over the shoulder.
     pivot.set(mix(-.01,-.025,wide)+sway+mix(.004,.139,wide)*charge,
       mix(-.149,-.182,wide)+.042*charge-.067*windup-.318*dip+.011*Math.sin(step*2),
-      mix(-.974,-.715,wide)+.109*charge+.064*dip)
+      mix(-.918,-.715,wide)+.109*charge+.064*dip)
     viewRotation.setFromEuler(euler.set(.865+.175*charge+.17*dip,
       .022-.125*charge,
       mix(-.378,-.956,wide)-.14*wide*charge+dip*.24+sway,'YXZ'))
       .multiply(floorRotation.setFromAxisAngle(handleAxis,mix(-.72,-.78,wide)+.34*charge))
     pivot.add(tipOffset.set(0,-.882,0).applyQuaternion(viewRotation))
-    // Wind the bristles away from the destination, then follow through past contact.
-    const pull=state.windup || side*state.force*(1-smooth(p/sweepStart))
-    const finish=side*state.force*Math.sin(Math.PI*smooth((p-sweepEnd)/(1-sweepEnd)))
-    // Draw the bristles around the hip first, then behind the shoulder plane.
-    // The upper grip stays forward as the handle rotates around the lower grip.
-    const draw=smooth(Math.abs(pull)),sign=Math.sign(pull)
-    if(draw>0){
-      const around=smooth(draw/.65)
-      pivot.x=mix(pivot.x,-sign*.92,around)
-      pivot.y=mix(pivot.y,-.89,draw)-.11*Math.sin(draw*Math.PI)
-      pivot.z=mix(pivot.z,.36,smooth((draw-.22)/.78))
-      floorRotation.setFromEuler(euler.set(-.85,-sign*.63,-sign*.14,'YXZ'))
-      viewRotation.slerp(floorRotation,draw)
-    }
-    pivot.x+=finish*mix(.13,.34,wide)
-    pivot.y+=Math.abs(finish)*.06
-    viewRotation.multiply(floorRotation.setFromEuler(euler.set(0,0,finish*.28)))
+    swing.animate(state,camera,pivot,viewRotation,flex,profile,p,to,wide,reduced)
     brush.position.copy(pivot).applyQuaternion(camera.quaternion)
       .add(pivot.set(camera.position.x,camera.position.y-deckHeight,camera.position.z))
     brush.quaternion.multiplyQuaternions(camera.quaternion,viewRotation)
-
-    const pressure=smooth(p/sweepStart)*(1-smooth((p-sweepEnd)/(1-sweepEnd)))*(1-charge)
-    if(pressure>0){
-      const travel=to/sweepSpan
-      const speed=1-travel*travel
-      if(state.sweepAt!==null){
-        // World space while the straws bear on the deck. Use exactly the
-        // arc tested by insideSweep; compensate wrist roll at the cut edge.
-        const yaw=state.yaw,c=Math.cos(yaw),s=Math.sin(yaw)
-        const front=sweepFront(state.sweepAt,to)
-        const roll=mix(.129,.276,wide)-mix(.318,.235,wide)*travel
-        const lag=reduced?0:side*(.032+.046*state.force)*speed
-        edge.set(state.x+c*(to+lag)-s*front,0,state.z-s*(to+lag)-c*front)
-        const rake=Math.atan2(front,1.7)+.365
-        const thickness=.027*Math.sin(rake)-lag*Math.sin(roll)*Math.cos(rake)
-        edge.y=(broomGround(edge.x,edge.z)??state.y)-deckHeight+thickness
-        floorRotation.setFromEuler(euler.set(rake,yaw,-roll,'YXZ'))
-        brush.position.lerp(edge,pressure)
-        brush.quaternion.slerp(floorRotation,pressure)
-        flex[0]=reduced?0:-side*speed*pressure
-        flex[1]=Math.tan(roll)*pressure
-      }else{
-        // Dry strokes still respond to both buttons without moving litter
-        // in mid-air. Reduced motion keeps a smaller screen-space gesture.
-        edge.set(travel*mix(.21,.41,wide)-.148,-.488-.071*speed,-1.576)
-          .applyQuaternion(camera.quaternion).add(pivot)
-        const blend=pressure*(reduced?.31:1)
-        brush.position.lerp(edge,blend)
-        floorRotation.setFromEuler(euler.set(.9,.04,-.29+.12*travel,'YXZ')).premultiply(camera.quaternion)
-        brush.quaternion.slerp(floorRotation,blend)
-      }
-    }
     manipulator.hold(camera,brush.position,brush.quaternion,aspect,.81*dip)
   }
   function slot(id:number,generation:number,x:number,z:number,landed:boolean,_reduced:boolean,heavy=false,clearance=.026,depth?:number,radius?:number){
@@ -332,7 +287,7 @@ export function yardBroomRuntime(material:Material, slots:number) {
   return {brush,spare,hand:manipulator.rig,frame,slot,version:()=>revision,time:()=>clock,
     placed:litter.placed,takeSound:litter.takeSound,
     effectJet:()=>outlet.power>.025?outlet:null,
-    effectFloor:()=>current?.rack===1?dustPoint:contact?brush.position:null,
+    effectFloor:()=>current?.rack===1?dustPoint:contact && previous<=profile.end?swing.groundPoint:null,
     effectDrift:()=>current?.rack===1?outlet.direction:
       brushDrift.set(Math.cos(current?.yaw??0),0,-Math.sin(current?.yaw??0)).multiplyScalar((current?.direction??1)*(1+1.6*(current?.force??0)))}
 }

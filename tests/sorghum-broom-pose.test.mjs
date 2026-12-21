@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Box3, MeshBasicMaterial, PerspectiveCamera, Vector3 } from 'three'
-import { createBroom, broomStrokeSeconds, broomReach, useBroom, insideSweep, sweepSide, sweepFront } from '../src/shaft/yardSweeping.ts'
+import { createBroom, broomLength, broomStrokeSeconds, broomReach, useBroom, insideSweep, sweepProfile, sweepSide, sweepFront } from '../src/shaft/yardSweeping.ts'
 import { yardBroomRuntime } from '../src/shaft/layers/yardBroomRuntime.ts'
 import { broomGrips } from '../src/shaft/layers/yardBroomHand.ts'
 import { deckHeight } from '../src/shaft/starter.ts'
@@ -62,6 +62,17 @@ test('Left/right sweep motions cross the centre in opposite directions and do no
  }
 })
 
+function checkContact(rig,b,side){
+  const box=new Box3().setFromObject(rig.brush,true)
+  assert.ok(Math.abs(box.min.y)<.009,'tip on floor '+box.min.y)
+  // The cut edge bends behind the rigid handle along the broom's local X.
+  const [bend]=rig.brush.children[0].morphTargetInfluences
+  const edge=rig.brush.localToWorld(new Vector3(.032*bend,0,0))
+  assert.ok(Math.abs(edge.x-b.x-side)<.001)
+  assert.ok(Math.abs(edge.z-b.z+sweepFront(b.sweepAt,side))<.001)
+  assert.ok(rig.effectFloor().distanceTo(edge.setY(0))<.001)
+}
+
 test('Grounded strokes collect progressively under the moving bristles, in either direction',()=>{
  for(const direction of [-1,1])for(const aspect of [.462,1.6]){
    const {b,rig,look,frame,checkGrip}=setup(aspect)
@@ -73,15 +84,67 @@ test('Grounded strokes collect progressively under the moving bristles, in eithe
    const can=()=>rig.slot(0,1,32+direction*.38,z+.05,true,false)
    for(const p of [.21,.32,.46,.61,.72]){
      frame(1+p*broomStrokeSeconds);checkGrip()
-     const box=new Box3().setFromObject(rig.brush,true)
-     assert.ok(Math.abs(box.min.y)<.009,'tip on floor '+box.min.y)
-     const side=sweepSide(p,direction)
-     assert.ok(Math.abs(rig.brush.position.x-32-side)<.034)
-     assert.ok(Math.abs(rig.brush.position.z-5.5+sweepFront(b.sweepAt,side))<.001)
+     checkContact(rig,b,sweepSide(p,direction))
      can()
      assert.equal(b.collected,p<.6?0:1)
    }
  }
+})
+
+test('Full swings drive straight out of the draw, sweep a wider strip faster and follow through past it',()=>{
+  const full=sweepProfile(1),tap=sweepProfile(0)
+  assert.ok((full.end-full.start)*full.seconds<(tap.end-tap.start)*tap.seconds)
+  for(const direction of [-1,1])for(const aspect of [1.65,.46]){
+    const {rig,b,look,local,frame,checkGrip}=setup(aspect)
+    look(0,-.96);b.held=true;frame(0);frame(.32)
+    const idle=local(rig.brush.position)
+    b.windup=direction;frame(.7)
+    assert.ok(useBroom(b,'sweep',32,5.5,0,700,direction,deckHeight,undefined,1,-.96))
+    const sample=p=>{frame(.71+full.seconds*p);checkGrip();return local(rig.brush.position)}
+    sample(0)
+    assert.ok(sample(full.start*.5).x*direction<-.85,'still coming around the hip')
+    const x=32+direction*.70,z=5.5-sweepFront(b.sweepAt,.70)
+    assert.equal(insideSweep(b,x,z,-tap.span,tap.span),false)
+    assert.equal(insideSweep(b,x,z),true)
+    for(const t of [.01,.25,.5,.75,.99]){
+      const p=full.start+t*(full.end-full.start)
+      const tip=sample(p)
+      if(t===.01 || t===.99)assert.ok(Math.abs(tip.x)>.7)
+      checkContact(rig,b,sweepSide(p,direction,full))
+      rig.slot(0,1,x,z,true,false)
+      assert.equal(b.collected,t<.99?0:1)
+    }
+    assert.ok(sample(full.end+.15).x*direction>1,'continues past lift-off')
+    assert.equal(rig.effectFloor(),null)
+    assert.ok(sample(1).distanceTo(idle)<.025)
+    assert.equal(b.readyAt,700+1000*full.seconds)
+  }
+})
+
+test('Partial and full swings stay continuous and keep the shaft away from the lens',()=>{
+  for(const aspect of [1.65,.46]){
+    const {rig,b,look,local,frame}=setup(aspect)
+    b.held=true;frame(0)
+    let time=1
+    for(const pitch of [-.3,-.96,-1.34])for(const direction of [-1,1])for(const force of [.03,.4,.6,.8,1]){
+      look(0,pitch)
+      b.windup=direction*force;frame(time)
+      const tip=local(rig.brush.position),rotation=rig.brush.quaternion.clone()
+      assert.ok(useBroom(b,'sweep',32,5.5,0,time*1000,direction,deckHeight,undefined,force,pitch))
+      for(let i=0;i<=96;i++){
+        frame(time+i/120)
+        const next=local(rig.brush.position)
+        assert.ok(next.distanceTo(tip)<(i===0?.001:.23),'no skipped pose on release or return')
+        assert.ok(rotation.angleTo(rig.brush.quaternion)<.35,'smooth rotation')
+        tip.copy(next);rotation.copy(rig.brush.quaternion)
+        const axis=local(rig.brush.localToWorld(new Vector3(0,1,0))).sub(tip)
+        const nearest=tip.clone().addScaledVector(axis,Math.max(0,Math.min(broomLength,-tip.dot(axis))))
+        assert.ok(nearest.length()>.24,'handle clears camera')
+        if(b.sweepAt!==null)assert.ok(rig.brush.position.y>-.005,'brush above deck')
+      }
+      time+=1
+    }
+  }
 })
 
 test('At low frame rates an entire skipped pass counts once and ignores airborne litter',()=>{
@@ -89,6 +152,7 @@ test('At low frame rates an entire skipped pass counts once and ignores airborne
  b.held=true;frame(0)
  useBroom(b,'sweep',32,5.5,0,400,-1,deckHeight,undefined,0,-1.15)
  frame(1);frame(1.55)
+ assert.equal(rig.effectFloor(),null)
  const z=5.5-b.sweepAt
  rig.slot(0,1,32,z,false,false)
  assert.equal(b.collected,0)

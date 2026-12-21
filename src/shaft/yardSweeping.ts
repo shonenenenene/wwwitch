@@ -14,10 +14,22 @@ export const broomBalance=.535
 export const broomLength=1.38
 export const broomRadius=.055
 export const sweepSpan=.432
+export const sweepCurve=.075/(sweepSpan*sweepSpan)
 export const sweepStart=.19,sweepEnd=.73
 export const broomGravity=15
 export const broomStrokeSeconds=.61
 export const sweepWindupMs=380
+
+// Animation, the swept contact interval and the next input all share this clock.
+// The longer run-up buys a faster pass across the floor and a longer recovery.
+export function sweepProfile(force:number){
+  const drive=force*force*(3-2*force)
+  return {
+    drive,seconds:broomStrokeSeconds+.17*drive,
+    start:sweepStart+.09*drive*(2-drive),end:sweepEnd-.16*drive,
+    span:sweepSpan+.31*drive,coast:.66*drive,
+  }
+}
 export type SweepDirection=-1|1
 export type BroomRest={x:number;y:number;z:number;yaw:number;balanced?:boolean}
 export type BroomFlight=BroomRest & {vx:number;vy:number;vz:number;spin:number;roll:number;age:number;pitch:number;settling:number;support:number|null;blower?:BlowerBody}
@@ -147,8 +159,8 @@ export function useBroom(b:BroomState,target:BroomAction|'sweep'|'throw',x:numbe
   }
   if(target==='sweep'){
     if(b.rack===1 || !b.held || b.charge>0 || now<b.readyAt || !onGround(x,z,y))return false
-    b.readyAt=now+broomStrokeSeconds*1000
     b.strokes++;b.direction=direction;b.force=cap(strength);b.windup=0
+    b.readyAt=now+sweepProfile(b.force).seconds*1000
     aimStroke(b,x,y,z,yaw,pitch,cart)
     return true
   }
@@ -307,17 +319,20 @@ export function createBroomHold(){
   }
 }
 
-export function sweepSide(progress:number,direction:SweepDirection){
-  const t=cap((progress-sweepStart)/(sweepEnd-sweepStart))
-  return direction*sweepSpan*(2*t*t*(3-2*t)-1)
+export function sweepSide(progress:number,direction:SweepDirection,profile=sweepProfile(0)){
+  const {start,end,coast,span}=profile
+  const t=cap((progress-start)/(end-start))
+  const eased=t*t*(3-2*t)
+  // A loaded swing is already moving on touchdown and still moving at lift-off.
+  return direction*span*(2*(eased+coast*(t-eased))-1)
 }
 export function sweepFront(distance:number,side:number){
-  return distance-.075*(side/sweepSpan)**2
+  return distance-sweepCurve*side*side
 }
 
 // Sweep the working edge between successive samples, including the margin
 // of the wrapper/can. A skipped frame cannot leave holes in the stroke.
-export function insideSweep(b:BroomState,x:number,z:number,from=-sweepSpan,to=sweepSpan,cart?:CartLocation){
+export function insideSweep(b:BroomState,x:number,z:number,from=-sweepProfile(b.force).span,to=sweepProfile(b.force).span,cart?:CartLocation){
   if(b.sweepAt===null)return false
   const dx=x-b.x,dz=z-b.z
   const front=-Math.sin(b.yaw)*dx-Math.cos(b.yaw)*dz
