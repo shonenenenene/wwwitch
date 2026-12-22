@@ -247,5 +247,5 @@ export function yardLitter(material:Material,homeLight?:{value:number},lighting?
       if(args[0]!==dustOwner){dustOwner=args[0];toolAir.reset()}
       rig.frame(...args)
       toolAir.update(rig.time(),rig.effectJet(),rig.effectFloor(),rig.effectDrift(),args[4])
-    },broomHands:rig.hand,blower:rig.spare,blowerJet:toolAir.jet}
+    },broomHands:rig.hand,brush:rig.brush,blower:rig.spare,blowerJet:toolAir.jet}
 }

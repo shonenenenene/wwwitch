@@ -8,6 +8,7 @@ import { fadedCopy } from './printAtlas'
 import { treeSurface } from './layers/treeSurface'
 import { bookCover } from './layers/bookCover'
 import { garagePrints } from './layers/garagePrints'
+import { lanternSurface } from './layers/lanternMetal'
 import { randomSequence } from './random'
 import { station04 } from './station04'
 import { shaftConcretePixels } from './shaftConcrete'
@@ -200,6 +201,30 @@ function shiftDesktop() {
   return ctx
 }
 
+// Fine longitudinal striations beneath a worn enamel coat. The sides of
+// each facet catch a much thinner highlight than the chipped patches.
+function lanceEnamel(lighting: Lighting){
+  const ctx=surface(128),rand=randomSequence(301)
+  ctx.fillStyle='#efe1dc'
+  ctx.fillRect(0,0,128,128)
+  for(let i=0;i<680;i++){
+    const x=rand()*128,y=rand()*128,h=rand()*38+2
+    ctx.fillStyle=rand()<.66?'rgba(48,9,16,.12)':'rgba(255,255,255,.55)'
+    ctx.fillRect(x,y,1,h)
+    if(y+h>128)ctx.fillRect(x,y-128,1,h)
+  }
+  for(let i=0;i<95;i++){
+    const x=rand()*128,y=rand()*128
+    ctx.fillStyle='#883637'
+    ctx.fillRect(x,y,1+rand()*2,rand()*5)
+    ctx.fillStyle='#fff4db'
+    ctx.fillRect(x,y-1,2,1)
+  }
+  const enamel=material(lighting,ctx,true)
+  enamel.defines={LANCE_ENAMEL:1}
+  return enamel
+}
+
 export function makeMaterials() {
   const lighting = lightingUniforms()
   const footwear = surface(512)
@@ -263,6 +288,8 @@ export function makeMaterials() {
   applyMonitorPower(terminal,lighting.yardVoltage)
   return {
     lighting, leaves, canvas, porcelain, porcelainBreeze, engineerFace, engineerShoes, terminal, plain: material(lighting), stone: material(lighting, concreteSurface(), true),
+    lance: lanceEnamel(lighting),
+    lanternMetal: material(lighting,lanternSurface(surface(128)),true),
     shaftConcrete: material(lighting,shaftSurface,true),
     castConcrete, damConcrete, damSteel,
     numbers: [station04, '02', '03'].map(n => stencil(lighting, n)),

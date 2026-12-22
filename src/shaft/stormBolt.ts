@@ -36,10 +36,15 @@ export function createShaftBolt(){
     if(!mesh.visible || !w.storm)return
     if(active!==w.storm.id){
       active=w.storm.id
-      const route=routeAt(w.s)
-      const distance=68+Math.abs(w.storm.bearing)*82
-      mesh.position.set(route.x+w.storm.bearing*distance,route.y+distance*.38,-w.s-distance)
-      mesh.scale.set(w.storm.bearing<0 ? -3.2 : 3.2,2.62+Math.abs(w.storm.bearing)*4,2.5)
+      if(active===-714 || active===-715){
+        mesh.position.set(active===-714?-10:-24,-15,-291)
+        mesh.scale.set(active===-714?2.45:-2.95,4.7,1.35)
+      }else{
+        const route=routeAt(w.s)
+        const distance=68+Math.abs(w.storm.bearing)*82
+        mesh.position.set(route.x+w.storm.bearing*distance,route.y+distance*.38,-w.s-distance)
+        mesh.scale.set(w.storm.bearing<0 ? -3.2 : 3.2,2.62+Math.abs(w.storm.bearing)*4,2.5)
+      }
     }
     material.opacity=Math.min(.91,w.bolt)
   }

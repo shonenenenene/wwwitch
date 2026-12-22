@@ -1,3 +1,7 @@
+import { canLook, lookPrompt, lookSeconds } from './lance.ts'
+import { selectEquipment } from './equipment.ts'
+import type { BroomState } from './yardSweeping.ts'
+import { broomGround } from './broomCollision.ts'
 import { clamp, streamStart, lift, routeAt, smooth } from './route.ts'
 import { kitTable, landingEnd } from './liftLanding.ts'
 import type { FlareCollision } from './flareCollision.ts'
@@ -17,14 +21,14 @@ const holdSeconds=1.15
 export const engulfAt=.92, recoverAt=1.46
 /** Original anchor retained for route/debug consumers. */
 export const shade=makeShades()[0]
-type Traveller={x:number,y:number,z:number,liftProgress:number}
+type Traveller={grounded?:boolean,broom?:BroomState,x:number,y:number,z:number,liftProgress:number}
 type Action={take?:boolean,ignite?:boolean,holding?:boolean,release?:boolean,cancel?:boolean,yaw?:number,pitch?:number}
-type Light={x:number,y:number,z:number,vx:number,vy:number,vz:number,age:number,rest:boolean,roll:number,yaw:number,spin:number}
+type Light={yard?:boolean;x:number,y:number,z:number,vx:number,vy:number,vz:number,age:number,rest:boolean,roll:number,yaw:number,spin:number}
 type Burn=ShadeBurn
 
 export function createDarkGear(){
   return {
-    active:false,nearBag:false,showBagHint:false,equipped:false,hasFlare:false,
+    lookAge:-1,lookYaw:0,lookPitch:0,active:false,stowed:false,nearBag:false,showBagHint:false,equipped:false,hasFlare:false,
     remaining:0,charge:0,sincePickup:0,sinceLight:0,heldAge:0,drawDelay:0,
     swing:0,power:0,releaseYaw:0,releasePitch:0,lit:false,igniting:false,struck:false,recovered:false,
     lights:[] as Light[],burn:null as Burn|null,engulf:0,hasBlower:false,
@@ -33,8 +37,16 @@ export function createDarkGear(){
   }
 }
 export type DarkGear=ReturnType<typeof createDarkGear>
-export function resetDarkGear(g:DarkGear){
-  Object.assign(g,createDarkGear())
+export function resetDarkGear(g:DarkGear,keepEquipment=false){
+  const next=createDarkGear()
+  if(keepEquipment && g.equipped){
+    next.equipped=true
+    next.remaining=g.remaining
+    next.stowed=g.stowed
+    next.hasFlare=true
+    next.lit=next.recovered=g.lit
+  }
+  Object.assign(g,next)
 }
 
 function cast(p:Traveller,input:Action,power:number,collision?:FlareCollision):Light{
@@ -45,12 +57,13 @@ function cast(p:Traveller,input:Action,power:number,collision?:FlareCollision):L
   const run=speed*Math.cos(angle)
   // Даже короткое нажатие отпускает светоч из руки, но почти без
   // горизонтальной скорости: он по-прежнему оказывается рядом с ногами.
-  const {x,y,z,turn,phase}=releasePose
+  const {y,z,phase}=releasePose
+  const x=-releasePose.x,turn=-releasePose.turn
   const depth=y*Math.sin(pitch)+z*Math.cos(pitch)
-  const light={x:p.x+x*forward+depth*side,y:p.y+1.7+y*Math.cos(pitch)-z*Math.sin(pitch),
+  const light={yard:p.liftProgress===0,x:p.x+x*forward+depth*side,y:p.y+1.7+y*Math.cos(pitch)-z*Math.sin(pitch),
     z:p.z-x*side+depth*forward,vx:-side*run,vy:speed*Math.sin(angle),vz:-forward*run,
     age:0,rest:false,yaw:yaw+turn,roll:pitch+phase,spin:smooth(.61,.84,power)}
-  if(-p.z<=landingEnd && -light.z<=landingEnd)deflectInHall(light)
+  if(!light.yard && -p.z<=landingEnd && -light.z<=landingEnd)deflectInHall(light)
   if(collision && -p.z>=landingEnd){
     // Рука выходит перед камерой; у самой стены начало полёта
     // должно быть перед поверхностью, а не с её обратной стороны.
@@ -163,14 +176,14 @@ function fly(g:DarkGear,l:Light,dt:number,collision?:FlareCollision){
   l.age+=dt
   const n=Math.max(1,Math.ceil(dt*90)), h=dt/n
   for(let i=0;i<n && !l.rest;i++){
-    if(collision && -l.z>=landingEnd){
+    if(!l.yard && collision && -l.z>=landingEnd && -l.z<streamStart){
       travelInShaft(g,l,h,collision)
       continue
     }
     const dx=l.vx*h,dy=h*(l.vy-4.9*h),dz=l.vz*h
     pierce(g,l,dx,dy,dz)
     const previous=l.y
-    const inside=-l.z<=landingEnd && -l.z>=lift.entry && Math.abs(l.x)<=lift.width/2
+    const inside=!l.yard && -l.z<=landingEnd && -l.z>=lift.entry && Math.abs(l.x)<=lift.width/2
       && previous>=lift.bottom-.02 && previous<lift.bottom+3.62
     l.x+=dx
     l.y+=dy
@@ -180,9 +193,10 @@ function fly(g:DarkGear,l:Light,dt:number,collision?:FlareCollision){
     // Слабый бросок сохраняет позу кисти до касания, кувырок — только с размаха.
     if(l.spin)l.roll-=h*l.spin*(15.9+Math.hypot(l.vx,l.vz)*.24)
     const floor=routeAt(-l.z,1)
-    if(-l.z<lift.entry || -l.z>=streamStart || Math.abs(l.x-floor.x)>floor.width*.5)continue
+    if(!l.yard && (-l.z<lift.entry || Math.abs(l.x-floor.x)>floor.width*.5))continue
     const overTable=Math.abs(-l.z-kitTable.s)<kitTable.depth*.5 && l.x>kitTable.left && l.x<kitTable.right
-    const surface=overTable && previous>=lift.bottom+kitTable.height ? lift.bottom+kitTable.height : floor.y
+    const surface=l.yard ? broomGround(l.x,l.z) : overTable && previous>=lift.bottom+kitTable.height ? lift.bottom+kitTable.height : floor.y
+    if(surface===null)continue
     if(previous>=surface-.02 && l.y<surface+.035){
       l.y=surface+.035
       if(!l.spin)l.roll=-Math.PI*.5
@@ -215,11 +229,11 @@ function nearby(g:DarkGear,p:Traveller,aim?:InteractionAim,collision?:FlareColli
 
 function hint(g:DarkGear,p:Traveller,inBagRange:boolean,pickup:boolean){
   if(g.showBagHint || (!g.equipped && g.nearBag)){
-    if(g.nearBag)return 'E · Взять сумку со светочами'
+    if(g.nearBag)return 'E · Взять светочи'
     if(inBagRange)return ''
     return -p.z>flareBag.s ? 'Сумка со светочами позади' : 'Справа на столе · сумка со светочами'
   }
-  if(!g.equipped || g.charge || g.swing || g.drawDelay || g.igniting)return ''
+  if(!g.equipped || g.stowed || g.charge || g.swing || g.drawDelay || g.igniting)return ''
   if(pickup)return 'E · Подобрать светоч'
   if(!g.lit)return ''
   if(!g.hasBlower && g.shades.some(a=>freshShade(a)&&p.z-a.z>3&&p.z-a.z<20))return 'ПКМ · Бросьте светоч сквозь тень'
@@ -280,22 +294,30 @@ function advanceFlares(g:DarkGear,dt:number,collision?:FlareCollision){
     const light=g.lights[i]
     if(light.rest){light.age+=dt;igniteFromDeck(g,light)}
     else fly(g,light,dt,collision)
-    if(light.age>=flareLifetime || light.y<lift.bottom-26)g.lights.splice(i,1)
+    if(light.age>=flareLifetime || light.y<(-light.z>=streamStart ? -86 : lift.bottom-26))g.lights.splice(i,1)
   }
 }
 
 // Возвращает true ровно один раз за захват: пора сбросить игрока вместе со снаряжением.
 export function stepDarkGear(g:DarkGear,dt:number,p:Traveller,input:Action,fell=false,collision?:FlareCollision,reachBonus=0,air?:BlowerJet|null,hasBlower=false){
   const s=-p.z
-  if((fell && p.liftProgress===1) || (s>=streamStart && (g.equipped || g.lights.length)))resetDarkGear(g)
+  if(fell && p.liftProgress===1 && s<streamStart)resetDarkGear(g)
   g.hit=g.struck=g.ignited=false
   g.hitShade=g.dispersedShade=null
   g.hasBlower=hasBlower
   g.landed=null
   g.active=p.liftProgress===1 && s>=lift.entry && s<streamStart
+  if(!canLook(s) || !g.active)g.lookAge=-1
+  if(g.lookAge>=0){
+    g.lookAge+=dt
+    if(g.lookAge<lookSeconds)return false
+    g.lookAge=-1
+  }
   if(!g.active){
-    g.engulf=g.charge=g.swing=0
-    g.igniting=false
+    g.engulf=0
+    g.showBagHint=g.nearBag=false
+    advanceFlares(g,dt,collision)
+    if(g.equipped && !g.stowed)hand(g,dt,p,input,fell)
     g.engulfShade=null
     g.prompt=''
     return false
@@ -335,7 +357,13 @@ export function stepDarkGear(g:DarkGear,dt:number,p:Traveller,input:Action,fell=
     return false
   }
   const canTake=!g.swing && !g.charge && !g.drawDelay && !g.igniting
-  let pickup=canTake ? nearby(g,p,aim,collision) : -1
+  const inspect=canLook(s) && canTake && p.grounded!==false && !fell && !p.broom?.charge
+  if(inspect && input.take){
+    g.lookAge=0;g.lookYaw=input.yaw??0;g.lookPitch=input.pitch??0
+    g.prompt=''
+    return false
+  }
+  let pickup=canTake && !g.stowed ? nearby(g,p,aim,collision) : -1
   if(input.take && !fell && canTake){
     if(pickup>=0){
       g.lights.splice(pickup,1)
@@ -349,13 +377,14 @@ export function stepDarkGear(g:DarkGear,dt:number,p:Traveller,input:Action,fell=
     }else if(g.nearBag && !g.equipped){
       g.remaining=Infinity
       g.equipped=true
+      if(p.broom)selectEquipment(p.broom,g,'flare')
       g.showBagHint=false
     }
   }
   if(g.equipped){
     g.sincePickup+=dt
-    hand(g,dt,p,input,fell,collision)
+    if(!g.stowed)hand(g,dt,p,input,fell,collision)
   }
-  g.prompt=hint(g,p,inBagRange,pickup>=0)
+  g.prompt=inspect ? lookPrompt : hint(g,p,inBagRange,pickup>=0)
   return false
 }

@@ -15,7 +15,7 @@ function setup(t,aspect=16/9){
   const camera=new PerspectiveCamera(74,aspect,.045,550)
   const g=createDarkGear()
   const p={x:0,y:lift.bottom,z:-flareBag.s,liftProgress:1}
-  const hand=v.root.getObjectByName('LeftManipulator')
+  const hand=v.root.getObjectByName('RightManipulator')
   const ground=v.root.getObjectByName('GroundFlares')
   const tip=()=>hand.localToWorld(new Vector3(0,.17,0)).project(camera)
   function frame(dt=1/60,input={},reduced=false){
@@ -68,12 +68,12 @@ test('Чирканье остаётся внизу сбоку, после нег
       if(g.ignited)ignition=tip()
     }
     for(const p of [strike,ignition]){
-      assert.ok(p.x<-.14 && p.x>-.98 && p.y<-.59 && p.y>-.99,JSON.stringify(p))
+      assert.ok(p.x>.14 && p.x<.98 && p.y<-.59 && p.y>-.99,JSON.stringify(p))
     }
-    assert.ok(ignition.x<strike.x-.09)
+    assert.ok(ignition.x>strike.x+.09)
     assert.ok(!cap.visible)
     assert.ok(hand.position.y>.055 && hand.rotation.z<-.68)
-    assert.ok(tip().x<-.2 && tip().y<.8)
+    assert.ok(tip().x>.2 && tip().y<.8)
   }
 })
 
@@ -85,7 +85,7 @@ test('Взмах отпускает светоч без скачка; кувыр
     for(let i=0;i<60;i++)frame()
     p.z=-74;p.y=routeAt(74).y
     for(let i=0;i<charge*60;i++)frame(1/60,{holding:true})
-    if(charge>1)assert.ok(hand.position.z>.06,'кисть за левым плечом')
+    if(charge>1)assert.ok(hand.position.z>.06,'кисть за правым плечом')
     else assert.ok(hand.position.z<-.2)
     const before=hand.position.y
     frame(.01,{release:true})
@@ -149,7 +149,7 @@ test('При замахе фитиль уходит за плечо и возв�
     const end=tip()
     assert.ok(Math.abs(end.y)<.94 && Math.abs(end.x)<.95,JSON.stringify(end))
     frame(1/60)
-    const arm=v.root.getObjectByName('LeftForearm')
+    const arm=v.root.getObjectByName('RightForearm')
     const wrist=hand.localToWorld(new Vector3(...wristSocket))
     assert.ok(arm.getWorldPosition(new Vector3()).distanceTo(wrist)<.001)
     for(let i=0;i<14;i++){
@@ -224,20 +224,16 @@ test('Камера мягко кивает, совпадает с прицело
   assert.deepEqual(throwSway(g),{pitch:0,roll:0})
 })
 
-test('The one-handed strike passes fully outside the frame and smoothly returns',t=>{
-  for(const aspect of [16/9,390/844]){
-    const {g,frame,tip}=setup(t,aspect)
-    g.hasBlower=true
-    frame(.01,{take:true})
-    for(let i=0;i<36;i++)frame()
-    frame(.01,{ignite:true})
-    let outside=false,returning=false
-    for(let i=0;i<65;i++){
-      frame()
-      const v=tip()
-      if(g.struck)outside=Math.abs(v.x)>1 || v.y< -1
-      if(g.lit && v.x> -1 && v.y> -1)returning=true
-    }
-    assert.ok(outside && returning && Math.abs(tip().x)<1)
+test('Left hand assists only for ignition, leaving the flare in the right hand',t=>{
+  const {v,hand,frame,g}=setup(t)
+  const helper=v.root.getObjectByName('LeftManipulator')
+  const cap=helper.parent
+  assert.equal(hand.getObjectByName('HandLight').parent,hand)
+  frame(.01,{take:true})
+  frame(.01,{ignite:true})
+  for(let i=0;i<60;i++){
+    frame()
+    if(g.struck)assert.ok(cap.visible && helper.visible)
   }
+  assert.ok(g.lit && !cap.visible && hand.visible)
 })

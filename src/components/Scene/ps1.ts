@@ -1,7 +1,9 @@
-import { dollLampSite,lanternSite } from '../../shaft/serviceWalk.ts'
+import { dollLampSite,lanternSite,servicePanelPoint } from '../../shaft/serviceWalk.ts'
 import { maxLights } from '../../shaft/darkGear.ts'
 import { Vector4, NearestFilter, type Material, type Texture } from 'three'
 import { overcastGLSL, weatherMap } from './overcast.ts'
+
+const inspectionLight=servicePanelPoint(0,2.04,.04)
 
 export type PS1MaterialOptions = {
   colorLevels?: number
@@ -109,7 +111,11 @@ export const kitLighting = `
     float distanceFall = 1.-smoothstep(68.,226.,dist);
     float ceiling = smoothstep(-21.,38.,point.y-cameraPosition.y);
     vec3 grey = vec3(dot(rgb,vec3(.2126,.7152,.0722)));
+    #ifdef LANCE_ENAMEL
+    vec3 lit = mix(rgb,grey,.1)*(.46+.8*up) + vec3(.016,.016,.028)*(1.+ceiling);
+    #else
     vec3 lit = mix(rgb,grey,.65)*(.34+.68*up) + vec3(.022,.035,.063)*(1.+ceiling);
+    #endif
     return lit * vec3(.79,.88,1.) * pulse * distanceFall;
   }
 
@@ -246,6 +252,11 @@ const atmosphere = `
       vec3 post=p-vec3(${lanternSite.x},${lanternSite.y+1.17},${lanternSite.z});
       float zone=(1.-smoothstep(9.,16.,length(post.xz)))*(1.-smoothstep(1.,5.,post.y));
       shaded*=1.-zone*(.74-.17*apronPower);
+      // The hood shields the uprights above the lamp and opens onto the switch.
+      vec3 panel=p-vec3(${inspectionLight.join(',')});
+      float depthBelow=max(0.,-panel.y);
+      float beam=(1.-smoothstep(.0,.13,panel.y))*(1.-smoothstep(.10,.18+depthBelow*.85,length(panel.xz)));
+      shaded+=apronPower*beam*vec3(1.,.69,.36)*(rgb+.028)*1.6/(1.+dot(panel,panel)*1.62);
       shaded+=apronPower*(rgb+.065)*(vec3(1.85,.62,.14)/(1.+dot(dl,dl)*1.72)+vec3(1.8,1.18,.78)/(1.+dot(post,post)*.66))*zone;
       shaded += garden * (1.-signal) * light * (rgb*.46 + vec3(.063,.074,.058));
     }

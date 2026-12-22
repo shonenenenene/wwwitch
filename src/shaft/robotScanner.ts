@@ -75,6 +75,8 @@ function obstructed(id:Id,eye:Eye,x:number,y:number,z:number){
 }
 
 export function aimedQuestYardAction(quest:IntroQuest,p:Player,aim:InteractionAim,mode:InteractionInput){
+  const reach=interactionReachBonus(mode)
+  if(p.broom.held && p.grounded && p.liftProgress===0 && visibleAction('takeBroom',p,aim,reach))return 'takeBroom'
   const item=aimedYardAction(questYardAction(quest,p,mode),p,aim,interactionReachBonus(mode))
   return item ?? (carriesBlower(p.broom) ? broomTarget(p.broom,p.x,p.z,p.grounded,p.y) : null)
 }
@@ -161,8 +163,8 @@ export function pickScanTarget(camera:PerspectiveCamera,width:number,height:numb
     selected={id,code:scannerIds[id],x:Math.round(l),y:Math.round(t),w:Math.round(r)-Math.round(l),h:Math.round(b)-Math.round(t),strength:.63-.30*ratio}
   }
   if(layer===0){
-    if(!p.broom.held && !p.broom.flight)for(let i=0;i<2;i++){
-      if(p.broom.lost[i] || (i===1&&p.broom.inShaft))continue
+    if(!p.broom.flight)for(let i=0;i<2;i++){
+      if(p.broom.owned[i] || p.broom.lost[i] || (i===1&&p.broom.inShaft))continue
       const rest=i===p.broom.rack?p.broom.drop:p.broom.spareDrop
       const [x,z]=broomRacks[i]
       if(i===1){

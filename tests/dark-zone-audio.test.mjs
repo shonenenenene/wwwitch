@@ -220,7 +220,7 @@ test('Шипение остаётся одним источником для д�
   at(.1,{inHand:true})
   const zone=sound.darkZone
   const count=nodes.length
-  assert.ok(zone.firePan.pan.value<0 && zone.fireGain.gain.value>0)
+  assert.ok(zone.firePan.pan.value>0 && zone.fireGain.gain.value>0)
   const lights=Array(9).fill({x:camera.position.x+1,y:camera.position.y,z:camera.position.z})
   at(.2,{lights})
   assert.equal(nodes.length,count)
@@ -378,5 +378,33 @@ test('shade dispersal has a separate directional, descending sound once per puls
   const after=nodes.length
   sound.darkCue('disperse',point);assert.equal(nodes.length,after)
   sound.toggle(false);at(4);sound.darkCue('disperse',point);assert.equal(nodes.length,after)
+  sound.close()
+})
+
+test('The hunt breath follows the moving shade, repeats on approach and respects mute',t=>{
+  const {sound,nodes,at,camera}=setup(t)
+  sound.toggle(true)
+  at(1)
+  const point={x:camera.position.x-8,z:camera.position.z-14}
+  const before=nodes.length
+  sound.darkCue('hunt',point)
+  const pan=nodes.slice(before).find(n=>n.kind==='pan')
+  assert.ok(pan.pan.value<0)
+  const level=[...sound.darkZone.tails][0].level.gain
+  const far=level.value,first=nodes.length
+  point.x=camera.position.x+3
+  point.z=camera.position.z-3
+  at(1.6)
+  assert.ok(pan.pan.value>0 && level.value>far)
+  sound.darkCue('hunt',point)
+  assert.equal(nodes.length,first)
+  at(2.85)
+  sound.darkCue('hunt',point)
+  assert.ok(nodes.length>first && pan.disconnected)
+  sound.toggle(false)
+  const muted=nodes.length
+  at(5)
+  sound.darkCue('hunt',point)
+  assert.equal(nodes.length,muted)
   sound.close()
 })

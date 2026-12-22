@@ -76,6 +76,7 @@ export function createIntroQuest(){
   const radioCaption=()=>lines.current?.line.group==='radio'
   const state={
     get phase(){return phase}, get goalId(){return goalId()},get powered(){return powered()},
+    get liftUnlocked(){return phase==='read'},
     get gridLive(){return powered()||phase==='restoring'},get lamp(){return lamp},get radioCaption(){return radioCaption()},
     get restorationAge(){return phase==='restoring'?Math.max(0,restoreSeconds-stageLeft):0},get diagnosisAge(){return diagnoseAge()},
     get dollInteractionActive(){return lines.has('doll')},

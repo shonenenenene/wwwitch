@@ -52,7 +52,11 @@ export function stepShade(a:ShadeState,p:{x:number;y:number;z:number},dt:number,
   if(a.burn){a.burn.age+=dt;return false}
   if(a.dispersed){a.airAge+=dt;return false}
   const dist=Math.hypot(p.x-a.x,p.z-a.z)
-  const awake=(1-smooth(14,24,dist))*Number(Math.abs(p.y+1.7-a.y)<7)
+  // Once it has a target a shade stays awake even when the player sprints
+  // out of sight. A reset creates a new set of sleeping shades.
+  const detected=dist<12.5 && Math.abs(p.y+1.7-a.y)<7
+  if(detected || a.pursuit>0)a.pursuit+=dt
+  const awake=a.pursuit>0 ? 1 : (1-smooth(14,24,dist))*Number(Math.abs(p.y+1.7-a.y)<7)
   const blend=1-Math.exp(-dt*3.1)
   a.activation+=blend*(awake-a.activation)
   if(awake<.004&&a.activation<.004)a.activation=0
@@ -73,19 +77,20 @@ export function stepShade(a:ShadeState,p:{x:number;y:number;z:number},dt:number,
     a.airAge=0
     return true
   }
-  // The fog cannot take shortcuts across an abyss. Move along the local
-  // landing's profile, then drift back toward its own anchor when left alone.
-  const s=-a.z,lateral=p.x-routeAt(-p.z,1).x
-  const tracking=dist<11.2 && Math.abs(lateral)<7 && awake>.5
-  a.pursuit=tracking?Math.min(6,a.pursuit+dt):0
-  const target=tracking
-    ? clamp(-p.z,a.spawn-12,a.spawn+21):a.spawn
-  const speed=(.75+1.55*smooth(3.6,6,a.pursuit))*(1-.82*clamp(a.air+a.impulse*.44))
-  const next=s+clamp(target-s,-speed*dt,speed*dt),r=routeAt(next,1)
+  if(!a.pursuit)return false
+  // Follow the slope along the walkway. Steer across the deck independently
+  // so a retreat around a corner cannot pull the shade into the void.
+  const station=-a.z,here=routeAt(station,1)
+  const lateral=p.x-routeAt(-p.z,1).x
+  const speed=(1.65+4.25*smooth(1.45,4.7,a.pursuit))*smooth(0,.63,a.pursuit)
+  const stride=dt*speed*(1-.92*clamp(a.air+a.impulse*.65))
+  const span=here.span
+  const dz=stride/Math.hypot(1,(span.tx-span.x)/(span.to-span.s),(span.ty-span.y)/(span.to-span.s))
+  const next=station+clamp(-p.z-station,-dz,dz),r=routeAt(next,1)
   const margin=Math.max(0,r.width*.5-.38)
-  const flank=tracking ? clamp(lateral,-margin,margin)*a.activation : 0
+  const desired=r.x+clamp(lateral,-margin,margin)
+  a.x=clamp(a.x+clamp(desired-a.x,-stride,stride),r.x-margin,r.x+margin)
   a.z=-next
-  a.x+=clamp(r.x+flank-a.x,-speed*dt,speed*dt)
   a.y=r.y+height[a.id]+(1-a.activation)*.25
   return false
 }

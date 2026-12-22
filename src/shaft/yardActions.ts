@@ -16,9 +16,9 @@ export function nearUpperPanel(p:Pick<Player,'x'|'y'|'z'|'grounded'>,reachBonus=
 type ActionOptions={reachBonus?:number;online?:boolean;relayUsable?:boolean}
 
 export function yardAction(player: Player,upperPanelAvailable=false,{reachBonus=0,online=true,relayUsable=true}:ActionOptions={}) {
+  if (nearFinalLantern(player,reachBonus)) return 'returnLantern'
   const blowerHeld=carriesBlower(player.broom)
   if(player.broom.held&&!blowerHeld)return broomTarget(player.broom,player.x,player.z,player.grounded,player.y)
-  if (nearFinalLantern(player,reachBonus)) return 'returnLantern'
   const nearbyProp = reachableItem(player,reachBonus)
   const prop = !online && (nearbyProp==='desk'||nearbyProp==='radio') ? null : nearbyProp
   if (prop === 'rolling') return prop

@@ -9,6 +9,7 @@ import type { Batch, XYZ } from './batch.ts'
 
 // Один профиль с обжатыми кромками вместо цилиндров, вложенных друг в друга.
 // Верх фитиля — та же точка 0.17 м, что у красного света в darkGearVisual.
+export const flareLabelAngle=.56
 export function redStick(m:Batch){
   const n=16, tau=2*Math.PI
   const rim=(angle:number,y:number,r:number):XYZ=>[Math.sin(angle)*r,y,Math.cos(angle)*r]
@@ -72,7 +73,7 @@ export function redStick(m:Batch){
     О:[[0,0,4,1],[0,1,1,6],[3,1,4,6],[0,6,4,7]],
     Ч:[[0,0,1,4],[1,3,3,4],[3,0,4,7]],
   }
-  const angle=.56
+  const angle=flareLabelAngle
   for(const [i,letter] of [...'СВЕТОЧ'].entries()){
     const y=.006+i*.0133
     for(const [l,t,r,b] of glyphs[letter as keyof typeof glyphs]){

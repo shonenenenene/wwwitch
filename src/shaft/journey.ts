@@ -2,7 +2,7 @@ import { clamp, depthAt, drain, drainCenter, lift, liftPose, smooth, streamStart
 
 const strikes=[0,4.35,7.92,12.63]
 
-export function weather(s: number, y: number, time: number, reduced: boolean, x = 0, liftProgress = s < lift.center ? 0 : 1) {
+export function weather(s: number, y: number, time: number, reduced: boolean, x = 0, liftProgress = s < lift.center ? 0 : 1, liftUnlocked=true) {
   liftProgress = clamp(liftProgress)
   const { descent, gate, entryOpen } = liftPose(liftProgress)
   const garden = 1 - descent
@@ -33,26 +33,11 @@ export function weather(s: number, y: number, time: number, reduced: boolean, x 
     ? strength*smooth(.022,.095,phase)*(1-smooth(.125,.37,phase)) : 0
   const bearing = .23*Math.sin(id*2.399+.8)
   const storm = phase<.92 && strength>.17 ? { id, age:phase, bearing, strength } : null
-  return { s, depth, garden, night, water, dawn, rain, spray, flash, bolt, storm, descent, gate, entryOpen, liftProgress }
+  return { s, depth, garden, night, water, dawn, rain, spray, flash, bolt, storm, descent, gate, entryOpen:liftUnlocked?entryOpen:0, liftProgress }
 }
 
 export type Weather = ReturnType<typeof weather>
 
-// A single longer discharge on approach. Rearm only after returning to the earlier tunnel.
-export function createLanceCue(){
-  let age=-1
-  return (w:Weather,dt:number,reduced:boolean)=>{
-    if(w.s<280)age=-1
-    if(reduced||w.s>340)return
-    if(age<0 && w.s>=315 && w.s<325)age=0
-    if(age<0 || age>1.82)return
-    const pulse=smooth(0,.13,age)*(1-smooth(.53,1.82,age))
-    w.flash=Math.max(w.flash,1.62*pulse)
-    w.bolt=Math.max(w.bolt,pulse)
-    w.storm={id:-714,age,bearing:-.26,strength:1.28}
-    age+=dt
-  }
-}
 
 // Перемотка, возврат к точке и смена ракурса в режиме уменьшения движения
 // сбрасывают следы на воде и капли на экране, даже если пересекли поверхность.

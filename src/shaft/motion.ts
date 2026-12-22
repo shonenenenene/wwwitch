@@ -5,7 +5,7 @@ import { basinHeight,drain,drainCenter,checkpoints, clamp, courtyardWalls, depth
 import { kitTable, landingEnd } from './liftLanding.ts'
 import { jumpLimit } from './home.ts'
 import { serviceFloorHeight, serviceMaxZ, slideOnFlight } from './serviceWalk.ts'
-import { carriesBlower, createBroom } from './yardSweeping.ts'
+import { createBroom } from './yardSweeping.ts'
 import { deckHeight, homeX, homeZ, islandRadius, starterFloor, starterHeight } from './starter.ts'
 
 export type Input = {
@@ -17,6 +17,7 @@ export type Input = {
   waterBoost?: boolean
   liftPanel?: boolean
   gridPowered?: boolean
+  liftUnlocked?: boolean
   yaw: number
   pitch: number
 }
@@ -40,12 +41,12 @@ export function spawn(checkpoint = 0) {
 
 export type Player = ReturnType<typeof spawn>
 
-export function reset(p: Player, input: Input, checkpoint = p.checkpoint) {
-  const blower=checkpoint>0 && (carriesBlower(p.broom)||p.broom.inShaft) ? p.broom : null
+export function reset(p: Player, input: Input, checkpoint = p.checkpoint,keepEquipment=checkpoint>0) {
+  const tools=keepEquipment ? p.broom : null
   Object.assign(p, spawn(checkpoint))
-  if(blower){
-    p.broom=blower
-    blower.blowing=false;blower.charge=0;blower.airJet=null
+  if(tools){
+    p.broom=tools
+    tools.windup=0;tools.blowing=false;tools.charge=0;tools.airJet=null
   }
   input.yaw = heading(-p.z)
   input.pitch = 0
@@ -53,15 +54,15 @@ export function reset(p: Player, input: Input, checkpoint = p.checkpoint) {
   input.vertical = 0
 }
 
-// 00 оставляет вход открытым, −01 запускает поездку. При выходе с площадки
-// выбор сбрасывается. После начала движения менять назначение нельзя.
-export function liftPanel(p:Player,powered=true): 'ready' | 'offline' | null {
-  if ((p.broom.held && !carriesBlower(p.broom)) || p.liftProgress || !p.grounded || -p.z<lift.center || p.liftRequested) return null
-  return powered ? 'ready' : 'offline'
+// The interlock is visible outside the car. Only the inner panel can start a descent.
+export function liftPanel(p:Player,powered=true,unlocked=powered): 'ready' | 'offline' | 'computer' | null {
+  if(p.liftProgress || !p.grounded || p.liftRequested)return null
+  if(!powered || !unlocked)return -p.z>=lift.entry-2 ? powered?'computer':'offline' : null
+  return -p.z>=lift.center ? 'ready' : null
 }
 
-export function requestDescent(p:Player, powered=true) {
-  if (liftPanel(p,powered)==='ready') p.liftRequested=true
+export function requestDescent(p:Player,powered=true,unlocked=powered) {
+  if (liftPanel(p,powered,unlocked)==='ready') p.liftRequested=true
 }
 
 export function step(p: Player, input: Input, dt: number) {
@@ -98,9 +99,9 @@ export function step(p: Player, input: Input, dt: number) {
   }
 
   // Без ручного пульта (автоматический проезд) посадка остаётся мгновенной.
-  const powered = input.gridPowered!==false
+  const unlocked = input.gridPowered!==false && input.liftUnlocked!==false
   const waitingForE = input.liftPanel && !p.liftRequested && !p.liftProgress
-  if (powered && (!p.broom.held || carriesBlower(p.broom)) && !waitingForE && p.liftProgress < 1 && -p.z >= lift.center && p.grounded) {
+  if (unlocked && !waitingForE && p.liftProgress < 1 && -p.z >= lift.center && p.grounded) {
     const progress = p.liftProgress + dt / lift.seconds
     p.liftProgress = progress >= 1 - 1e-9 ? 1 : progress
     p.y = liftPose(p.liftProgress).y
@@ -136,7 +137,7 @@ export function step(p: Player, input: Input, dt: number) {
   const prevX = p.x, prevZ = p.z
   const downstairs = p.liftProgress === 1
   const minS = downstairs ? lift.entry + .56 : -Math.max(islandRadius,serviceMaxZ)
-  const maxS = downstairs ? end + 7 : input.liftPanel ? lift.center : lift.exit - .65
+  const maxS = downstairs ? end + 7 : !unlocked ? lift.entry-.76 : input.liftPanel ? lift.center : lift.exit - .65
   let s = clamp(-p.z - p.vz * dt, minS, maxS)
   let next = routeAt(s, p.liftProgress)
   let x = p.x + p.vx * dt

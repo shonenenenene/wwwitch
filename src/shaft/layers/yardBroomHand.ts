@@ -118,13 +118,13 @@ export function yardBroomHands(surface?:Material){
     cameraOrigin.set(camera.position.x,camera.position.y-deckHeight,camera.position.z)
     inverse.copy(camera.quaternion).invert()
   }
-  function hold(camera:Camera,position:Vector3,rotation:Quaternion,viewAspect:number,open=0,toolGrip?:Vector3,pressure=0,oneHanded=false){
+  function hold(camera:Camera,position:Vector3,rotation:Quaternion,viewAspect:number,open=0,toolGrip?:Vector3,pressure=0){
     aspect=viewAspect;origin(camera)
     for(const a of arms){
-      const show=!oneHanded||a.sign>0
-      a.grip.visible=a.arm.visible=show
-      if(!show){a.upper.visible=false;continue}
-      if(toolGrip){if(a.sign<0)a.point.copy(toolGrip);else a.point.set(0,0,0)}else a.point.copy(a.axis)
+      if(toolGrip){
+        if(a.sign<0)a.point.copy(toolGrip)
+        else a.point.set(0,0,0)
+      }else a.point.copy(a.axis)
       a.point.applyQuaternion(rotation).add(position)
       a.orientation.copy(rotation).multiply(roll.setFromAxisAngle(up,a.sign<0?.79:-.07))
       pose(a,camera,Math.min(1,open*(a.sign<0?1.32:1)),toolGrip?pressure:undefined)

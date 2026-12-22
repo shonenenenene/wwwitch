@@ -150,10 +150,6 @@ export function buildServiceApron(m:Batch){
     m.beam(p(-.21,1.48,-.06),p(-.21,2.12,-.06),.033,raw)
     m.beam(p(-.21,2.12,-.06),p(0,2.12,.04),.033,raw)
     box(-.21,1.56,-.06,.096,.082,.096,dark)
-    box(0,2.13,.06,.57,.17,.27,dark)
-    box(0,2.209,.06,.606,.03,.309,rim)
-    for(const a of [-.26,.26])box(a,2.04,.068,.032,.066,.207,raw)
-    for(const a of [-.16,0,.16])box(a,2.018,.079,.014,.017,.212,raw)
   })
   addRadioFeed(m)
 }

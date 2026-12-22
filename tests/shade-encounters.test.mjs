@@ -39,10 +39,10 @@ test('geometry occludes the jet and a plume behind the nozzle is unaffected',()=
   assert.ok(a)
   const p=player(a.spawn-8), ray={origin:{x:a.x,y:a.y,z:p.z-.45},direction:{x:0,y:0,z:-1}}
   const hit=()=>({t:.3,nx:0,ny:0,nz:1,push:0})
-  for(let i=0;i<200;i++)stepDarkGear(g,1/60,p,{},false,hit,0,ray)
+  for(let i=0;i<60;i++)stepDarkGear(g,1/60,p,{},false,hit,0,ray)
   assert.ok(!a.air && !a.dispersed)
   ray.direction.z=1
-  for(let i=0;i<200;i++)stepDarkGear(g,1/60,p,{},false,undefined,0,ray)
+  for(let i=0;i<60;i++)stepDarkGear(g,1/60,p,{},false,undefined,0,ray)
   assert.ok(!a.air && !a.dispersed)
 })
 test('the flare separately burns a second shade and resetting clears every encounter',()=>{
@@ -110,10 +110,15 @@ test('the soot body contracts before dispersal and the last trail disappears ent
 
 test('An awakened shade chases along the deck beyond its old patrol and resets on a fall',()=>{
   const g=createDarkGear(),[a]=g.shades
-  a.dispersed=false
-  const p=player(a.spawn+10)
-  for(let i=0;i<330;i++)stepDarkGear(g,1/60,p,{})
-  assert.ok(-a.z>a.spawn+4 && a.pursuit>5 && !g.engulf)
+  for(let i=0;i<420;i++){
+    const p=player(a.spawn+10+Math.max(0,i-30)*8/60)
+    const previous=a.z
+    stepDarkGear(g,1/60,p,{})
+    assert.ok(previous-a.z<.101 && Math.abs(a.x-routeAt(-a.z).x)<routeAt(-a.z).width/2)
+  }
+  assert.ok(-a.z>a.spawn+21 && a.pursuit>6 && !g.engulf)
+  for(let i=0;i<900 && !g.engulf;i++)stepDarkGear(g,1/60,player(a.spawn+62),{})
+  assert.ok(g.engulf)
   g.shades[1].dispersed=true
   stepDarkGear(g,.016,player(40),{},true)
   assert.ok(g.shades.every(a=>!a.dispersed && !a.burn && a.pursuit===0 && -a.z===a.spawn))

@@ -4,23 +4,34 @@ import { upperTransfer } from "../src/shaft/layers/upperTransfer.ts"
 import { DoubleSide, Group, Raycaster, MeshBasicMaterial, PerspectiveCamera, Vector3 } from 'three'
 import { Batch } from '../src/shaft/batch.ts'
 import { deckHeight } from '../src/shaft/starter.ts'
-import { yardWind } from '../src/shaft/layers/yardWind.ts'
+import { towerFeeds } from '../src/shaft/layers/transmissionTower.ts'
 import { gridRestoreView } from '../src/shaft/gridRestoreView.ts'
 
-test('one continuous feeder and its cabin termination fit the fixed restoration shot', () => {
-  const finish = new MeshBasicMaterial()
-  const { gridSpans } = yardWind(new Batch(), finish, finish.clone(), finish.clone())
-  const cable = [gridSpans[3][0], gridSpans[3][1], gridSpans[0][1], gridSpans[2][1]]
-  for (const aspect of [16/9, 390/844, 320/780]) {
-    const view = gridRestoreView(true, false, aspect)
-    assert.ok(view)
-    const camera = new PerspectiveCamera(view.fov, aspect, .045, 550)
-    camera.position.set(...view.eye)
-    camera.lookAt(...view.target)
-    camera.updateMatrixWorld(true)
-    for (const [x, y, z] of cable) {
-      const p = new Vector3(x, y+deckHeight, z).project(camera)
-      assert.ok(Math.abs(p.x)<.98 && Math.abs(p.y)<.8 && p.z<1, `${aspect}: ${p.toArray()}`)
+const screens=[.38,320/780,390/844,.56,.78,1,1.22,16/9,2.2]
+const carts=[{x:31,z:-4.14},{x:22,z:-7}]
+function frame(aspect,age,cart){
+  const view=gridRestoreView(true,false,aspect,age,cart)
+  const camera=new PerspectiveCamera(view.fov,aspect,.045,550)
+  camera.position.set(...view.eye)
+  camera.lookAt(...view.target)
+  camera.updateMatrixWorld(true)
+  return camera
+}
+
+test('the pylon, door and a window stay in the low restoration shot as power comes on',()=>{
+  const tower=new Vector3().fromArray(towerFeeds[0]).lerp(new Vector3(...towerFeeds[1]),.5)
+  tower.y=14
+  for(const [side,cart] of carts.entries())for(const aspect of screens){
+    for(const age of [.6,1.6,2.8,3.35,3.65,4.2,5.2]){
+      const cam=frame(aspect,age,cart)
+      const door=new Vector3(25,1.67,.15).project(cam)
+      const window=new Vector3(side?27:23,1.95,.15).project(cam)
+      const mast=tower.clone().project(cam)
+      for(const pt of [door,window,mast]){
+        assert.ok(Math.abs(pt.x)<.98 && Math.abs(pt.y)<.8 && pt.z<1,[side,aspect,age,...pt.toArray()].join(','))
+      }
+      assert.ok(Math.abs(door.x)<.43 && mast.y>door.y+.2)
+      assert.ok(cam.position.y>deckHeight+.8 && cam.position.y<deckHeight+1.25)
     }
   }
 })
@@ -31,25 +42,18 @@ test('the scene leaves the first-person view alone unless restoring with motion 
 })
 
 
-test('after arc arrival the camera settles closer on the actual trailer and holds through the cut',()=>{
-  for(const aspect of [16/9,390/844]){
-    const wide=gridRestoreView(true,false,aspect,0)
-    const begin=gridRestoreView(true,false,aspect,2.8)
-    const move=gridRestoreView(true,false,aspect,3.06)
-    const end=gridRestoreView(true,false,aspect,4.65)
-    const later=gridRestoreView(true,false,aspect,5.25)
-    assert.deepEqual(begin,wide)
-    assert.notDeepEqual(move,end)
-    assert.deepEqual(end,later)
+test('the camera approaches the open door throughout the power surge, then holds',()=>{
+  for(const cart of carts)for(const aspect of screens){
+    const sample=age=>gridRestoreView(true,false,aspect,age,cart)
     const door=new Vector3(25,1.67,.15)
-    assert.ok(new Vector3(...end.eye).distanceTo(door)<new Vector3(...wide.eye).distanceTo(door)*.64)
-    const camera=new PerspectiveCamera(end.fov,aspect,.045,550)
-    camera.position.set(...end.eye);camera.lookAt(...end.target);camera.updateMatrixWorld(true)
-    const p=door.project(camera)
-    assert.ok(Math.abs(p.x)<.42 && Math.abs(p.y)<.48 && p.z<1)
+    const distance=age=>new Vector3(...sample(age).eye).distanceTo(door)
+    assert.ok(distance(0)<11 && distance(5)<7)
+    assert.ok(distance(2.8)<distance(0)-.7)
+    assert.ok(distance(3.6)<distance(2.8) && distance(5)<distance(3.6))
+    assert.deepEqual(sample(5.2),sample(6.6))
+    assert.deepEqual(sample(3.35).eye,gridRestoreView(true,false,16/9,3.35,cart).eye)
   }
 })
-
 
 test('feeding shot returns to the player under a brief black cover, reduced motion remains direct',async()=>{
   const {gridReturn}=await import('../src/shaft/introCameraCue.ts')
@@ -102,9 +106,9 @@ test('restoration camera is still easing in while the lights rise and stops befo
   const sceneAt=age=>gridRestoreView(true,false,aspect,age)
   const point=age=>new Vector3(...sceneAt(age).eye)
   const total=point(0).distanceTo(point(5.3))
-  assert.ok(point(3.35).distanceTo(point(0))<total*.68,'no snap to the close-up')
+  assert.ok(point(2.8).distanceTo(point(0))<total*.68,'no snap to the close-up')
   assert.ok(point(3.55).distanceTo(point(5.3))>total*.08,'camera still easing towards the trailer')
-  assert.ok(point(4.59).distanceTo(point(5.3))<total*.01,'settle on the facade before the cut')
+  assert.ok(point(5.06).distanceTo(point(5.3))<total*.01,'settle on the facade before the cut')
 })
 
 test('restoration eases into the wide shot before the arc reaches the gantry',async()=>{
@@ -122,16 +126,26 @@ test('The restoration camera and near plane clear the arch in landscape and port
   geometry.attach(group,new MeshBasicMaterial({side:DoubleSide}))
   group.updateMatrixWorld(true)
   const ray=new Raycaster()
-  for(const aspect of [.41,390/844,.56,1,1.22,16/9,2.2]){
-    let previous=new Vector3(...gridRestoreView(true,false,aspect,0).eye)
+  // A sphere enclosing all four near-plane corners also covers changes of
+  // orientation between samples. Test both sides of the actual gantry.
+  for(const cart of carts){
+    let previous=new Vector3(...gridRestoreView(true,false,1,0,cart).eye)
     for(let i=1;i<=180;i++){
-      const eye=new Vector3(...gridRestoreView(true,false,aspect,2.8+i/90).eye)
+      const age=i/30
+      const eye=new Vector3(...gridRestoreView(true,false,1,age,cart).eye)
+      for(const aspect of screens){
+        const {fov}=gridRestoreView(true,false,aspect,age,cart)
+        const h=.045*Math.tan(fov*Math.PI/360)
+        assert.ok(Math.hypot(.045,h,h*aspect)<.14)
+      }
+      assert.ok(eye.y>deckHeight+.14 && eye.z> -10.6 && eye.z< -4)
+      assert.ok(Math.hypot(eye.x-cart.x,eye.z-cart.z)>2.25)
       if(eye.equals(previous))continue
       ray.ray.direction.subVectors(eye,previous).normalize()
       ray.far=eye.distanceTo(previous)+.16
       for(const x of [-.14,0,.14])for(const y of [-.14,0,.14]){
         ray.ray.origin.set(previous.x+x,previous.y+y,previous.z)
-        assert.equal(ray.intersectObject(group).length,0,[aspect,...eye.toArray()].join(','))
+        assert.equal(ray.intersectObject(group).length,0,eye.toArray().join(','))
       }
       previous=eye
     }

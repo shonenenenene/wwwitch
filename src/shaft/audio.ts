@@ -347,7 +347,7 @@ export class Soundscape {
   }
 
   // Временная партитура. Громкости, фильтр и задержка останутся при замене на записи.
-  update(w: Weather, openingGate: boolean, camera: Camera, time: number, record: VinylRecord | null, cart?:TreeCart, serviceLamp=false) {
+  update(w: Weather, openingGate: boolean, camera: Camera, time: number, record: VinylRecord | null, cart?:TreeCart, serviceLamp=false, hunted=false) {
     const ctx = this.ctx
     if (!ctx || !this.playing) return
     const now = ctx.currentTime
@@ -384,7 +384,8 @@ export class Soundscape {
     }
     this.filter!.frequency.setTargetAtTime(18500 - 18150 * w.water, now, .075)
     // В гараже гул остаётся фоном под пластинкой; за воротами работает прежнее приглушение.
-    this.outdoor!.gain.setTargetAtTime((1 - .25 * music) * (1 - .68 * focus) * (1 - .70 * liftMusic.mix), now, .28)
+    const background=hunted ? .45 : 1
+    this.outdoor!.gain.setTargetAtTime(background * (1 - .25 * music) * (1 - .68 * focus) * (1 - .70 * liftMusic.mix), now, hunted ? .1 : .28)
     // Под крышей верхнего портала меньше свиста ветра, независимо от музыки.
     const shelter = w.garden * smooth(lift.portal - 6, lift.portal + 2, w.s) * (1 - smooth(2.5, 6, Math.abs(x)))
     const wind = this.wind!
@@ -394,9 +395,9 @@ export class Soundscape {
     wind.level.gain.setTargetAtTime((1 - .26 * shelter - room) * (1 - .97 * focus), now, room > 0 ? .18 : .25)
     this.drone!.gain.setTargetAtTime(.17 + w.night + w.water * .57, now, .33)
     const stream = (1 - w.water) * Math.max(0, 1 - Math.abs(w.s - exit) / 18) * .11
-    this.weatherGain!.gain.setTargetAtTime(stream + w.rain * .33 + w.spray * .89, now, .07)
+    this.weatherGain!.gain.setTargetAtTime(background * (stream + w.rain * .33 + w.spray * .89), now, .07)
     const localLevel = .8 - w.night * .49
-    const backing = localLevel * (1 - takeover) * (1 - liftMusic.mix)
+    const backing = background * localLevel * (1 - takeover) * (1 - liftMusic.mix)
     this.melody!.gain.setTargetAtTime(backing, now, .10)
     this.effectsLevel!.gain.setTargetAtTime(localLevel, now, .5)
     const dark = w.water<=.5 && (w.night>.5 || w.garden>0 && passage>0)

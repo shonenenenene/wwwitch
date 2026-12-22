@@ -230,7 +230,9 @@ test('no lift countdown, direct floor key or automatic descent bypasses a dead g
     requestDescent(p,false);assert.equal(p.liftRequested,false)
     for(let i=0;i<1200;i++)step(p,input,1/120)
     assert.equal(p.liftProgress,0);assert.equal(liftPanel(p,false),'offline')
-    input.gridPowered=true;requestDescent(p,true)
+    input.gridPowered=true;input.forward=1
+    for(let i=0;i<120;i++)step(p,input,1/120)
+    requestDescent(p,true)
     for(let i=0;i<80;i++)step(p,input,1/120)
     assert.ok(p.liftProgress>0)
   }

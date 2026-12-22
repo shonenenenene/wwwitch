@@ -238,7 +238,18 @@
 .equipmentControls kbd::after { content: ' ·'; opacity: .63 }
 .equipmentHint { padding-block: 2px; margin: 0; pointer-events: none }
 .equipmentControls .broomRelease, .equipmentControls .shaftBlowerThrow { display: grid; justify-items: start }
-.app[data-input=touch] .shaftBlowerThrow { min-width: 128px }
+.app[data-input=touch] .shaftBlowerThrow {
+  min-width: 0;
+  max-width: min(100%, calc(100vw - var(--control-left) - var(--control-right) - 102px));
+}
+@media (max-width: 440px) {
+  .app[data-input=touch] .shaftBlowerThrow [data-action-gesture] > span {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 1px 5px;
+  }
+  .app[data-input=touch] .shaftBlowerThrow [data-action-gesture] > span > span { grid-column: 1 / -1 }
+}
 .broomActions { display: flex; flex-wrap: wrap; column-gap: 13px }
 .interact kbd { font: inherit; color: var(--orange); border: 1px solid; padding: 3px 7px }
 .app[data-input=touch] .interact .cartAction {
@@ -704,3 +715,52 @@ button.darkHint { pointer-events:auto; min-height:44px }
 .app[data-paused=true] .devLocations { top:auto; bottom:max(calc(var(--inset) - 8px),env(safe-area-inset-bottom)) }
 .app[data-paused=true] .devLocations summary { border:0; background:none; color:var(--ui-amber) }
 .app[data-paused=true] .footer { right:auto }
+
+.wheelHint, .cycleTool {
+  position: absolute;
+  z-index: 4;
+  color: #e2e8de;
+  font: 500 11px/1.3 var(--sans);
+  letter-spacing: .06em;
+}
+.wheelHint {
+  bottom: var(--control-floor);
+  right: var(--control-right);
+  pointer-events: none;
+  text-shadow: 0 1px 4px #000, 0 0 12px #000;
+}
+.cycleTool {
+  left: calc(var(--control-left) + 115px);
+  right: calc(var(--control-right) + 71px);
+  bottom: calc(var(--control-floor) + 6px);
+  margin-inline: auto;
+  width: min(94px, 100% - var(--control-left) - var(--control-right) - 186px);
+  height: 54px;
+  padding: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 3px;
+  background: linear-gradient(110deg,#0b1313d4,#1119189e);
+  border: 1px solid #d6e5d466;
+  border-left: 2px solid var(--optic-accent);
+  clip-path: polygon(0 0,calc(100% - 7px) 0,100% 7px,100% 100%,0 100%);
+  touch-action: none;
+}
+.cycleTool svg { color: var(--optic-accent) }
+.cycleTool:is(:active,:focus-visible) { border-color: var(--optic-accent); background: #19241fed }
+@media (max-width: 580px) {
+  .wheelHint { bottom:auto; top:calc(env(safe-area-inset-top) + 88px) }
+}
+
+@media (orientation: landscape) {
+  .app[data-input=touch] .cycleTool ~ :is(.interact,.liftPanel,.darkPanel) {
+    bottom: calc(var(--control-floor) + 66px);
+  }
+}
+@media (orientation: portrait) and (max-width: 580px) {
+  .app[data-input=touch] .cycleTool ~ :is(.interact,.liftPanel) {
+    bottom: max(32%, calc(var(--control-floor) + 194px));
+  }
+  .darkTouch .shaftFlareLabel { top:-19px; bottom:auto }
+}

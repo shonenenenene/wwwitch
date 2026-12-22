@@ -44,19 +44,23 @@ export const fieldCopy={
 
 const touchControls:Record<Language,string[][]>={
   ru:[['Левый круг','Идти, дальше от центра — бежать'],['Свайп','Осмотреться'],['Кнопка у предмета','Осмотреть или выбрать пластинку'],
+    ['Сменить','По очереди выбирает подобранные предметы и освобождает руки.'],
     ['Катить','Подойдите к бонсаю и нажмите «Катить». Ведите тележку левым кругом. Чтобы оставить её, нажмите «Отпустить».'],
     ['Бросить','Коснитесь для укладки у ног или удерживайте для дальнего броска'],['↑ / ↓','На суше — прыжок; в воде — всплыть или погрузиться'],['Двойная стрелка','Включить или выключить полную тягу'],['Ⅱ','Пауза и меню']],
   en:[['Left stick','Drag to walk; drag farther to run'],['Swipe','Look around'],['Object button','Inspect an object or choose a record'],
+    ['Switch','Cycle through collected items and free your hands.'],
     ['Roll','Approach the bonsai and tap Roll. Steer the cart with the left stick. Tap Let go to leave it.'],
     ['Throw','Tap to drop a flare at your feet. Hold and release to throw it farther.'],['↑ / ↓','Jump on land; rise or dive underwater'],['Double arrow','Toggle full thrust'],['Ⅱ','Pause and open the menu']],
 }
 const keys:Record<Language,string[][]>={
   ru:[['W A S D','Двигаться'],['Мышь','Обзор. Клик по сцене возвращает управление мышью. Если захват недоступен, удерживайте кнопку и тяните.'],['Shift','Бежать'],['Пробел','Прыгнуть'],
+    ['Колесо ↑ / ↓','Листать подобранные предметы назад или вперёд. «Свободные руки» убирает предмет без броска.'],
     ['E','Осмотреть предмет, выбрать пластинку или взять светоч'],['ЛКМ / ПКМ','С веником удерживайте для замаха влево или вправо, отпустите для взмаха. ЛКМ включает воздуходувку. ПКМ зажигает светоч. Зажмите ПКМ ещё раз и отпустите для броска.'],
     ['Shift в воде','Дать полную тягу двигателя'],['В воде','Плыть по взгляду; пробел вверх, C вниз'],
     ['F','Взяться за тележку с бонсаем или отпустить её. Идите с помощью WASD. Тележка повернёт вслед за вами.'],
     ['R','Вернуться на площадку'],['M','Переключить звук'],['Esc','Пауза и меню']],
   en:[['W A S D','Move'],['Mouse','Look around. Click the scene to capture the mouse again. If capture is unavailable, click and drag.'],['Shift','Run'],['Space','Jump'],
+    ['Wheel ↑ / ↓','Cycle backward or forward through collected items. Hands free puts the item away without dropping it.'],
     ['E','Inspect an object, choose a record or pick up a flare'],['LMB / RMB','Hold to wind up left or right, release to sweep. Hold LMB to blow. Press RMB to light a flare, then hold and release RMB to throw.'],
     ['Shift underwater','Engage full thrust'],['Underwater','Swim where you look; Space to rise, C to dive'],
     ['F','Grab or release the bonsai cart. Move with WASD; the cart turns with you.'],

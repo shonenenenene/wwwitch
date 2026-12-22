@@ -45,11 +45,15 @@ const fragmentShader = `
   const vec3 base=vec3(0.,${shadeBase.toFixed(2)},0.);
 
   float ember(vec3 ray,float side){
-    vec3 coal=base+(vec3(.39*side,.19+.045*side,2.38)-base)*bodyScale-vEye;
+    // Turn the face, leaving soot, wind and the flare's burn front in world space.
+    vec3 front=normalize(vec3(vEye.x,clamp(vEye.y,-1.2,1.2),vEye.z+.0001));
+    vec3 right=normalize(vec3(front.z,0.,-front.x));
+    vec3 brow=front*2.15+right*(.44*side)+vec3(0.,.21+.035*side,0.);
+    vec3 coal=base+(brow-base)*bodyScale-vEye;
     float depth=dot(coal,ray);
     float d=length(coal-ray*depth);
     float width=min(.065,fwidth(d));
-    return (1.-smoothstep(.03*bodyScale-width,.085*bodyScale+width,d)+.22*exp(-16.*d*d/max(.15,bodyScale)))*step(.0,depth);
+    return (1.-smoothstep(.03*bodyScale-width,.104*bodyScale+width,d)+.32*exp(-13.*d*d/max(.15,bodyScale)))*step(.0,depth);
   }
   void main(){
     vec3 ray=normalize(vSurface-vEye);
@@ -122,8 +126,8 @@ const fragmentShader = `
       opacity+=(1.-opacity)*a;
       if(opacity>.992)break;
     }
-    eyes*=(1.-smoothstep(.12,.9,erosion+shear*.55))*(1.-smoothstep(.04,1.98,radius))*smoothstep(.1,.78,vEye.z/max(.001,length(vEye)));
-    colour+=vec3(1.,.65,.32)*eyes;
+    eyes*=(1.-smoothstep(.12,.9,erosion+shear*.55))*(1.-smoothstep(.04,1.98,radius));
+    colour+=vec3(1.35,.73,.32)*eyes;
     gl_FragColor=vec4(colour,max(opacity,min(1.,eyes)))*visibility;
   }`
 

@@ -50,10 +50,10 @@ test('Из остановленной кабины можно выйти и ве
   assert.equal(p.y,lift.bottom)
 })
 
-test('the blower rides the powered lift and follows a shaft checkpoint, without letting the broom through',()=>{
+test('the blower rides the powered lift and follows a shaft checkpoint, the broom can board too',()=>{
   const {p,keys,move}=board()
   p.broom.held=true
-  assert.equal(liftPanel(p),null)
+  assert.equal(liftPanel(p),'ready')
   move(lift.seconds+.5)
   assert.equal(p.liftProgress,0)
   p.broom.rack=1

@@ -1,3 +1,5 @@
+import { cycleEquipment, activeEquipment } from '../src/shaft/equipment.ts'
+import { broomRacks, useBroom } from '../src/shaft/yardSweeping.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { step, neutral, spawn } from '../src/shaft/motion.ts'
@@ -7,6 +9,8 @@ import { createDarkGear, flareBag, bagHintEnd, stepDarkGear } from '../src/shaft
 test('Playable route: ride, open landing, three pursuing shadows, glass disposal tunnel and exit', () => {
   const p={...spawn(),x:0,y:0,z:-lift.center}
   const keys=neutral(), gear=createDarkGear()
+  assert.ok(useBroom(p.broom,'takeBroom',29.65,5.1,0))
+  assert.ok(useBroom(p.broom,'takeBroom',broomRacks[1][0]+.6,broomRacks[1][1]+.6,0))
   let time=0, hits=0, underwater=false
   const frame=(action={})=>{
     const fell=step(p,keys,1/120)
@@ -61,8 +65,11 @@ test('Playable route: ride, open landing, three pursuing shadows, glass disposal
     for(let i=0;i<155;i++)frame()
     assert.ok(a.burn,'shade '+a.spawn)
   }
+  frame({ignite:true})
+  for(let i=0;i<60;i++)frame()
+  assert.ok(gear.lit)
   go(457)
-  assert.ok(!gear.equipped && !gear.lights.length && !gear.hasFlare)
+  assert.ok(gear.equipped && gear.hasFlare && gear.remaining===Infinity)
   go(567.5)
   go(596)
   assert.equal(hits,3)
@@ -78,5 +85,13 @@ test('Playable route: ride, open landing, three pursuing shadows, glass disposal
   go(exit+2)
   assert.ok(p.grounded && p.y> -39.7)
   go(end+.2)
+  assert.ok(gear.equipped && gear.hasFlare && gear.remaining===Infinity)
   assert.ok(-p.z>=end && p.grounded)
+  assert.ok(gear.lit)
+  assert.equal(activeEquipment(p.broom,gear),'flare')
+  cycleEquipment(p.broom,gear,-1)
+  assert.equal(activeEquipment(p.broom,gear),'blower')
+  cycleEquipment(p.broom,gear,-1)
+  assert.equal(activeEquipment(p.broom,gear),'broom')
+  assert.ok(gear.lit && gear.stowed)
 })

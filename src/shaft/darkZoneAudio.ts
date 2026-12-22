@@ -7,7 +7,7 @@ type Point = Readonly<{x:number,z:number}>
 type Voice = { source:OscillatorNode, level:GainNode }
 type Tail = { sources:AudioScheduledSourceNode[], level:GainNode, pan:StereoPannerNode, point?:Point, range:number, until:number, stopping:boolean }
 
-const hitSpacing:Record<DarkCue,number>={strike:.35,land:.16,burn:1,flare:.35,arc:.55,hunt:2.55,disperse:.55}
+const hitSpacing:Record<DarkCue,number>={strike:.35,land:.16,burn:1,flare:.35,arc:.55,hunt:1.75,disperse:.55}
 const tailsByCue:Record<DarkCue,number>={strike:.25,land:.28,burn:1.55,flare:1.04,arc:.33,hunt:1.7,disperse:1.18}
 
 function softCeiling() {
@@ -93,7 +93,7 @@ export class DarkZoneAudio {
     this.listener=listener
     // Один слой шипения для всей россыпи. Центр стереопанорамы смещается
     // вслед за летящим огнём, уровень ограничен даже у девяти фитилей.
-    let energy=frame.inHand ? 1 : 0, balance=-.29*energy
+    let energy=frame.inHand ? 1 : 0, balance=.29*energy
     if(frame.lights)for(const l of frame.lights){
       const {distance,pan}=steer(l,listener)
       const w=1/(1+.24*(distance*distance+(l.y-listener[13])**2))
@@ -143,11 +143,11 @@ export class DarkZoneAudio {
     this.nextCue[kind]=now+hitSpacing[kind]
     // Нельзя наслоить произвольное число звуков даже при повторных событиях.
     if(this.tails.size>=(kind==='disperse'?6:5))return
-    const tail=this.tail(now+tailsByCue[kind],point,kind==='disperse'?17:15)
+    const tail=this.tail(now+tailsByCue[kind],point,kind==='hunt'?24:kind==='disperse'?17:15)
     if(kind==='hunt'){
-      this.hiss(tail,now,1.31,285,.108,1340,true,.39)
-      this.hit(tail,now+.12,1.33,91,39,.117,'triangle',.29)
-      this.hiss(tail,now+.68,.72,1930,.095,210,true,.09)
+      this.hiss(tail,now,1.31,365,.41,1620,true,.17)
+      this.hit(tail,now+.12,1.33,138,48,.335,'triangle',.2,.81)
+      this.hiss(tail,now+.68,.8,2130,.34,230,true,.09)
     }else if(kind==='arc'){
       this.hiss(tail,now,.091,5800,.12,2100)
       this.hit(tail,now,.056,1800,127,.09,'triangle',.002)

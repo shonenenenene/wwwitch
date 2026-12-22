@@ -61,7 +61,8 @@ test('Шарообразный корпус задевает тонкое реб
 test('Бросок игровым управлением с моста перелетает перила и остаётся на лестнице',()=>{
   const g=createDarkGear()
   const atBag={x:.3,z:-flareBag.s,y:lift.bottom,liftProgress:1}
-  const current={x:1,z:-64.08,y:lift.bottom,liftProgress:1}
+  // Offset the stance by the mirrored wrist width to target the same stair.
+  const current={x:1,z:-64.434,y:lift.bottom,liftProgress:1}
   const yaw=-Math.PI/2, pitch=-.23
   const run=(frames,p,input={})=>{
     for(let i=0;i<frames;i++)stepDarkGear(g,1/60,p,input,false,collision)

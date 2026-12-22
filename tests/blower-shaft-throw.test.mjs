@@ -35,13 +35,13 @@ test('falling into the shaft abyss loses only the blower and checkpoint does not
   reset(p,neutral(),0)
   assert.deepEqual(p.broom.lost,[false,false])
 })
-test('shaft model has no lamp and keeps the left hand free for the flare',()=>{
+test('shaft model has no lamp and uses both grips',()=>{
   const rig=yardBroomRuntime(new MeshBasicMaterial(),1)
   const camera=new PerspectiveCamera()
   camera.position.set(0,floor+1.7,-132)
   const tool=Object.assign(createBroom(),{rack:1,held:true})
   rig.frame(tool,camera,0,false,true,spawn(),neutral(),true,createFlareCollision([]))
   assert.equal(rig.spare.children[0].geometry.getAttribute('blowerLens'),undefined)
-  assert.equal(rig.hand.getObjectByName('BroomGripLeft').visible,false)
+  assert.equal(rig.hand.getObjectByName('BroomGripLeft').visible,true)
   assert.equal(rig.hand.getObjectByName('BroomGripRight').visible,true)
 })

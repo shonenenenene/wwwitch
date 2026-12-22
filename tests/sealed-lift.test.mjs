@@ -3,7 +3,8 @@ import test from 'node:test'
 import { Group, MeshBasicMaterial, Raycaster, Vector3 } from 'three'
 import { Batch } from '../src/shaft/batch.ts'
 import { lift, liftPose } from '../src/shaft/route.ts'
-import { neutral, spawn, step } from '../src/shaft/motion.ts'
+import { createIntroQuest } from '../src/shaft/introQuest.ts'
+import { neutral, spawn, step, liftPanel, requestDescent } from '../src/shaft/motion.ts'
 import { weather } from '../src/shaft/journey.ts'
 import { mountLiftCar } from '../src/shaft/layers/lift.ts'
 import { landingHall, posterCenter } from '../src/shaft/layers/liftLanding.ts'
@@ -107,5 +108,34 @@ test('Прыжок у решёток тамбура не выпускает иг
       assert.ok(Math.abs(p.x)<2.13 && !p.falling)
     }
     assert.ok(p.grounded && p.y===lift.bottom)
+  }
+})
+
+test('The actual lift leaves and player collision both wait for power and desk inspection',()=>{
+  const shell=new Group(),update=mountLiftCar(shell,solid,solid)
+  for(const liftPanelMode of [true,false]){
+    const q=createIntroQuest(),p={...spawn(),x:0,y:0,z:-lift.entry+1.6}
+    const input={...neutral(),liftPanel:liftPanelMode,forward:1,run:true}
+    for(const phase of ['life','powered','read']){
+      if(phase==='read')assert.ok(q.readComputer())
+      else q.reset(phase)
+      Object.assign(input,{jump:!q.liftUnlocked,gridPowered:q.powered,liftUnlocked:q.liftUnlocked})
+      update(weather(-p.z,1.7,0,false,0,0,q.liftUnlocked),Number(q.gridLive))
+      shell.updateMatrixWorld(true)
+      for(const x of [-1.6,0,1.6]){
+        const door=hit(shell,[x,1.7,-lift.center],[0,0,1],3.05)
+        assert.equal(!!door,phase!=='read')
+      }
+      for(let i=0;i<180;i++)step(p,input,1/120)
+      if(phase!=='read'){
+        assert.ok(-p.z<lift.entry)
+        assert.equal(liftPanel(p,q.powered,q.liftUnlocked),phase==='life'?'offline':'computer')
+        requestDescent(p,q.powered,q.liftUnlocked)
+        assert.ok(!p.liftRequested && !p.liftProgress)
+      }
+    }
+    requestDescent(p,q.powered,q.liftUnlocked)
+    step(p,input,1/120)
+    assert.ok(p.liftProgress>0)
   }
 })

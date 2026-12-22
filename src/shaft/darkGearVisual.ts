@@ -8,7 +8,7 @@ import { drum, wire } from './layers/machinery.ts'
 import { flareLifetime, igniteAt, maxLights, flareBag, type DarkGear } from './darkGear.ts'
 import { animateThrow } from './svetochMotion.ts'
 import { claw, forearm, wrist } from './robotManipulator.ts'
-import { createFlareFx, redStick } from './flareFx.ts'
+import { createFlareFx, flareLabelAngle, redStick } from './flareFx.ts'
 import { createShadowVisual } from './shadowFx.ts'
 import { lift, smooth } from './route.ts'
 import { applyPS1Material, type lightingUniforms } from '../components/Scene/ps1.ts'
@@ -119,17 +119,20 @@ export function createDarkGearVisual(lighting:ReturnType<typeof lightingUniforms
 
   const rig=new Group(), activeKit=new Group()
   root.add(activeKit)
-  const left=equipment(rig,'LeftManipulator',claw,true)
-  const arm=equipment(rig,'LeftForearm',forearm,true)
+  const throwHand=equipment(rig,'RightManipulator',claw,true)
+  const arm=equipment(rig,'RightForearm',forearm,true)
   const cap=equipment(rig,'IgnitionCap',striker,true)
-  const grip=equipment(cap,'RightManipulator',claw,true)
+  const grip=equipment(cap,'LeftManipulator',claw,true)
   grip.scale.x=-1
   grip.position.set(.076,-.038,0)
-  const right=equipment(rig,'RightForearm',forearm,true)
+  const supportArm=equipment(rig,'LeftForearm',forearm,true)
   const elbow=new Vector3(), down=new Vector3(0,-1,0)
-  const stick=equipment(left,'HandLight',redStick,true)
+  const stick=equipment(throwHand,'HandLight',redStick,true)
+  // Mirror the wrist for right-handed use, then undo the reflection on the printed label.
+  rig.scale.x=stick.scale.x=-1
+  stick.rotation.y=2*flareLabelAngle
   const barrel=(stick.children[0] as Mesh<BufferGeometry,MeshBasicMaterial>).material
-  const palm=(left.children[0] as Mesh<BufferGeometry,MeshBasicMaterial>).material
+  const palm=(throwHand.children[0] as Mesh<BufferGeometry,MeshBasicMaterial>).material
   const sticks=new Batch()
   redStick(sticks)
   const model=new Group()
@@ -154,43 +157,43 @@ export function createDarkGearVisual(lighting:ReturnType<typeof lightingUniforms
     const {flare,lamps,lampCount}=lighting
     flare.value.w=lampCount.value=0
     const wasActive=root.visible && activeKit.visible
-    activeKit.visible=!!g?.active
+    activeKit.visible=!!g && (g.active || g.equipped || g.lights.length>0)
     root.visible=activeKit.visible || showLandingKit
     const s=-camera.position.z
-    bag.visible=s<63 && !g?.equipped
-    if(!g?.active){
+    bag.visible=(showLandingKit || !!g?.active) && s<63
+    if(!g || !activeKit.visible){
       if(wasActive)fire.reset()
       return
     }
     clock+=dt
     const t=reduced ? 0 : clock
-    rig.visible=g.hasFlare || (!reduced && g.drawDelay>0)
+    rig.visible=!g.stowed && (g.hasFlare || (!reduced && g.drawDelay>0))
+    const burning=g.lit && !g.stowed
     stick.visible=g.hasFlare
     rig.position.copy(camera.position)
     rig.quaternion.copy(camera.quaternion)
     const a=Math.min(1,camera.aspect/.91)
     const life=g.sinceLight
-    animateThrow(left,cap,g,camera.aspect,t,reduced)
-    cap.visible=cap.visible&&!g.hasBlower
-    right.visible=cap.visible
+    animateThrow(throwHand,cap,g,camera.aspect,t,reduced)
+    supportArm.visible=cap.visible
     if(cap.visible){
-      right.position.set(...wrist).multiply(grip.scale).add(grip.position)
+      supportArm.position.set(...wrist).multiply(grip.scale).add(grip.position)
         .multiplyScalar(a).applyQuaternion(cap.quaternion).add(cap.position)
-      elbow.set(.46*Math.min(1.7,camera.aspect),-.54,-.22).sub(right.position)
-      right.scale.set(a,elbow.length()/.4,a)
-      right.quaternion.setFromUnitVectors(down,elbow.normalize())
+      elbow.set(.46*Math.min(1.7,camera.aspect),-.54,-.22).sub(supportArm.position)
+      supportArm.scale.set(a,elbow.length()/.4,a)
+      supportArm.quaternion.setFromUnitVectors(down,elbow.normalize())
     }
     // Запястье ведёт, основание телескопического манипулятора всегда
     // за обрезом. Поворот кисти не выносит обрубок предплечья в кадр.
-    arm.position.set(...wrist).multiplyScalar(a).applyQuaternion(left.quaternion).add(left.position)
+    arm.position.set(...wrist).multiplyScalar(a).applyQuaternion(throwHand.quaternion).add(throwHand.position)
     elbow.set(-.49*Math.min(1.7,camera.aspect),-.59,-.14).sub(arm.position)
     arm.scale.set(a,elbow.length()/.4,a)
     arm.quaternion.setFromUnitVectors(down,elbow.normalize())
     const flash=g.lit && !g.recovered && !reduced ? 1-smooth(igniteAt,igniteAt+.21,life) : 0
     barrel.color.setScalar(g.lit ? 1 : .52)
     palm.color.setRGB(g.lit ? 1 : .34,.37+.6*flash,.34+.61*flash)
-    if(g.lit){
-      left.localToWorld(tip.set(0,.17,0))
+    if(burning){
+      throwHand.localToWorld(tip.set(0,.17,0))
       const shimmer=reduced ? 1 : .97+.034*Math.sin(13*t)+.019*Math.sin(31*t)
       flare.value.set(tip.x,tip.y,tip.z,(shimmer+.69*flash)*1.4)
     }
@@ -213,7 +216,7 @@ export function createDarkGearVisual(lighting:ReturnType<typeof lightingUniforms
     ground.visible=count>0
     if(count)ground.instanceMatrix.needsUpdate=true
     if(g.engulf && !g.equipped)fire.reset()
-    else fire.update(dt,g.lit ? tip : null,flare.value.w/1.16,a,reduced,tips,count,g.ignited)
+    else fire.update(dt,burning ? tip : null,flare.value.w/1.16,a,reduced,tips,count,g.ignited)
     shadow.update(camera,dt,g,reduced,lighting,lightning)
   }
 

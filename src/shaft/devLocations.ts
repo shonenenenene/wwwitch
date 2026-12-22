@@ -8,6 +8,6 @@ type DevLocation=(typeof devLocations)[number]
 
 export function placeAtDevLocation(player:Player,input:Input,gear:DarkGear,destination:DevLocation){
   Object.assign(input,neutral(),{waterBoost:false})
-  reset(player,input,destination.checkpoint)
-  resetDarkGear(gear)
+  reset(player,input,destination.checkpoint,true)
+  resetDarkGear(gear,!gear.engulf)
 }

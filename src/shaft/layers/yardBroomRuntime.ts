@@ -57,7 +57,7 @@ export function yardBroomRuntime(material:Material, slots:number) {
     const holding=b.rack===1&&b.held
     const rest=b.rack===1?b.drop:b.spareDrop
     const flight=b.rack===1?b.flight:null
-    spare.visible=!b.lost[1]&&(!holding||active)
+    spare.visible=!b.lost[1] && (holding ? active : !b.owned[1])
     blowerDepth.value=Number(holding&&active)
     const dt=Math.max(0,Math.min(.1,time-lastPressureTime));lastPressureTime=time
     const aim=Number(holding&&active&&b.blowing&&!b.charge)
@@ -81,7 +81,7 @@ export function yardBroomRuntime(material:Material, slots:number) {
       const elevation=Math.atan2(.087-blowerPose.y,Math.hypot(range,blowerPose.x))
       viewRotation.setFromEuler(euler.set(elevation+.32*charge+tremor,Math.atan2(blowerPose.x,range),.055-.11*charge,'YXZ'))
       spare.quaternion.multiplyQuaternions(camera.quaternion,viewRotation)
-      manipulator.hold(camera,spare.position,spare.quaternion,aspect,.7*(1-lift),LEFT_GRIP,pressure,shaftCarry)
+      manipulator.hold(camera,spare.position,spare.quaternion,aspect,.7*(1-lift),LEFT_GRIP,pressure)
       if(owner&&input){b.airAspect=aspect;b.x=owner.x;b.y=owner.y;b.z=owner.z;b.yaw=input.yaw;b.airPitch=input.pitch}
       if(pressure>.025){
         outlet.origin.set(...blowerOutlet).applyQuaternion(spare.quaternion).add(spare.position)
@@ -112,7 +112,7 @@ export function yardBroomRuntime(material:Material, slots:number) {
     }
     const age=flight?.age??time-blowerCatch
     if(b.rack===1){
-      if((active||b.inShaft)&&!reduced&&(wasBlowerHeld||blowerFlight)&&age<.23)manipulator.recoil(camera,age/.23,!!flight)
+      if(!b.owned[1]&&(active||b.inShaft)&&!reduced&&(wasBlowerHeld||blowerFlight)&&age<.23)manipulator.recoil(camera,age/.23,!!flight)
       else manipulator.rig.visible=false
     }
     if(flight?.blower){
@@ -155,15 +155,21 @@ export function yardBroomRuntime(material:Material, slots:number) {
     }
     if(litter.advance(time,owner?.cart))revision++
     renderBlower(state,camera,time,active||shaftCarry,reduced,owner,input,shaftCarry,shaftCollision)
+    const blowing=!!(active && owner?.grounded && state.held && state.blowing && !state.charge && outlet.length>.02)
     if(state.rack===1){
       heldDepth.value=0;wasHeld=false;strokeStart=-Infinity;previous=1
-      brush.visible=!state.lost[0]
+      brush.visible=!state.lost[0] && !state.owned[0]
       const rest=state.spareDrop
       straw.position.y=rest?.balanced?-broomBalance:0
       if(rest){brush.position.set(rest.x,rest.y-deckHeight+.032,rest.z);brush.rotation.set(Math.PI/2,rest.yaw,0,'YXZ')}
       else rack()
-      contact=!!(active && owner?.grounded && state.held && state.blowing && !state.charge && outlet.length>.02)
+      contact=blowing
       if(contact)revision++
+      return
+    }
+    if(state.owned[0] && !state.held){
+      wasHeld=false;strokeStart=-Infinity;contact=false
+      brush.visible=manipulator.rig.visible=false
       return
     }
     if(state.strokes!==stroke){
@@ -172,6 +178,7 @@ export function yardBroomRuntime(material:Material, slots:number) {
     }
     const p=saturate((time-strokeStart)/profile.seconds),side=state.direction
     const charge=smooth(state.charge||0)
+    if(shaftCarry)state.sweepAt=null
     if(owner && input && p<1 && active && state.held){
       if(owner.grounded)aimStroke(state,owner.x,owner.y,owner.z,input.yaw,input.pitch,owner.cart)
       else state.sweepAt=null
@@ -254,8 +261,8 @@ export function yardBroomRuntime(material:Material, slots:number) {
       return
     }
     lastDrop=null;launched=false;rackAt=-Infinity;straw.position.y=0
-    brush.visible=active;heldDepth.value=Number(active)
-    if(!active){wasHeld=false;manipulator.rig.visible=false;return}
+    brush.visible=active||shaftCarry;heldDepth.value=Number(brush.visible)
+    if(!brush.visible){wasHeld=false;manipulator.rig.visible=false;return}
     if(!wasHeld)pickedAt=time
     wasHeld=true
     const aspect=(camera as PerspectiveCamera).aspect??1
@@ -287,7 +294,7 @@ export function yardBroomRuntime(material:Material, slots:number) {
   return {brush,spare,hand:manipulator.rig,frame,slot,version:()=>revision,time:()=>clock,
     placed:litter.placed,takeSound:litter.takeSound,
     effectJet:()=>outlet.power>.025?outlet:null,
-    effectFloor:()=>current?.rack===1?dustPoint:contact && previous<=profile.end?swing.groundPoint:null,
-    effectDrift:()=>current?.rack===1?outlet.direction:
+    effectFloor:()=>current?.rack===1 && current.blowing?dustPoint:contact && previous<=profile.end?swing.groundPoint:null,
+    effectDrift:()=>current?.rack===1 && current.blowing?outlet.direction:
       brushDrift.set(Math.cos(current?.yaw??0),0,-Math.sin(current?.yaw??0)).multiplyScalar((current?.direction??1)*(1+1.6*(current?.force??0)))}
 }

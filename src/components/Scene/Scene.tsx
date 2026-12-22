@@ -1,3 +1,4 @@
+import { activeEquipment } from '@/shaft/equipment';
 import { tremor } from '@/shaft/circuitPulses';
 import type { SceneStage } from '@/intro/Start';
 import { Suspense, use, useEffect, useLayoutEffect, useRef, type RefObject } from 'react';
@@ -30,7 +31,8 @@ import { gridRestoreView } from '@/shaft/gridRestoreView';
 import { createFeederLook, createServiceLanternLook, gridReturn } from '@/shaft/introCameraCue';
 import { diagnosisSeconds, restoreSeconds } from '@/shaft/introQuest';
 import { dollSite, serviceFloorHeight } from '@/shaft/serviceWalk';
-import { createLanceCue, stepInWater, waterTransition, weather, type Weather } from '@/shaft/journey';
+import { createLanceLook,lightLance } from '@/shaft/lance';
+import { stepInWater, waterTransition, weather, type Weather } from '@/shaft/journey';
 import { reset, step, liftPanel, type Input, type Player } from '@/shaft/motion';
 import type { Soundscape } from '@/shaft/audio';
 import { shade, stepDarkGear, type DarkGear } from '@/shaft/darkGear';
@@ -145,7 +147,7 @@ function Shaft({
   const flight = useRef(0);
   const landing = useRef(0);
   const sensor=useRef(createInstrumentFeed());
-  const lanceCue=useRef(createLanceCue());
+  const lanceLook=useRef(createLanceLook());
   const targetNdc=useRef(new Vector3());
   useLayoutEffect(() => {
     if (mode === 'title') { flight.current = 0; landing.current = 0; }
@@ -212,7 +214,8 @@ function Shaft({
           arc: shaft.current?.recordLighting.arc.value.toArray(),
           engulf: gear.engulf,
           equipped: gear.equipped,
-          flare: gear.lit,
+          tool: activeEquipment(player.broom,gear),
+          flare: gear.lit && !gear.stowed,
           remaining: gear.equipped ? '∞' : 0,
           charge: gear.charge,
           lamps: gear.lights.length,
@@ -302,13 +305,14 @@ function Shaft({
       const opacity=String(gridCut?.shade??0);
       if(gridShade.current.style.opacity!==opacity)gridShade.current.style.opacity=opacity;
     }
-    const gridView=gridRestoreView(gridCut?.picture==='trailer',reduced,size.width/size.height,restoreAge);
+    const gridView=gridRestoreView(gridCut?.picture==='trailer',reduced,size.width/size.height,restoreAge,player.cart);
     world.setGridPower(usesTourCamera(mode,tour.source) || quest.gridLive,restoreCue);
     if(restoreCue) { sound.prepareRadio(); sound.gridRestore(); }
     if(mode==='play'){
       onMissionFrame(dt);
       if(quest.frame(player,dt)) onQuestChange();
       input.gridPowered=quest.powered;
+      input.liftUnlocked=quest.liftUnlocked;
       player.serviceLamp=quest.lamp;
     }
     if (mode === 'title' || mode === 'landing') {
@@ -349,7 +353,7 @@ function Shaft({
         }
       }
       sensor.current(instruments.current,dt,flight.current,view);
-      const atmosphere = weather(-view.z, view.y, time.current, reduced, view.x, 0);
+      const atmosphere = weather(-view.z, view.y, time.current, reduced, view.x, 0, false);
       world.updateRobot(player, input.yaw, false, reduced, false);
       world.updateBroom(player.broom, camera, time.current, false, reduced);
       world.setServiceLamp(player.serviceLamp);
@@ -383,7 +387,7 @@ function Shaft({
     const lanternTransit = mode === 'play' && onLanternFrame(dt);
     if (
       mode === 'play' &&
-      !lanternTransit &&
+      gear.lookAge<0 && !lanternTransit &&
       !restoring &&
       !diagnosing &&
       !gear.engulf &&
@@ -408,18 +412,8 @@ function Shaft({
         sound.step(landed, splash);
         if (splash && !reduced) shaft.current?.ripple(player.x, player.z, landed);
       }
-      if(-player.z>=streamStart && -player.z<waterfall.lip){
-        const tool=player.broom
-        if(carriesBlower(tool)){
-          tool.blowing=tool.held=tool.inShaft=false;
-          tool.airJet=null;
-          tool.lost[1]=true;
-          tool.charge=0;
-          sound.blower(false);
-        }
-      }
       stepBroom(player.broom,dt,player.cart,world.flareCollision);
-      const panel = liftPanel(player,quest.powered);
+      const panel = liftPanel(player,quest.powered,quest.liftUnlocked);
       if (panel !== lastLift.current) {
         lastLift.current = panel;
         onLiftPanel(panel);
@@ -455,6 +449,11 @@ function Shaft({
         sound.blower(false);
         darkInput.holding = false;
         fell = true;
+      }
+      if(gear.lookAge>=0){
+        input.yaw=gear.lookYaw;input.pitch=gear.lookPitch;input.jump=false
+        player.vx=player.vz=0
+        darkInput.holding=false
       }
       if (gear.engulf) darkInput.holding = false;
       darkInput.take = darkInput.ignite = darkInput.release = darkInput.cancel = false;
@@ -509,7 +508,8 @@ function Shaft({
           ? lanternLook.frame(camera,dt,treeInspection==='looking',reduced,74,treeView)
           : bonsaiLook.frame(camera, dt, treeInspection === 'looking', reduced, player.cart, 74, treeView)
         : 74;
-    const fov=gridView?.fov ?? observerFov;
+    const looking=mode==='play' && gear.lookAge>=0;
+    const fov=gridView?.fov ?? (looking?lanceLook.current(camera,gear.lookAge,reduced,observerFov):observerFov);
     if (mode === 'play' && treeInspection === 'returning' && !(inspectionSubject==='lantern'?lanternLook.amount:bonsaiLook.amount)) onTreeReturned();
     if ((!diagnosing || reduced) && camera.fov !== fov) {
       camera.fov = fov;
@@ -538,8 +538,9 @@ function Shaft({
       lastLayer.current = layer;
       onLayer(layer);
     }
-    const atmosphere = weather(s, y, time.current, reduced, x, liftProgress);
-    lanceCue.current(atmosphere,dt,reduced);
+    const atmosphere = weather(s, y, time.current, reduced, x, liftProgress, mode==='tour' || quest.liftUnlocked);
+    if(looking)lightLance(atmosphere,gear.lookAge,reduced);
+    const firstPerson = mode === 'play' && !looking && !picker && !restoring && !diagnosing && treeInspection === 'outside' && !lanternTransit;
     const inShaft = mode === 'play' && layer === 1 && player.liftProgress === 1 && s < streamStart;
     const touring = mode === 'tour';
     const showLandingKit =
@@ -547,7 +548,7 @@ function Shaft({
     darkVisual.current?.update(
       camera,
       dt,
-      inShaft ? gear : null,
+      firstPerson && (inShaft || gear.equipped) ? gear : null,
       reduced,
       atmosphere.flash,
       showLandingKit,
@@ -556,12 +557,12 @@ function Shaft({
     if (mode === 'tour' && layer === 1 && liftProgress === 1) {
       world.recordLighting.flare.value.set(x - 0.55, y - 0.42, z - 0.68, 0.72);
     }
-    const show = inShaft && !gear.engulf && !!(gear.prompt || gear.equipped);
+    const show = mode==='play' && !looking && !gear.engulf && !!(gear.prompt || gear.equipped || carriesBlower(player.broom));
     const hud: DarkHud | null = show
       ? {
           prompt: gear.prompt,
           equipped: gear.equipped,
-          hasFlare: gear.hasFlare && !gear.swing && !gear.engulf,
+          hasFlare: gear.hasFlare && !gear.stowed && !gear.swing && !gear.engulf,
           lit: gear.lit,
           igniting: gear.igniting,
           canTake: gear.prompt.startsWith('E ·'),
@@ -579,7 +580,11 @@ function Shaft({
     const cart = mode === 'play' ? player.cart : undefined;
     const activeRecord = mode === 'play' && !fell && layer === 0 ? record : null;
     if (record && !activeRecord) onEject();
-    sound.update(atmosphere, openingGate, camera, time.current, activeRecord, cart, mode==='play' && player.serviceLamp);
+    const hunter = inShaft && gear.shades.find(a =>
+      !a.burn && !a.dispersed && a.activation>.08 &&
+      Math.hypot(player.x-a.x,player.z-a.z)<(a.pursuit>0 ? 24 : 18)
+    );
+    sound.update(atmosphere, openingGate, camera, time.current, activeRecord, cart, mode==='play' && player.serviceLamp, !!hunter);
     sound.updateDarkZone(
       inShaft || (atmosphere.water > 0.02 && s < waterfall.lip)
         ? {
@@ -587,28 +592,31 @@ function Shaft({
             underwater: atmosphere.water,
             machineTime,
             cut: transition === 'cut',
-            inHand: inShaft && gear.lit,
+            inHand: inShaft && gear.lit && !gear.stowed,
             lights: inShaft ? gear.lights : undefined,
           }
         : null,
       camera
     );
     if (inShaft) {
-      for(const a of gear.shades)if(a.activation>.56 && !a.burn && !a.dispersed)sound.darkCue('hunt',a)
+      if (hunter) sound.darkCue('hunt',hunter);
       if (gear.landed) sound.darkCue('land', gear.landed);
       if (gear.hit) sound.darkCue('burn', gear.hitShade ?? shade);
       if (gear.dispersedShade) sound.darkCue('disperse', gear.dispersedShade);
+    }
+    if (mode==='play') {
       if (gear.struck) sound.darkCue('strike');
       if (gear.ignited) sound.darkCue('flare');
     }
     previous.current = atmosphere;
     tour.seek = false;
-    const firstPerson = mode === 'play' && !picker && !restoring && !diagnosing && treeInspection === 'outside' && !lanternTransit;
     const yardPlay = firstPerson && layer === 0;
-    const shaftCarry=firstPerson && layer===1 && carriesBlower(player.broom);
+    const shaftCarry=firstPerson && layer!==0 && player.broom.held;
     world.updateBroom(player.broom, camera, time.current, yardPlay, reduced, player, input, shaftCarry);
-    world.updateRobot(player, input.yaw, firstPerson, reduced,
-      world.broomHands.visible || !!(inShaft && (gear.hasFlare || gear.drawDelay)));
+    const holdingFlare=!gear.stowed && !!(gear.hasFlare || gear.drawDelay);
+    // A quick switch can overlap the last frames of tool recoil.
+    if(holdingFlare)world.broomHands.visible=false;
+    world.updateRobot(player, input.yaw, firstPerson, reduced, world.broomHands.visible || holdingFlare);
     world.setServiceLamp(player.serviceLamp);
     sound.updateGridFault(camera,time.current,mode==='play' && layer===0 && !quest.gridLive,diagnosing?diagnoseAge:null);
     const radioId=mode==='play'?quest.audibleRadioId:null;

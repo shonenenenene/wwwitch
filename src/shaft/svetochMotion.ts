@@ -6,7 +6,7 @@ const mix=(from:number,to:number,t:number)=>from+(to-from)*t
 
 // Координаты камеры. Положительный Z уводит кисть за плечо.
 // Поза выпуска общая с баллистикой, в том числе при коротком клике.
-export function animateThrow(left:Object3D,cap:Object3D,g:DarkGear,aspect:number,t:number,reduced:boolean){
+export function animateThrow(hand:Object3D,cap:Object3D,g:DarkGear,aspect:number,t:number,reduced:boolean){
   const a=Math.min(1,aspect/.91)
   const life=g.sinceLight
   const sway=reduced ? 0 : Math.sin(t*2.7)*.004
@@ -55,22 +55,15 @@ export function animateThrow(left:Object3D,cap:Object3D,g:DarkGear,aspect:number
   // Дуга проходит над плечом. Пустая кисть уходит вниз по диагонали,
   // и лишь затем тянется за следующим светочем.
   const r=releasePose
-  left.scale.setScalar(a)
-  left.position.set(
+  hand.scale.setScalar(a)
+  hand.position.set(
     mix(x,r.x,reach)+a*(-.052*arc*power+(.06+.16*power)*through-.26*retract),
     mix(y,r.y,reach)+(.065+.146*power)*arc-(.12+.12*power)*through-.64*retract,
     mix(z,r.z,reach)-.104*arc*power-.038*through+.24*retract)
-  left.rotation.set(
+  hand.rotation.set(
     mix(pitch,r.phase,reach)+.18*arc*power-.42*through+.63*retract,
     mix(turn,r.turn,reach)+.26*retract,
     twist*(1-reach)+.19*arc-.47*through,'YXZ')
-  if(g.hasBlower && !reduced && !idleUnlit && !g.recovered && !g.swing && g.hasFlare){
-    const swipe=smooth(.03,strikeAt,life)*(1-smooth(igniteAt,igniteAt+.41,life))
-    left.position.x-=swipe*(.42+.4*aspect)
-    left.position.y-=.36*swipe
-    left.position.z+=.13*swipe
-    left.rotation.z+=1.07*swipe
-  }
 }
 
 // При выпуске смещения проходят через ноль. Наклон применяется после
@@ -83,6 +76,6 @@ export function throwSway(g:DarkGear){
   const weight=.22+.78*g.power
   return {
     pitch:.012*Math.sin(Math.PI*swing)*weight-.018*nod*weight,
-    roll:.016*pull*(1-smooth(0,1,swing))-.011*nod*weight,
+    roll:-.016*pull*(1-smooth(0,1,swing))+.011*nod*weight,
   }
 }

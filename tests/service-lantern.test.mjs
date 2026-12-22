@@ -90,3 +90,28 @@ test('the starter courtyard remains loaded from the far corner inside the pylon'
   assert.match(source,/const starterNear\s*=\s*Math.min\(-30,\s*-serviceMaxZ\s*-\s*3\)/)
   assert.match(source,/courtyardZone\s*=\s*zone\(starterNear,/)
 })
+
+test('apron chimneys and inspection diffuser follow the same voltage, including flicker and zero',async()=>{
+  const {mountServiceLanding}=await import('../src/shaft/layers/serviceLanding.ts')
+  const {dollLampSite}=await import('../src/shaft/serviceWalk.ts')
+  const group=new Group(),metal=new MeshBasicMaterial()
+  const landing=mountServiceLanding(group,undefined,undefined,metal)
+  const floor=group.getObjectByName('Doll floor lamp')
+  assert.deepEqual(floor.position.toArray(),[dollLampSite.x,dollLampSite.y,dollLampSite.z])
+  const centre=group.getObjectByName('Central hunter-style lantern')
+  const lens=group.getObjectByName('Inspection lamp lens')
+  assert.ok(lens.geometry.attributes.color.count>100)
+  for(const power of [0,.83,.44,1,0]){
+    landing.update(2,true,true,null,power)
+    for(const lamp of [floor,centre]){
+      const glass=lamp.getObjectByName('Smoked glass')
+      assert.equal(glass.geometry.type,'LatheGeometry')
+      assert.equal(lamp.getObjectByName('Forged frame').material,metal)
+      assert.equal(lamp.getObjectByName('Lamp filament').visible,power>0)
+      assert.equal(glass.material.uniforms.power.value,power)
+    }
+    assert.equal(group.getObjectByName('Doll lamp light on floor').visible,power>0)
+    assert.equal(group.getObjectByName('Inspection lamp floor spill').material.uniforms.power.value,power)
+    assert.equal(lens.material.color.r,.026+power)
+  }
+})

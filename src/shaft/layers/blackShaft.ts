@@ -1,5 +1,6 @@
 import type { Kit } from '../architecture'
 import type { XYZ } from '../batch'
+import { drum as intakeDrum } from '../lance.ts'
 import { lift, drain, routeAt, sections, streamStart } from '../route.ts'
 
 type Yard = Pick<Kit, 'stone'|'metal'>
@@ -245,16 +246,16 @@ function flex({metal}:Yard,a:XYZ,b:XYZ,sag:number,r:number){
 // Вторая площадь: нижняя часть водоприёмника нависает кольцами над
 // проходом. Центр пуст, сквозь шахту попадают дождь и свет грозы.
 function intake({stone,metal}:Yard){
-  const y=routeAt(303).y, n=20
+  const {floor:y,sides:n}=intakeDrum
   const p=(k:number,r:number,h:number):XYZ=>{
     const a=2*Math.PI*k/n
-    return [11+Math.sin(a)*r,y+h,-303+Math.cos(a)*r]
+    return [intakeDrum.x+Math.sin(a)*r,y+h,intakeDrum.z+Math.cos(a)*r]
   }
   for(let i=0;i<n;i++){
     for(const [r,r2,h,h2,col] of [
       [11,11,7,30,0x464e4c], [11,14,7,7,0x383d3a],
       [14,14,7,10,0x888878], [14,17,10,10,0x464842],
-      [17,17,10,47,0x6a726f], [17,26,47,47,0x292f33],
+      [intakeDrum.radius,intakeDrum.radius,10,47,0x6a726f], [17,26,47,47,0x292f33],
       [26,26,47,152,0x79837e],
     ]){
       const shape:[XYZ,XYZ,XYZ,XYZ]=[p(i,r,h),p(i+1,r,h),p(i+1,r2,h2),p(i,r2,h2)]
@@ -267,7 +268,7 @@ function intake({stone,metal}:Yard){
       metal.beam(p(i,14.07,8.61),p(i+.49,14.07,8.61),.129,0xf0a25d)
       metal.beam(p(i,13.81,6.87),p(i,11,6.87),.15,zinc)
     }
-    if(i%2===1){
+    if(i%2===1 && i!==n-1){
       metal.beam(p(i,17.1,10.1),p(i,17.1,46.9),.43,graphite)
       metal.beam(p(i,17.1,10.1),p(i,14.05,7.12),.37,oxide)
     }
@@ -456,23 +457,7 @@ function conduits(metal:Yard['metal']){
   }
 }
 
-// A broken orbital lance sunk into a buttress beside the second open deck.
-function lance({metal,stone}:Yard){
-  stone.box(-25,-10,-343,15,212,22,0x535862)
-  for(const y of [-23,-15,-7,1,9])stone.box(-17,y,-343,2,1.3,20,0x687179)
-  const axis=(t:number,r:number,a:number):XYZ=>[-21+54*t-r*.47*Math.sin(a),-24+16*t+r*.87*Math.sin(a),-342+2*t+r*Math.cos(a)]
-  for(let strand=0;strand<2;strand++){
-    const p=(u:number)=>axis(u,.72+Math.max(0,u-.77)*19,u*16+strand*Math.PI)
-    for(let i=0;i<32;i++){
-      const u=i/32
-      metal.beam(p(u),p((i+1)/32),.63*(1-.83*Math.max(0,(u-.82)/.18)),strand?0xc04527:0x912515)
-    }
-  }
-  for(const t of [.09,.11,.14,.67,.7,.73])metal.beam(axis(t,0,0),axis(t+.012,0,0),1.42,0x67221c)
-  for(const sign of [-1,1])metal.beam(axis(.12,0,0),axis(.27,4.7,sign*1.57),.48,0xb63b25)
-}
 export function canyon(kit:Yard){
-  lance(kit)
   conduits(kit.metal)
   transfer(kit)
   feeds(kit)

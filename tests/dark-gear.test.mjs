@@ -29,14 +29,21 @@ function launch(g,p,time=0,yaw=0,fps=60){
   return g.lights.at(-1)
 }
 
-test('Внизу лифта берём сумку без лимита, первый в руке',()=>{
+test('Внизу лифта берём светочи без лимита, первый в руке',()=>{
   const g=createDarkGear(),p=at(flareBag.s)
   assert.ok(flareBag.s>lift.exit && bagHintEnd>flareBag.s)
   stepDarkGear(g,.01,{...p,liftProgress:.6},{take:true})
   assert.ok(!g.equipped)
   stepDarkGear(g,.01,at(bagHintEnd-.5),{take:true})
   assert.ok(g.showBagHint && !g.equipped)
+  stepDarkGear(g,.01,p,{})
+  assert.equal(g.prompt,'E · Взять светочи')
   tick(g,.5,p,{take:true})
+  const lighting=lightingUniforms(),view=createDarkGearVisual(lighting),camera=new PerspectiveCamera()
+  camera.position.set(p.x,p.y+1.7,p.z)
+  view.update(camera,.01,g,false)
+  assert.equal(view.root.getObjectByName('ShaftBag').visible,true)
+  view.dispose();lighting.overcast.value.dispose()
   assert.equal(g.remaining,Infinity)
   assert.ok(g.hasFlare && !g.lit)
   launch(g,p)
@@ -141,7 +148,7 @@ test('Живая тень поглощает на контакте, не зад�
     const dt=1/fps
     launch(g,p)
     tick(g,1,p)
-    tick(g,1,at(-shade.z,shade.x+shade.radius+1))
+    tick(g,.15,at(-shade.z,shade.x+shade.radius+1))
     assert.equal(g.engulf,0)
     let resets=0,elapsed=0
     for(let i=0;i<fps*3;i++){
@@ -168,14 +175,21 @@ test('Живая тень поглощает на контакте, не зад�
   }
 })
 
-test('Оставленные огни делят геометрию, за пределами шахты свет гаснет',()=>{
+test('Оставленные огни делят геометрию, свет в руке следует за выбором предмета',()=>{
   const lighting=lightingUniforms(), v=createDarkGearVisual(lighting)
   const camera=new PerspectiveCamera(74,16/9,.045,550)
   const g=equip(),p=at(74)
   camera.position.set(p.x,p.y+1.7,p.z)
   tick(g,1,p)
   v.update(camera,.016,g,false)
-  assert.ok(lighting.flare.value.w>0 && lighting.flare.value.x<p.x && lighting.flare.value.y>camera.position.y)
+  assert.ok(lighting.flare.value.w>0 && lighting.flare.value.x>p.x && lighting.flare.value.y>camera.position.y)
+  g.stowed=true
+  v.update(camera,.016,g,false)
+  assert.equal(lighting.flare.value.w,0)
+  g.stowed=false
+  v.update(camera,.016,g,false)
+  assert.ok(lighting.flare.value.x>p.x && lighting.flare.value.w>0)
+  assert.ok(v.root.getObjectByName('HandLight').matrixWorld.determinant()>0)
   for(let i=0;i<9;i++){launch(g,p);tick(g,.8,p)}
   v.update(camera,.016,g,false)
   assert.equal(lighting.lampCount.value,9)

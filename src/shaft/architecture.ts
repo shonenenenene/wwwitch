@@ -12,6 +12,7 @@ import { yardLitter } from './layers/yardLitter'
 import { sampleDollBreeze } from './layers/dollBreeze'
 import { mountServiceLanding } from './layers/serviceLanding'
 import { serviceMaxZ } from './serviceWalk'
+import { mountLance } from './layers/orbitalLance'
 import { mountTowerLantern } from './layers/serviceLantern'
 import { yardLight } from './layers/yardLight'
 import { lineInMist } from './layers/lineInMist'
@@ -148,7 +149,7 @@ export function buildShaft(atlas: CabinAtlas, model: Garage, room: BufferGeometr
   const archBus={value:0}, archGlass=new Batch(), benchGlass=new Batch()
   const courtyardZone=zone(starterNear, 76, 0, kit=>courtyard(kit,line),archFinish(mats.stone,archBus),archFinish(mats.plain,archBus))
   courtyardZone.add(line.mesh(mats.lighting))
-  const serviceLanding=mountServiceLanding(courtyardZone,mats.plain,mats.porcelain)
+  const serviceLanding=mountServiceLanding(courtyardZone,mats.plain,mats.porcelain,mats.lanternMetal)
   let serviceLamp=false
   // Общая высота для строений, мелких предметов и пятен света во дворе.
   const island=new Group()
@@ -244,6 +245,7 @@ export function buildShaft(atlas: CabinAtlas, model: Garage, room: BufferGeometr
   const flareCollision=createFlareCollision(
     [...blackGeometry.children,...landing.children].flatMap(o=>o instanceof Mesh ? [o.geometry] : [])
   )
+  mountLance(blackGeometry,mats.lance,mats.plain)
   landing.add(landingPoster(mats.lighting))
   const intake=createPoolIntake(true)
   const disposal=createDisposal()
@@ -266,7 +268,7 @@ export function buildShaft(atlas: CabinAtlas, model: Garage, room: BufferGeometr
   }
   memorial.attach(sunrise,statue)
   sunrise.children.at(-1)!.name='Volgograd | Motherland'
-  const returnLight=mountTowerLantern(sunrise,finalLantern,mats.plain)
+  const returnLight=mountTowerLantern(sunrise,finalLantern,mats.lanternMetal)
   zone(779,end+50,2,dawnDam,mats.damConcrete,mats.damSteel).name = 'DawnDam'
 
   const sky = makeSky(mats.lighting), motes = dust(mats.lighting)
@@ -282,10 +284,13 @@ export function buildShaft(atlas: CabinAtlas, model: Garage, room: BufferGeometr
       time:number,active:boolean,reduced:boolean,player?:Parameters<typeof litter.broomFrame>[5],
       input?:Parameters<typeof litter.broomFrame>[6],shaftCarry=false){
       yardTool=active?state:undefined
-      const carry=shaftCarry&&state.rack===1&&state.held
-      const toolParent=carry||state.inShaft?shaftToolScope:litter.mesh
-      if(litter.blower.parent!==toolParent)toolParent.add(litter.blower,litter.broomHands,litter.blowerJet)
-      litter.broomFrame(state,camera,time,active,reduced,player,input,carry,flareCollision)
+      const toolParent=(shaftCarry && state.rack===1) || state.inShaft ? shaftToolScope : litter.mesh
+      const handParent=shaftCarry || (state.inShaft && state.rack===1) ? shaftToolScope : litter.mesh
+      const brushParent=shaftCarry && state.rack===0 ? shaftToolScope : litter.mesh
+      if(litter.brush.parent!==brushParent)brushParent.add(litter.brush)
+      if(litter.blower.parent!==toolParent)toolParent.add(litter.blower,litter.blowerJet)
+      if(litter.broomHands.parent!==handParent)handParent.add(litter.broomHands)
+      litter.broomFrame(state,camera,time,active,reduced,player,input,shaftCarry,flareCollision)
     },
     takeSweepSound: litter.takeSweepSound,
     broomHands: litter.broomHands,

@@ -57,6 +57,19 @@ const head=3.62
 // один буфер. Непрерывный стальной лист под филёнками закрывает тонкие стыки.
 function door(leaf:Batch){
   leaf.box(half/2,head/2,0,half+.01,head+.04,.099,seam)
+  // Outer face seen from the yard while the interlock is engaged.
+  leaf.box(1.25,1.81,-.055,2.4,3.54,.02,0x737973)
+  leaf.box(.061,1.8,-.095,.108,3.57,.087,iron)
+  leaf.box(.139,1.8,-.085,.025,3.54,.054,brass)
+  for(const y of [.42,1.46,2.24,3.19]){
+    leaf.box(1.25,y,-.083,2.22,.11,.058,lead)
+    for(const x of [.21,2.29])leaf.box(x,y,-.118,.052,.054,.028,edge)
+  }
+  leaf.box(1.26,1.84,-.082,2.16,.27,.045,seam)
+  for(let i=0;i<7;i++){
+    const x=.25+i*.29,z=-.106
+    leaf.quad([x,1.73,z],[x+.12,1.95,z],[x+.25,1.95,z],[x+.13,1.73,z],0xd4a15b)
+  }
   leaf.box(1.25,1.8,.061,2.38,3.54,.034,0x646e69)
   leaf.box(.056,1.8,.082,.102,3.57,.087,iron)
   leaf.box(.118,1.8,.089,.019,3.54,.061,0x9b866a)

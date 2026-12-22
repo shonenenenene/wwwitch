@@ -59,19 +59,21 @@ test('Дальнюю молнию иногда видно отдельно от 
   assert.equal(weather(121,-27,13.32,true).bolt,0)
 })
 
-test('The lance reveal fires once per approach and honours reduced motion',async()=>{
-  const {createLanceCue}=await import('../src/shaft/journey.ts')
-  const cue=createLanceCue()
-  const at=(s,reduced=false)=>{
-    const w=weather(s,routeAt(s).y+1.7,1,reduced)
-    cue(w,.1,reduced)
-    return w.flash
+test('Two strikes on demand, steady light with reduced motion, ambient storms otherwise',async()=>{
+  const {lightLance}=await import('../src/shaft/lance.ts')
+  const at=(age,reduced=false)=>{
+    const w=weather(280,-24,1,reduced)
+    lightLance(w,age,reduced)
+    return w
   }
-  assert.equal(at(315,true),0)
-  at(315)
-  for(let i=0;i<6;i++)assert.ok(at(316)>1)
-  for(let i=0;i<15;i++)at(317)
-  assert.equal(at(318),0)
-  at(120);at(315)
-  assert.ok(at(316)>1)
+  assert.deepEqual(at(-1),weather(280,-24,1,false))
+  assert.equal(at(.5).bolt,0)
+  assert.notEqual(at(1.05).storm.id,at(2.6).storm.id)
+  for(const t of [1.05,2.6]){
+    assert.ok(at(t).bolt>.8 && at(t).flash>1.5)
+    assert.equal(at(t,true).storm,null)
+    assert.equal(at(t,true).bolt,0)
+    assert.equal(at(t,true).flash,at(1.7,true).flash)
+  }
+  assert.equal(at(4.5).flash,0)
 })
