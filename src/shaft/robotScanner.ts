@@ -77,7 +77,11 @@ function obstructed(id:Id,eye:Eye,x:number,y:number,z:number){
 export function aimedQuestYardAction(quest:IntroQuest,p:Player,aim:InteractionAim,mode:InteractionInput){
   const reach=interactionReachBonus(mode)
   if(p.broom.held && p.grounded && p.liftProgress===0 && visibleAction('takeBroom',p,aim,reach))return 'takeBroom'
-  const item=aimedYardAction(questYardAction(quest,p,mode),p,aim,interactionReachBonus(mode))
+  const nearby=questYardAction(quest,p,mode)
+  // At the post the camera is above the target. On touch the button itself
+  // selects it, and nearFinalLantern still checks the floor, feet and reach.
+  if(nearby==='returnLantern' && mode==='touch')return nearby
+  const item=aimedYardAction(nearby,p,aim,reach)
   return item ?? (carriesBlower(p.broom) ? broomTarget(p.broom,p.x,p.z,p.grounded,p.y) : null)
 }
 

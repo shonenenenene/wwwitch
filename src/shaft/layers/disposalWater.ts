@@ -98,7 +98,7 @@ const steel = `
       c+=vec3(.54,.74,1.)*(pin*(.51+flash*3.)+flash*(.26+spark*6.));
     }
     c+=smoothstep(.74,.97,tint.r)*vec3(.73,.19,.037)+smoothstep(.82,.99,tint.b)*vec3(.51,.68,.79);
-    float density=pow(max(0.,d-18.)*.0083,1.62)+smoothstep(43.,180.,-dir.y)*1.32;
+    float density=pow(max(0.,d-18.)*.00345,1.38)+smoothstep(43.,180.,-dir.y)*1.32;
     c=mix(c,millSky(dir.y/max(d,.01)),1.-exp(-density));
     #endif
     gl_FragColor=vec4(c,1.);
@@ -200,7 +200,7 @@ export function disposalWater(pins:number[]=[]){
         vec4 p=modelViewMatrix*vec4(position,1.);
         gl_Position=projectionMatrix*p;
         float d=length(p.xyz);
-        strength=(.62+.28*sin(position.x*1.27)+surge(-position.z))*(1.-smoothstep(72.,246.,d));
+        strength=(.62+.28*sin(position.x*1.27)+surge(-position.z))*(1.-smoothstep(96.,548.,d));
         gl_PointSize=clamp(screen*.71/max(d,1.),2.1,10.);
       }`,
     fragmentShader:`

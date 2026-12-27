@@ -66,7 +66,7 @@ export function makeSky(lighting: ReturnType<typeof lightingUniforms>) {
         float glow = exp(-d*d*4.);
         float night = max(0., 1.-climate.x-climate.y-climate.z);
         float above = smoothstep(-.55,.7,dir.y);
-        vec3 daylight = dawnStormSky(dir,clouds,d,glow);
+        vec3 daylight = climate.z>0.?dawnStormSky(dir,clouds,d,glow):vec3(0.);
         vec3 sky = climate.x * gardenHorizon(dir,horizonGlow)
           + climate.y * mix(vec3(.026,.139,.21),vec3(.41,.78,.96),above*above)
           + climate.z * daylight

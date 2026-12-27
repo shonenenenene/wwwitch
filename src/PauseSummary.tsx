@@ -4,14 +4,15 @@ import {type ReactNode,useLayoutEffect,useRef,useState} from 'react'
 import {pick,useLanguage} from './i18n'
 import ui from './GameplayHUD.module.css'
 
-type HudPreference={audio?:ReactNode;controls:()=>void;showHud:boolean; onSetHud:(show:boolean)=>void}
+type HudPreference={persistent:boolean;audio?:ReactNode;controls:()=>void;showHud:boolean; onSetHud:(show:boolean)=>void}
 type SettingsProps=HudPreference & {onReset:()=>void;onBack:()=>void}
 type Props=HudPreference & {
   location:string; goal:string; task:string; touch:boolean; touring:boolean
+  recovering:boolean
   resume:()=>void; restart:()=>void; home:()=>void; dossier:()=>void; onReset:()=>void
 }
 
-export function SettingsPanel({audio,controls,showHud,onSetHud,onReset,onBack}:SettingsProps){
+export function SettingsPanel({persistent,audio,controls,showHud,onSetHud,onReset,onBack}:SettingsProps){
   const language=useLanguage()
   const t=(ru:string,en:string)=>pick(language,ru,en)
   const [confirming,setConfirming]=useState(false)
@@ -51,6 +52,11 @@ export function SettingsPanel({audio,controls,showHud,onSetHud,onReset,onBack}:S
       </label>
       <div className={ui.saves}>
         <h2>{t('Прогресс игры','Game progress')}</h2>
+        {!confirming && <p className={ui.saveInfo}>{persistent ?
+          t('Игра сохраняется в этом браузере. Продолжить можно с последней контрольной точки.',
+            'Progress is saved in this browser. You can continue from the last checkpoint.') :
+          t('Хранилище недоступно. Прогресс останется только до перезагрузки вкладки.',
+            'Storage is unavailable. Progress lasts until you reload this tab.')}</p>}
         {confirming ? <div className={ui.resetConfirm} role="group" aria-labelledby="reset-explanation">
           <p id="reset-explanation">{t('Текущее прохождение будет сброшено. Следующая игра начнётся с высадки. Язык и настройки интерфейса сохранятся.','The current run will be cleared. The next game starts with deployment. Language and display preferences will be kept.')}</p>
           <div className={ui.links}>
@@ -62,10 +68,16 @@ export function SettingsPanel({audio,controls,showHud,onSetHud,onReset,onBack}:S
   </section>
 }
 
-export function PauseSummary({audio,location,goal,task,touch,touring,showHud,onSetHud,resume,restart,home,dossier,controls,onReset}:Props){
+export function PauseSummary({persistent,recovering,audio,location,goal,task,touch,touring,showHud,onSetHud,resume,restart,home,dossier,controls,onReset}:Props){
   const language=useLanguage()
   const t=(ru:string,en:string)=>pick(language,ru,en)
   const [settings,setSettings]=useState(false)
+  const [restarting,setRestarting]=useState(false)
+  const restartButton=useRef<HTMLButtonElement>(null)
+  function cancelRestart(){
+    setRestarting(false)
+    requestAnimationFrame(()=>restartButton.current?.focus({preventScroll:true}))
+  }
   const settingsButton=useRef<HTMLButtonElement>(null)
   const restoreFocus=useRef(false)
   useLayoutEffect(()=>{
@@ -73,7 +85,7 @@ export function PauseSummary({audio,location,goal,task,touch,touring,showHud,onS
   },[settings])
   const closeSettings=()=>{restoreFocus.current=true;setSettings(false)}
 
-  if(settings)return <SettingsPanel audio={audio} controls={controls} showHud={showHud} onSetHud={onSetHud} onReset={onReset} onBack={closeSettings}/>
+  if(settings)return <SettingsPanel persistent={persistent} audio={audio} controls={controls} showHud={showHud} onSetHud={onSetHud} onReset={onReset} onBack={closeSettings}/>
 
   return <section className={ui.dashboard} aria-labelledby="pause-heading">
     <header className={ui.pauseHeader}>
@@ -97,15 +109,21 @@ export function PauseSummary({audio,location,goal,task,touch,touring,showHud,onS
         <span>{t('Карточка инженера сектора','Sector Engineer Card')} <span aria-hidden="true">↗</span></span>
       </button>
     </div>
-    <div className={ui.session}>
-      <button type="button" className={ui.primary} onClick={resume}>
-        <span aria-hidden="true">▷</span> {t('Продолжить','Resume')}
-        {!touch && <kbd>Esc</kbd>}
+    {restarting ? <div className={ui.session} role="group" aria-labelledby="restart-warning"
+      onKeyDown={e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();cancelRestart()}}}>
+      <span id="restart-warning">{t('Начать заново? Сохранённое прохождение будет заменено.',
+        'Start over? This will replace your saved game.')}</span>
+      <button type="button" className={ui.primary} autoFocus onClick={cancelRestart}>{t('Отмена','Cancel')}</button>
+      <button type="button" onClick={restart} disabled={recovering}>{t('Да, начать заново','Yes, start over')}</button>
+    </div> : <div className={ui.session}>
+      <button type="button" className={ui.primary} onClick={resume} disabled={recovering}>
+        <span aria-hidden="true">▷</span> {recovering ? t('Восстановление графики','Restoring graphics') : t('Продолжить','Resume')}
+        {!touch && !recovering && <kbd>Esc</kbd>}
       </button>
       <button type="button" onClick={controls}>{t('Управление','Controls')}</button>
       <button type="button" ref={settingsButton} onClick={()=>setSettings(true)}>{t('Настройки','Settings')}</button>
-      <button type="button" onClick={restart}>{t('Начать заново','Start over')}</button>
+      <button type="button" ref={restartButton} onClick={()=>setRestarting(true)} disabled={recovering}>{t('Начать заново','Start over')}</button>
       <button type="button" onClick={home}>{t('В меню','Main menu')}</button>
-    </div>
+    </div>}
   </section>
 }

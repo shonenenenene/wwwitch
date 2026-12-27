@@ -17,20 +17,11 @@ function panel(batch:Batch,a:XYZ,b:XYZ,c:XYZ,d:XYZ,tint:number,tile=12){
   batch.quad(a,b,c,d,tint,(span(a,b)+span(c,d))/(2*tile),(span(a,d)+span(b,c))/(2*tile))
 }
 
-// Every mouth, even the playable one, uses the same seven accelerating
-// ribbons and the same spray budget. Outer jets clear the flange before
-// spreading, leaving the space above the main current open.
-const ribbons = [
-  [0,-5.7,8,-3,0], [0,-3.3,12,-1,0], [0,-1.2,12.5,0,0],
-  [-4.65,.4,3.8,2,-.069], [4.65,.4,3.8,2,.069],
-  [-4.05,2,2.1,0,-.12], [4.05,2,2.1,0,.12],
-] as const
-export const dawnDamSpills: Cascade[] = outlets.flatMap(outlet=>
-  ribbons.map(([x,offset,width,reach,dx])=>({
-    x:outlet+x,y:datum+offset,z:-lip+.1,width,dx,dz:-1,
-    reach:waterfall.impact-lip+reach,bottom:waterLevel-.9,sprayCount:48,
-  })),
-)
+// One connected parabolic jet in each mouth, shared with the spray emitters.
+export const dawnDamSpills: Cascade[] = outlets.map(x=>({
+  x,y:datum-2.95,z:-lip+.12,width:12.35,dx:0,dz:-1,
+  reach:waterfall.impact-lip+.12,bottom:waterLevel-3,sprayCount:336,
+}))
 
 function rib(x:number){
   const u=Math.abs(x)

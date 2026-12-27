@@ -1,4 +1,4 @@
-import { AdditiveBlending, BufferGeometry, Float32BufferAttribute, LineBasicMaterial, LineSegments } from 'three'
+import { AdditiveBlending, BufferGeometry, Float32BufferAttribute, LineBasicMaterial, LineSegments, Points, ShaderMaterial } from 'three'
 import { drain, routeAt } from './route.ts'
 import type { Weather } from './journey.ts'
 import type { XYZ } from './batch.ts'
@@ -26,12 +26,51 @@ export function createShaftBolt(){
   const material=new LineBasicMaterial({transparent:true,vertexColors:true,
     blending:AdditiveBlending,depthWrite:false,toneMapped:false})
   const mesh=new LineSegments(geometry,material)
+  // A depth-tested corona around the two close strikes above the second ramp.
+  // Sampling each branch in local space keeps the glow on the bolt as it moves.
+  const centres:number[]=[],power:number[]=[]
+  for(let i=0;i<vertices.length;i+=6){
+    const length=Math.hypot(vertices[i]-vertices[i+3],vertices[i+1]-vertices[i+4],vertices[i+2]-vertices[i+5])
+    const count=Math.ceil(length*19)
+    for(let j=0;j<count;j++){
+      const t=j/count
+      for(let k=i;k<i+3;k++)centres.push(vertices[k]+t*(vertices[k+3]-vertices[k]))
+      power.push(colors[i+2]+t*(colors[i+5]-colors[i+2]))
+    }
+  }
+  const glow=new BufferGeometry()
+  glow.setAttribute('position',new Float32BufferAttribute(centres,3))
+  glow.setAttribute('power',new Float32BufferAttribute(power,1))
+  const halo=new Points(glow,new ShaderMaterial({
+    uniforms:{strength:{value:0},height:{value:0}},
+    transparent:true,depthWrite:false,blending:AdditiveBlending,
+    vertexShader:`
+      attribute float power;
+      varying float intensity;
+      uniform float height;
+      void main(){
+        vec4 p=modelViewMatrix*vec4(position,1.);
+        gl_Position=projectionMatrix*p;
+        gl_PointSize=clamp(height*projectionMatrix[1][1]*2.6/max(1.,-p.z),4.,115.);
+        intensity=power;
+      }`,
+    fragmentShader:`
+      uniform float strength;
+      varying float intensity;
+      void main(){
+        vec2 uv=gl_PointCoord-.5;
+        float r=dot(uv,uv);
+        float light=.035*exp(-23.*r)+.19*exp(-255.*r);
+        gl_FragColor=vec4(.45,.69,1.,light*intensity*strength);
+      }`,
+  }))
+  mesh.add(halo)
   mesh.visible=false
   mesh.name='StormInOpenSpan'
   let active:number|undefined
   // Нижний конец растворяется в небе за опорами. Стены
   // перекрывают разряд обычным буфером глубины, он не рисуется поверх игры.
-  function update(w:Weather) {
+  function update(w:Weather,height=600) {
     mesh.visible = w.bolt>.055 && !!w.storm && w.s<drain-30
     if(!mesh.visible || !w.storm)return
     if(active!==w.storm.id){
@@ -46,6 +85,9 @@ export function createShaftBolt(){
         mesh.scale.set(w.storm.bearing<0 ? -3.2 : 3.2,2.62+Math.abs(w.storm.bearing)*4,2.5)
       }
     }
+    halo.visible=active===-714 || active===-715
+    halo.material.uniforms.strength.value=w.bolt
+    halo.material.uniforms.height.value=height
     material.opacity=Math.min(.91,w.bolt)
   }
   return {mesh,update}

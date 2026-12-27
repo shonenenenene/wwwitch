@@ -38,28 +38,21 @@ function stairway({stone,metal}:Pick<Kit,'stone'|'metal'>){
   // Submerged foundation ties the first tread into the spill basin.
   const bottom=routeAt(exit),landing=routeAt(stairTop)
   stone.box(0,bottom.y-48.02,-(stairTop+exit)/2,bottom.width,96,stairTop-exit,steel)
-  // Extend the stair supports into the dark water beneath the landing.
-  for(const s of [874,880]){
-    const {width,y}=routeAt(s)
-    stone.box(0,y-.26,-s,width,.45,.72,0x596568)
-    for(const side of sides){
-      const x=side*(width*.5-.48)
-      stone.box(x,y-48,-s,.52,95.7,.67,0x424e52)
-      metal.beam([x,y-3.8,-s],[x*.48,y-.34,-s],.12,steel)
-    }
-  }
   const approach=(s:number,side:number,h:number):XYZ=>{
     const floor=routeAt(s)
-    return [side*(floor.width*.5-.08),floor.y+h,-s]
+    return [side*(floor.width*.5-.08),floor.y+h-.11,-s]
   }
   for(let s=874;s<exit;s+=2){
     stone.quad(approach(s,-1,-.04),approach(s,1,-.04),
       approach(s+2,1,-.04),approach(s+2,-1,-.04),0x6d7773,2,.56)
     for(const side of sides){
+      const a=approach(s,side,-.04),b=approach(s+2,side,-.04)
+      stone.quad(a,b,[b[0],-55,b[2]],[a[0],-55,a[2]],steel)
       metal.beam(approach(s,side,-.06),approach(s,side,1.06),.076,steel)
       metal.beam(approach(s,side,1.06),approach(s+2,side,1.06),.07,steel)
     }
   }
+  stone.quad(approach(874,-1,-.04),approach(874,1,-.04),[6,-55,-874],[-6,-55,-874],steel)
   const steps=34
   const section=(i:number,side:number,h=0):XYZ=>{
     const s=exit+(stairTop-exit)*i/steps
@@ -72,7 +65,7 @@ function stairway({stone,metal}:Pick<Kit,'stone'|'metal'>){
     const c=section(i+1,1,-rise/2),d=section(i+1,-1,-rise/2)
     stone.quad(a,b,c,d,i%5===0?0x9ca49a:0xb4b3a5,2,.14)
     stone.quad(section(i,-1,-rise/2),section(i,1,-rise/2),b,a,steel,2,.12)
-    metal.beam(a,b,.021,i%6===0?paint:0x788385)
+    metal.beam(a,b,.024,i%5===0?0xfec076:0xb2cbc1)
     for(const side of sides){
       const edge:[XYZ,XYZ,XYZ,XYZ]=[section(i,side,rise/2),section(i+1,side,-rise/2),
         section(i+1,side,-5),section(i,side,-5)]
@@ -96,9 +89,9 @@ function deckMark(metal:Kit['metal'],s:number,offset:number,width:number,depth:n
   metal.quad(at(s-depth*.5,-1),at(s-depth*.5,1),at(s+depth*.5,1),at(s+depth*.5,-1),colour)
 }
 
-function promenade({stone,metal,white}:Kit){
+function promenade({metal,white}:Kit,tiles:Kit['stone']){
   // The repeated fragments lead from a shaded spillway into the open.
-  stairway({stone,metal})
+  stairway({stone:tiles,metal})
   for(const side of sides){
 
     // A slim service strip beside the pedestrian surface.
@@ -126,16 +119,17 @@ function promenade({stone,metal,white}:Kit){
   for(let i=-4;i<=4;i++)metal.box(i*2.27,-28.5,-995.8,.08,1.08,.08,steel)
 }
 
-export function skyline(kit:Kit,monuments=kit.stone){
+export function skyline(kit:Kit,monuments=kit.stone,tiles=kit.stone){
   const {stone,metal}=kit
-  promenade(kit)
-  aperture(kit,14,-2,1032,32,3.8,2.45)
-  aperture(kit,12,-2,1041,31.5,1.4,.74)
+  promenade(kit,tiles)
+  const centre=80
+  aperture(kit,centre,55,1160,91,9.4,6.6)
+  aperture(kit,centre-5,55,1182,89,3.6,1.8)
   for(const side of sides){
-    const x=14+side*16
-    stone.box(x,-59,-1032-side*3.49,5,69,6.85,lime)
-    stone.box(x,-26.1,-1032-side*3.49,5.75,1,7.05,steel)
-    metal.box(x,-25.5,-1032-side*3.49,5.81,.28,7.07,paint)
+    const x=centre+side*44
+    stone.box(x,-93,-1160-side*9.8,14,140,17.4,lime)
+    stone.box(x,-23,-1160-side*9.8,16,3,18.55,steel)
+    metal.box(x,-21.3,-1160-side*9.8,16.5,.84,18.6,paint)
   }
   // Four distinct civic silhouettes, with a continuous slice of dawn between them.
   // The actual stair, promenade and sun aperture stay part of the original route.

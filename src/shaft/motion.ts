@@ -1,7 +1,7 @@
 import { intake, propel, swimmingAt } from './swim.ts'
 import { parkedCart, rollCart } from './treeCart.ts'
 import { yardTree } from './repairYard.ts'
-import { basinHeight,drain,drainCenter,checkpoints, clamp, courtyardWalls, depthAt, end, finalLantern, heading, lift, liftPose, routeAt, smooth, streamStart } from './route.ts'
+import { inletAxis,basinHeight,drain,drainCenter,checkpointAt,checkpoints, clamp, courtyardWalls, depthAt, end, finalLantern, heading, lift, liftPose, routeAt, smooth, streamStart } from './route.ts'
 import { kitTable, landingEnd } from './liftLanding.ts'
 import { jumpLimit } from './home.ts'
 import { serviceFloorHeight, serviceMaxZ, slideOnFlight } from './serviceWalk.ts'
@@ -86,9 +86,8 @@ export function step(p: Player, input: Input, dt: number) {
       p.z=-drainCenter+radius*Math.cos(theta)
       p.y=basinHeight(radius)-.04-1.6*smooth(.57,1,u)
     }else{
-      const k=smooth(520,527,next)
-      p.x=0;p.z=-drainCenter-Math.max(0,next-drainCenter)*smooth(525,529,next)
-      p.y=-50.64+(routeAt(next).y+50.64)*k
+      const axis=inletAxis(next)
+      p.x=0;p.z=axis.z;p.y=axis.y-1.7
     }
     if(next===intake)p.intakeProgress=0
     return false
@@ -236,7 +235,7 @@ export function step(p: Player, input: Input, dt: number) {
     p.vy = 0
     p.grace = .09
     p.travel += Math.hypot(p.x - prevX, p.z - prevZ)
-    p.checkpoint = downstairs ? Math.max(1, checkpoints.findLastIndex(mark => s >= mark)) : 0
+    p.checkpoint = downstairs ? Math.max(1, checkpointAt(s)) : 0
   } else p.grace -= dt
 
   if (p.y < floor - 8) {

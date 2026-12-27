@@ -4,6 +4,7 @@ import {
   ShaderMaterial, UnsignedByteType, Vector4, type Material,
 } from 'three'
 import { poolSpills } from './layers/poolIntake'
+import { outfallJets } from './layers/outfall'
 import { dawnDamOutletSpacing, dawnDamSpills } from './layers/dawnDam'
 import { Reflector } from 'three/addons/objects/Reflector.js'
 import type { Weather } from './journey'
@@ -92,10 +93,12 @@ export function waterFeatures(_metal: Material, lighting?: WetLighting) {
   mirror.rotation.x = -Math.PI / 2
   mirror.renderOrder = 1
   const renderMirror = mirror.onBeforeRender
+  const viewport=new Vector4()
   mirror.onBeforeRender = function (renderer, scene, camera, geometry, material, group) {
     if (shaftBlack.value || camera.position.y <= mirror.position.y + .03) return
-    const width = Math.min(544, Math.ceil(renderer.domElement.width * .48))
-    const height = Math.min(448, Math.ceil(renderer.domElement.height * .48))
+    renderer.getCurrentViewport(viewport)
+    const width = Math.min(544, Math.ceil(viewport.z * .48))
+    const height = Math.min(448, Math.ceil(viewport.w * .48))
     target.setSize(width, height)
     const wasVisible = lens.mesh.visible
     lens.mesh.visible = false
@@ -113,7 +116,8 @@ export function waterFeatures(_metal: Material, lighting?: WetLighting) {
   basin.renderOrder = 1
   drainGroup.add(basin)
 
-  function addFalls(parent: Group, flows: Cascade[]) {
+  function addFalls(flows: Cascade[]) {
+    const scuppers=new Group()
     const mesh = new Mesh(cascadeGeometry(flows), new ShaderMaterial({
       ...sheet, uniforms: { ...common },
       vertexShader: surfaceVertex, fragmentShader: curtainFragment,
@@ -122,15 +126,15 @@ export function waterFeatures(_metal: Material, lighting?: WetLighting) {
     const spray = makeSpray(flows, seconds, flash)
     // Fine droplets at a scupper, not an opaque bank of mist over the throat.
     spray.material.uniforms.scale.value = .16
-    parent.add(mesh, spray)
-    return spray
+    scuppers.add(mesh, spray)
+    drainGroup.add(scuppers)
+    return scuppers
   }
-  const falls: Cascade[] = [...poolSpills]
-
-  const spray = addFalls(drainGroup, falls)
+  const scuppers = addFalls(poolSpills)
   const outflow=new Group()
   outflow.name='dawn-outflow'
-  const impact=addFalls(outflow,dawnDamSpills)
+  const impact=makeSpray(dawnDamSpills,seconds,flash)
+  outflow.add(outfallJets(seconds),impact)
   impact.material.uniforms.scale.value=1.38
   mirrorMat.uniforms.impactZ={value:-waterfall.impact}
   mirrorMat.uniforms.impactSpacing={value:dawnDamOutletSpacing}
@@ -144,13 +148,14 @@ export function waterFeatures(_metal: Material, lighting?: WetLighting) {
     },
     update(t: number, height: number, reduced: boolean, w: Weather, cut: boolean) {
       const { s } = w
-      wetAdapt.value = s<streamStart || s>625 ? 1 : .34+.66*smooth(streamStart,drain+10,s)
+      wetAdapt.value = s<streamStart || s>625 ? 1 : .36*smooth(streamStart,streamStart+9,s)+.64*smooth(streamStart,drain+10,s)
       seconds.value = t
       // До кромки никакого света из самой воды: только светочи и гроза.
       shaftBlack.value = Number(s < streamStart && s > 348)
-      spray.visible = !shaftBlack.value
       flash.value = w.flash
-      drainGroup.visible = s > 348 && s < 625
+      drainGroup.visible = s > streamStart-12 && s < 548
+      basin.visible = s>=streamStart && s<540
+      scuppers.visible = basin.visible
       outflow.visible=s>792 && s<=waterfall.lip+230
       impact.visible=!reduced
       flood.value = Number(drainGroup.visible)

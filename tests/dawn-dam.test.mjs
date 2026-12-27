@@ -45,10 +45,10 @@ test('five widely spaced metal mouths share the same clear bore and rim, and the
   }
 })
 test('every mouth uses identical flow geometry, trajectory and spray, starting inside the steel bore',()=>{
-  assert.equal(dawnDamSpills.length,35)
+  assert.equal(dawnDamSpills.length,5)
   const at=centre=>dawnDamSpills.filter(f=>Math.abs(f.x-centre)<10).map(f=>({...f,x:f.x-centre}))
   const reference=at(0)
-  assert.equal(reference.length,7)
+  assert.equal(reference.length,1)
   const axisY=routeAt(lip).y+1.7
   for(const c of centres){
     const flows=at(c)

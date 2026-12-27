@@ -12,6 +12,7 @@ type Props = {
   instruments?: RefObject<HTMLDivElement | null>
   stage: SceneStage | 'failed'
   found: boolean
+  savedPlace?: string | null
   resume: () => void
   deploy: () => void
 }
@@ -65,6 +66,9 @@ function LoadingStatus({ stage }: { stage: Exclude<Props['stage'],'ready'> }) {
   const t = (ru:string, en:string) => pick(language,ru,en)
   if (stage === 'failed') return <div className={boot.status} role="status">
     <span>{t('3D-сцена недоступна','3D scene unavailable')}</span>
+    <button className={boot.retry} type="button" onClick={()=>window.location.reload()}>
+      {t('Повторить','Retry')} ↻
+    </button>
   </div>
   const steps = {
     module: t('Загрузка системы','Loading system'),
@@ -78,22 +82,23 @@ function LoadingStatus({ stage }: { stage: Exclude<Props['stage'],'ready'> }) {
   </div>
 }
 
-export function Start({ stage, found, resume, deploy, tracker, instruments }: Props) {
+export function Start({ stage, found, savedPlace, resume, deploy, tracker, instruments }: Props) {
   const language = useLanguage()
   const t = (ru:string, en:string) => pick(language,ru,en)
   const status = found ? t('Обнаружены признаки жизни','Life signs detected') : t('Поиск сигнала','Searching for signal')
 
   const ready = stage === 'ready'
+  const action=savedPlace?t('Продолжить','Continue'):t('Высадка','Deploy')
   return <>
     <div ref={tracker} className={ui.targets} data-found={found} data-live={ready}>
       {ready && <div className={ui.sight} data-life-tracker="">
         <svg viewBox="0 0 100 100" fill="none" stroke="currentColor" aria-hidden="true">
           <path vectorEffect="non-scaling-stroke" d="M1 15V1h14M85 1h14v14M99 85v14H85M15 99H1V85"/>
         </svg>
-        <button type="button" className={ui.land} aria-label={t('Высадка','Deploy')} aria-describedby="scan-state" onClick={deploy}>
+        <button type="button" className={ui.land} aria-label={action} aria-describedby="scan-state" onClick={deploy}>
           <span className={ui.tag}>
-            <small id="scan-state" data-life-lock={found ? '' : undefined}>{status}</small>
-            <span>{t('Высадка','Deploy')}</span>
+            <small id="scan-state" data-life-lock={found ? '' : undefined}>{savedPlace??status}</small>
+            <span>{action}</span>
           </span>
         </button>
       </div>}

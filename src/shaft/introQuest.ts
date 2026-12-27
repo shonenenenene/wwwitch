@@ -11,6 +11,7 @@ import { restoreTravelSeconds } from './gridTimeline.ts'
 export { restoreTravelSeconds } from './gridTimeline.ts'
 
 type Phase = 'life' | 'search' | 'fault' | 'diagnosing' | 'relay' | 'restoring' | 'powered' | 'read'
+export type SavedPhase=Exclude<Phase,'diagnosing'|'restoring'>
 type Goal = Exclude<Phase,'diagnosing'> | 'restored'
 type Position = { x: number; y: number; z: number }
 export const diagnosisSeconds = 6.8
@@ -119,9 +120,18 @@ export function createIntroQuest(){
       return true
     },
     skipCaption(id?:number){return lines.skip(id)},
-    reset(initial:'life'|'search'|'powered'|'read'='life'){
+    // Persist the outcome of an activated switch, never a camera or a caption queue.
+    get savedPhase():SavedPhase{
+      if(phase==='diagnosing')return 'relay'
+      if(phase==='restoring')return 'powered'
+      if(treeExitLocked())return 'search'
+      return phase
+    },
+    get greeted(){return greeted},
+    reset(initial:SavedPhase='life',observed?:{treeSeen:boolean;greeted:boolean}){
       phase=initial;lamp=initial==='powered'||initial==='read';lines.clear()
-      stageLeft=lanternElapsed=0;restoreCue=treeSeen=greeted=feederQueued=false
+      stageLeft=lanternElapsed=heardRadio=0;restoreCue=feederQueued=false
+      treeSeen=observed?.treeSeen??false;greeted=observed?.greeted??false
     },
     frame(p:Position,dt:number){
       const before=phase,goal=goalId(),id=lines.current?.id,queued=lines.count

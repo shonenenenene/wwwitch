@@ -254,7 +254,9 @@ export class Soundscape {
   }
 
   private init() {
-    const ctx = this.ctx = new AudioContext()
+    const Context = globalThis.AudioContext ?? (globalThis as {webkitAudioContext?: typeof AudioContext}).webkitAudioContext
+    if (!Context) return
+    const ctx = this.ctx = new Context()
     void fetch(gridArcUrl).then(response=>{
       if(!response.ok)throw new Error('Electric arc recording unavailable')
       return response.arrayBuffer()
@@ -498,13 +500,16 @@ export class Soundscape {
   toggle(enabled: boolean, record?: VinylRecord | null) {
     if(!enabled)this.blower(false)
     const cold = !this.ctx
-    if (enabled && cold) this.init()
+    if (enabled && cold) {
+      // A refused context or a partial audio backend must never block deployment.
+      try { this.init() } catch { this.close(); return false }
+    }
     const { ctx, master } = this
-    if (!ctx || !master) return
+    if (!ctx || !master) return false
     const changed = this.playing !== enabled
     this.playing = enabled
     if (enabled) {
-      if (changed || (ctx.state === 'suspended' && record !== undefined)) void ctx.resume()
+      if (changed || (ctx.state !== 'running' && record !== undefined)) void ctx.resume()?.catch(()=>{})
       // На телефоне запуск медиа должен попасть в сам клик, а не в следующий кадр.
       if (record !== undefined) this.yard?.setRecord(record)
     } else if (changed) {
@@ -517,6 +522,7 @@ export class Soundscape {
     }
     // Клик и следующий эффект интерфейса не должны повторно запускать фейд.
     if (changed) master.gain.setTargetAtTime(enabled ? .27 : 0, ctx.currentTime, enabled && !cold ? .026 : .085)
+    return this.playing
   }
 
   // Короткий шум брызг проходит через тот же фильтр глубины, что и музыка.
@@ -580,7 +586,7 @@ export class Soundscape {
     this.lanternMusic?.close()
     this.darkZone?.close()
     this.darkZone = undefined
-    if (this.ctx) void this.ctx.close()
+    if (this.ctx) void this.ctx.close()?.catch(()=>{})
     this.ctx = undefined
     this.master = undefined
     this.outdoor = undefined

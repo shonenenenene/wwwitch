@@ -1,5 +1,17 @@
 export const displayName = 'skate witches'
 
+export const lead = 'Fullstack-разработчик с фокусом на фронтенде. Около четырёх лет коммерческого опыта.'
+export const place = 'Санкт-Петербург · Удалённо или гибрид · Английский B2'
+export const education = 'Психология · Университет при МПА ЕврАзЭС, 2024'
+export const tools = [
+  'TypeScript, JavaScript, React, Next.js, Redux, Zustand, TanStack Query, React Hook Form, Three.js, GSAP, SCSS, Vite.',
+  'Node.js, REST, GraphQL, PostgreSQL, Docker, CI/CD, Linux, Nginx.',
+]
+export const samples = [
+  ['Локобаскет', 'Lokobasket', 'https://lokobasket.com/'],
+  ['Донской ломбард', 'Donskoy Lombard', 'https://donskoylombard.ru/'],
+]
+
 export const records = [
   {
     period: '2022 — 2025',

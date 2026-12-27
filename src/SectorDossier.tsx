@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { displayName, jobs, links, records } from './profile'
+import { displayName, education, jobs, lead, links, place, records, samples, tools } from './profile'
 import { pick, useLanguage } from './i18n'
 import s from './SectorDossier.module.css'
 
@@ -17,11 +17,18 @@ const sections = ['overview','experience','tools','education','projects'] as con
 type SectionId = typeof sections[number]
 
 function Resume() {
+  const language = useLanguage()
   return <article className={s.document} data-optic-enter="" lang="ru" aria-labelledby="dossier-name">
     <section data-dossier-section="overview">
       <h3 id="dossier-name" className={s.name}>{displayName}</h3>
-      <p className={s.lead}>Fullstack-разработчик с фокусом на фронтенде. Около четырёх лет коммерческого опыта.</p>
-      <p>Санкт-Петербург · Удалённо или гибрид · Английский B2</p>
+      <p className={s.lead}>{lead}</p>
+      <p>{place}</p>
+      <div className={s.exports} lang={language}>
+        <a href={pick(language,'/resume/','/resume/en/')} target="_blank" rel="noopener">
+          {pick(language,'Резюме без 3D','Lightweight résumé')} ↗
+        </a>
+        <a href={`/resume-${language}.pdf`} download>{pick(language,'Скачать PDF','Download PDF')} ↓</a>
+      </div>
     </section>
     <section data-dossier-section="experience">
       <h3>Опыт работы</h3>
@@ -29,18 +36,18 @@ function Resume() {
         <small>{date}</small>
         <h4>{company} · {job}</h4>
         <p>{text}</p>
-        {company === 'Sebbia' && <p className={s.projects}><a href="https://lokobasket.com/" target="_blank" rel="noreferrer">Локобаскет ↗</a>
-          {'　'}<a href="https://donskoylombard.ru/" target="_blank" rel="noreferrer">Донской ломбард ↗</a></p>}
+        {company === 'Sebbia' && <p className={s.projects}>
+          {samples.map(([name,,url]) => <a key={url} href={url} target="_blank" rel="noreferrer">{name} ↗</a>)}
+        </p>}
       </div>)}
     </section>
     <section data-dossier-section="tools">
       <h3>Инструменты</h3>
-      <p>TypeScript, JavaScript, React, Next.js, Redux, Zustand, TanStack Query, React Hook Form, Three.js, GSAP, SCSS, Vite.</p>
-      <p>Node.js, REST, GraphQL, PostgreSQL, Docker, CI/CD, Linux, Nginx.</p>
+      {tools.map(group => <p key={group}>{group}</p>)}
     </section>
     <section data-dossier-section="education">
       <h3>Образование</h3>
-      <p>Психология · Университет при МПА ЕврАзЭС, 2024</p>
+      <p>{education}</p>
     </section>
     <section data-dossier-section="projects">
       <h3>Избранные задачи</h3>

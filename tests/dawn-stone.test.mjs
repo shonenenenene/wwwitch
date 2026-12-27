@@ -8,12 +8,12 @@ import { exit,end,routeAt } from '../src/shaft/route.ts'
 test('Каменные здания крупнее и разнесены; маршруту остаётся просвет',()=>{
   const results=[]
   for(const layout of dawnLandmarkLayout){
-    assert.ok(layout.scale>=1.6)
+    assert.ok(layout.scale>=6.5)
     const b=new Batch(),g=new Group(),mat=new MeshBasicMaterial({side:DoubleSide})
     dawnLandmarks(b,layout.name)
     b.attach(g,mat);g.updateMatrixWorld(true)
     const box=new Box3().setFromObject(g)
-    assert.ok(box.getSize(new Vector3()).y>48)
+    assert.ok(box.getSize(new Vector3()).y>350)
     results.push(box)
     const look=(s,k)=>{const a=routeAt(s);return new Vector3(a.x+k*a.width/2,a.y+1.6,-s)}
     for(let s=exit;s<end;s+=2)for(const k of [-.8,0,.8]){

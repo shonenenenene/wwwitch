@@ -6,7 +6,7 @@ import { randomSequence } from './random'
 import type { Weather } from './journey'
 import type { Cascade } from './water'
 import { noise } from './waterShaders'
-import { smooth, waterLevel } from './route'
+import { smooth, waterfall, waterLevel } from './route'
 
 type Scalar = { value: number }
 
@@ -200,7 +200,7 @@ export function waterLens() {
       const d = w.depth / (w.s < 600 ? 2.2 : .94)
       u.seconds.value = t
       u.depth.value = d
-      u.immersion.value = 1 - smooth(.42, 1.48, Math.abs(d))
+      u.immersion.value = (1 - smooth(.42, 1.48, Math.abs(d))) * (w.s>=waterfall.pool?smooth(-.23, .04, d):1)
       u.film.value = (1 - smooth(.1, 2.8, t-lastWet)) * (1 - w.water)
       u.churn.value = w.spray * (.19 + .81 * smooth(510, 521, w.s))
       mesh.visible = !reduced && Math.max(u.immersion.value, u.film.value, u.churn.value) > .005

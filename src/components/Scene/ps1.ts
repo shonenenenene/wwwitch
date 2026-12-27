@@ -217,10 +217,16 @@ const atmosphere = `
     float deep = smoothstep(0.,48.,-p.y-36.);
     vec3 rgb = gl_FragColor.rgb;
     float signal = smoothstep(.91,1.,max(rgb.r,rgb.b));
+    float sunPatch=shade;
+    #ifdef DAWN_MASS
+      // Cloud shadows hundreds of metres across on the dam and surrounding roofs.
+      vec2 canopy=(p.xz-p.y*vec2(.59,-1.85))*.0016+seconds*vec2(.0016,-.00032);
+      sunPatch=.09+.61*smoothstep(.23,.75,texture2D(overcast,canopy).g);
+    #endif
     vec3 tint = garden * mix(vec3(.58,.65,.58),vec3(1.23,1.24,1.06), lit*patio+.27*(1.-patio))
               + night * vec3(.51,.542,.55) * (1. - shade*.58 + flash*1.55)
               + wet * vec3(.21,.56,.72) * (.44+.4*pool+.4*(1.-deep))
-              + day * mix(vec3(.69,.77,.82), vec3(1.21,1.19,1.08), shade);
+              + day * mix(vec3(.69,.77,.82), vec3(1.21,1.19,1.08), sunPatch);
     vec3 shaded = rgb * mix(tint, vec3(1.), signal*.9);
     // У подножия стен свет гаснет. У воды по ним идут слабые блики.
     float ao = clamp((p.y+.2)*.7,.0,1.);
@@ -243,7 +249,7 @@ const atmosphere = `
     shaded *= 1. - darkness * (1.-.78*flash);
     shaded *= 1. - night*opening*.57*smoothstep(22.,88.,dist);
     float altitude=smoothstep(-34.,6.,cameraPosition.y)*smoothstep(790.,819.,-cameraPosition.z);
-    float haze = max(dist - 3., 0.) * (night*mix(.029,.023,opening) + wet*.018 + day*.0105)
+    float haze = max(dist - 3., 0.) * (night*mix(.029,.023,opening) + wet*.018 + day*.0035)
                + depth * (.036+.056*day)*(1.-.78*altitude);
     if (garden > 0.) {
       haze += garden * gardenDensity(p,dir,dist);
@@ -263,18 +269,27 @@ const atmosphere = `
     // Из полутьмы выступают только верхние плоскости близких опор.
     float rib = smoothstep(2.,11.,p.y-cameraPosition.y)*(1.-smoothstep(8.,45.,dist));
     shaded += rgb*night*tunnel*rib*vec3(.039,.061,.084);
+    if(day>.0){
+      // Water vapour hangs at the feet of the towers, with a second bank
+      // crossing the upper floors. Keep the aperture clear at eye height.
+      float air=texture2D(overcast,vec2(p.x*.0018,p.y*.006+p.z*.001)+vec2(.004*seconds,0.)).r;
+      float elevation=p.y+82.*(air-.48);
+      float foot=(1.-smoothstep(-40.,35.,elevation))*smoothstep(46.,260.,dist);
+      float high=smoothstep(72.,360.,elevation);
+      haze+=day*(.59*foot+1.4*high);
+    }
     float f = 1.-exp(-pow(haze,1.54));
     f = mix(f, f*.44, wet*(1.-smoothstep(20.,59.,dist)));
     float top = smoothstep(-.55,.7,dir.y);
     vec3 mist = garden * gardenHorizon(dir,glow)
               + night * (1.-.31*smoothstep(34.,56.,-cameraPosition.z)) * mix(vec3(.026,.034,.047) + vec3(.19,.21,.23)*glow + flash*.56, shaftHorizon(dir,glow), opening)
               + wet * mix(vec3(.026,.139,.21),vec3(.41,.78,.96),top*top)
-              + day * mix(vec3(.62,.711,.74),vec3(.88,.855,.78),min(1.,glow+.16));
+              + day * mix(vec3(.48,.59,.674),vec3(.91,.873,.766),min(1.,glow+.43-.38*dir.y));
     // Лучи под единым углом на ближнем и дальнем планах.
     float axis = (dir.x - .6*dir.y)/(abs(dir.z)+.32);
     float shafts = .48 + .26*sin(axis*78.+sin(axis*36.)) + .08*cos(axis*270.) + .18*sin(axis*21.);
     float base = smoothstep(.1,.77,dir.y);
-    vec3 veil = glow*(.052+.148*shafts)*vec3(1.,.89,.59)*day
+    vec3 veil = glow*(.037+.109*shafts)*vec3(1.,.89,.59)*day
               + vec3(.28,.77,1.)*wet*shafts*(.14*base+.03);
     vec3 ambient = mix(shaded, mist, f) + veil*smoothstep(.8,13.,dist);
     // Below the outfall the drowned footings disappear before their lower ends.

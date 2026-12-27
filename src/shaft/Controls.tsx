@@ -56,6 +56,7 @@ function SwimButtons({input}: {input: Input}) {
   // Кнопка-переключатель оставляет свободным второй палец для обзора.
   const language=useLanguage()
   const [boost, setBoost] = useState(false)
+  const release=(direction:number)=>{if(input.vertical===direction)input.vertical=0}
   useEffect(() => () => {
     input.waterBoost = false
     input.vertical = 0
@@ -69,7 +70,8 @@ function SwimButtons({input}: {input: Input}) {
           ev.currentTarget.setPointerCapture(ev.pointerId)
           input.vertical = direction
         }}
-        onLostPointerCapture={() => { if (input.vertical === direction) input.vertical = 0 }}>
+        onPointerUp={()=>release(direction)} onPointerCancel={()=>release(direction)}
+        onLostPointerCapture={()=>release(direction)}>
         {direction > 0 ? '↑' : '↓'}
       </button>
     )}
@@ -92,6 +94,9 @@ function SwimButtons({input}: {input: Input}) {
 
 function ViewSurface({turnView,lockMouse,onTap,onTapStart}:{turnView:(dx:number,dy:number,factor:number)=>void;lockMouse?:()=>void;onTap?:(primary:boolean)=>void;onTapStart?:()=>void}) {
   const view=useRef({id:-1,x:0,y:0,travel:0})
+  function release(ev:PointerEvent<HTMLDivElement>){
+    if(view.current.id===ev.pointerId)view.current.id=-1
+  }
   return <div className={s.look} data-view-surface="" onPointerDown={ev=>{
     if((document.pointerLockElement && ev.pointerType==='mouse') || (!onTap&&ev.button!==0) || view.current.id!==-1)return
     ev.currentTarget.setPointerCapture(ev.pointerId)
@@ -106,8 +111,12 @@ function ViewSurface({turnView,lockMouse,onTap,onTapStart}:{turnView:(dx:number,
     v.travel+=Math.hypot(dx,dy)
     turnView(dx,dy,.005)
     v.x=ev.clientX; v.y=ev.clientY
-  }} onPointerUp={ev=>{if(view.current.id===ev.pointerId && view.current.travel<7)onTap?.(ev.button===0)}}
-  onContextMenu={onTap?ev=>ev.preventDefault():undefined} onLostPointerCapture={ev=>{if(view.current.id===ev.pointerId)view.current.id=-1}}/>
+  }} onPointerUp={ev=>{
+    if(view.current.id!==ev.pointerId)return
+    release(ev)
+    if(view.current.travel<7)onTap?.(ev.button===0)
+  }} onPointerCancel={release} onLostPointerCapture={release}
+  onContextMenu={onTap?ev=>ev.preventDefault():undefined}/>
 }
 
 export function InspectionLook({view,onExit,getCaption,onSkipCaption}:{view:InspectionView;onExit:()=>void;getCaption:(press?:boolean)=>number|null;onSkipCaption:(id:number)=>boolean}) {
@@ -188,6 +197,14 @@ export function Controls({ input, touch, swimming=false, lockMouse }: { input: I
     }
   },[input,touch])
 
+  function release(ev:PointerEvent<HTMLDivElement>){
+    if(ev.pointerId!==pad.current.id)return
+    pad.current.id=-1
+    input.forward=input.side=0
+    input.run=false
+    delete ev.currentTarget.dataset.active
+    ev.currentTarget.removeAttribute('style')
+  }
   function move(ev: PointerEvent<HTMLDivElement>) {
     if (ev.pointerId !== pad.current.id) return
     const x = ev.clientX - pad.current.x, y = ev.clientY - pad.current.y
@@ -209,14 +226,7 @@ export function Controls({ input, touch, swimming=false, lockMouse }: { input: I
         const r = ev.currentTarget.getBoundingClientRect()
         pad.current = { id: ev.pointerId, x: r.x + r.width / 2, y: r.y + r.height / 2 }
         move(ev)
-      }} onPointerMove={move} onLostPointerCapture={ev => {
-        if(ev.pointerId!==pad.current.id)return
-        delete ev.currentTarget.dataset.active
-        pad.current.id = -1
-        input.forward = input.side = 0
-        input.run = false
-        ev.currentTarget.removeAttribute('style')
-      }} />
+      }} onPointerMove={move} onPointerUp={release} onPointerCancel={release} onLostPointerCapture={release} />
       {swimming ? <SwimButtons input={input}/> : <button className={s.jump} onPointerDown={() => { input.jump = true }} aria-label={pick(language,'Прыгнуть','Jump')}>↑</button>}
     </>}
   </>

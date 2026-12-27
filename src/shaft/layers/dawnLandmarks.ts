@@ -8,10 +8,10 @@ import { finalRoadMinistry } from './finalRoadMinistry.ts'
 type Builder=(kit:Pick<Kit,'stone'|'metal'>)=>void
 type Landmark={name:string,scale:number,from:XYZ,to:XYZ,build:Builder}
 export const dawnLandmarkLayout:readonly Landmark[]=[
-  {name:'Ronchamp',scale:2.06,from:[-45,-40,-954],to:[-83,-42,-934],build:ronchamp},
-  {name:'Assembly',scale:2.13,from:[63,-38,-959],to:[114,-43,-977],build:finalAssembly},
-  {name:'Road Ministry',scale:2.15,from:[-67,-31,-1017],to:[-189,-41,-1095],build:finalRoadMinistry},
-  {name:'Kyiv auditorium',scale:2.26,from:[66,-32,-1037],to:[143,-38,-1116],build:finalSaucer},
+  {name:'Ronchamp',scale:7.8,from:[-45,-40,-954],to:[-225,-46,-1038],build:ronchamp},
+  {name:'Assembly',scale:6.85,from:[63,-38,-959],to:[368,-49,-1034],build:finalAssembly},
+  {name:'Road Ministry',scale:8.46,from:[-67,-31,-1017],to:[-752,-58,-1533],build:finalRoadMinistry},
+  {name:'Kyiv auditorium',scale:8.2,from:[66,-32,-1037],to:[504,-46,-1503],build:finalSaucer},
 ]
 
 // The same warm grey stone on outward faces, rebates and trim. Keep authored
@@ -36,7 +36,7 @@ class LandmarkBatch extends Batch {
   }
   override box(x:number,y:number,z:number,w:number,h:number,d:number,c:number,tile=8){
     const scale=this.layout.scale
-    this.target.box(...this.point([x,y,z]),w*scale,h*scale,d*scale,stoneTint(c),tile*scale)
+    this.target.box(...this.point([x,y,z]),w*scale,h*scale,d*scale,stoneTint(c),tile*Math.sqrt(scale))
   }
   override beam(a:XYZ,b:XYZ,r:number,c:number){
     this.target.beam(this.point(a),this.point(b),r*this.layout.scale,stoneTint(c))

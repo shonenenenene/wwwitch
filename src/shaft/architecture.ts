@@ -1,7 +1,9 @@
 import { Group, LineSegments, Mesh, MeshBasicMaterial, Points, Texture, type BufferGeometry, type Material } from 'three'
 import { Batch, type XYZ } from './batch'
 import { dust, lights, makeSky } from './air'
-import { makeMaterials, yardMaterials } from './materials'
+import { createShaderWarmup } from './shaderWarmup'
+import { prepareRoute } from './routeLoading'
+import { makeMaterials, yardMaterials, type Portraits } from './materials'
 import { drain, smooth, stairTop, end, lift, waterfall, sections, routeAt, finalLantern } from './route'
 import type { Weather } from './journey'
 import { waterFeatures } from './water'
@@ -44,8 +46,9 @@ import { trailer, type CabinAtlas } from './cabin'
 import { liftShaft, mountLiftCar } from './layers/lift'
 import { landingHall } from './layers/liftLanding'
 import { landingPoster } from './layers/landingPoster'
-import { motherland } from './layers/colossi'
+import { motherland, type StoneModels } from './layers/colossi'
 import { skyline } from './layers/structures'
+import { plungePool, poolPortal, poolTileMaterial } from './layers/plungePool'
 import { dawnDam } from './layers/dawnDam'
 import { createPoolIntake } from './layers/poolIntake'
 import { createDisposal } from './layers/disposal'
@@ -116,9 +119,10 @@ function path(kit: Kit, start: number, stop: number) {
   }
 }
 
-export function buildShaft(atlas: CabinAtlas, model: Garage, room: BufferGeometry) {
+export function buildShaft(atlas: CabinAtlas, model: Garage, room: BufferGeometry, portraits: Portraits) {
   const root = new Group()
-  const mats = makeMaterials()
+  const mats = makeMaterials(portraits)
+  const shaders=createShaderWarmup()
   const robot=playerRobot(mats.plain)
   root.add(robot.root)
   const screen = new Batch()
@@ -129,6 +133,7 @@ export function buildShaft(atlas: CabinAtlas, model: Garage, room: BufferGeometr
   const zones: { group: Group, near: number, far: number }[] = []
   function zone(near: number, far: number, stencil: number, build: (kit: Kit) => void, masonry = mats.stone, finish = mats.plain) {
     const group = new Group()
+    group.visible=false
     const kit = { stone: new Batch(), metal: new Batch(), foliage: new Batch(),
       photos: new Batch(), posters: new Batch(), paper: new Batch(), stencil: new Batch(), red, white, amber }
     build(kit)
@@ -236,49 +241,97 @@ export function buildShaft(atlas: CabinAtlas, model: Garage, room: BufferGeometr
   const station = zone(starterNear, 250, 0, liftShaft)
   const chargeGlass = new MeshBasicMaterial({vertexColors:true, color:0xb8a290, toneMapped:false})
   const updateCar = mountLiftCar(station,mats.plain,chargeGlass)
-  const landing = zone(lift.entry, 69, 0, landingHall, mats.shaftConcrete)
-  // The lower canyon wall would close the fog slit behind the upper footbridge.
-  const blackGeometry = zone(lift.entry, 620, 0, kit => {
-    blackDeck(kit)
-    canyon(kit)
-  }, mats.shaftConcrete)
-  const flareCollision=createFlareCollision(
-    [...blackGeometry.children,...landing.children].flatMap(o=>o instanceof Mesh ? [o.geometry] : [])
-  )
-  mountLance(blackGeometry,mats.lance,mats.plain)
-  landing.add(landingPoster(mats.lighting))
-  const intake=createPoolIntake(true)
-  const disposal=createDisposal()
-  root.add(intake.root,disposal.root)
-  const monuments=new Batch()
-  const sunrise=zone(795, end+50, 2, kit => {
-    path(kit, stairTop, end+8)
-    skyline(kit,monuments)
-  })
-  monuments.attach(sunrise,mats.castConcrete)
-  const memorial=new Batch()
-  motherland(memorial)
-  const statue=new MeshBasicMaterial({vertexColors:true,toneMapped:false})
-  statue.onBeforeCompile=shader=>{
-    shader.vertexShader='varying float altitude;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n altitude=position.y;')
-    shader.fragmentShader='varying float altitude;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
-      float veil=.48+.35*(1.-smoothstep(-36.,110.,altitude));
-      outgoingLight=mix(outgoingLight*vec3(.39,.46,.54),vec3(.72,.79,.84),veil);
-      #include <opaque_fragment>`)
+  // Each batch consumes its own lights. Later zones must not replace the
+  // beacons already mounted in the yard, or leave stale geometry on a seek.
+  const beacons:ReturnType<typeof lights>[]=[]
+  function attachLights(){
+    const add=(points:ReturnType<typeof lights>)=>{
+      root.add(points)
+      beacons.push(points)
+    }
+    if(red.length || amber.length)add(lights(red,true,amber))
+    if(white.length)add(lights(white,false))
+    red.length=white.length=amber.length=0
   }
-  memorial.attach(sunrise,statue)
-  sunrise.children.at(-1)!.name='Volgograd | Motherland'
-  const returnLight=mountTowerLantern(sunrise,finalLantern,mats.lanternMetal)
-  zone(779,end+50,2,dawnDam,mats.damConcrete,mats.damSteel).name = 'DawnDam'
+  attachLights()
+
+  let flareCollision:ReturnType<typeof createFlareCollision>|undefined
+  function buildMine(){
+    const landing=zone(lift.entry,69,0,landingHall,mats.shaftConcrete)
+    const canyonFloor=zone(lift.entry,620,0,kit=>{
+      blackDeck(kit)
+      canyon(kit)
+    },mats.shaftConcrete)
+    flareCollision=createFlareCollision(
+      [...canyonFloor.children,...landing.children].flatMap(o=>o instanceof Mesh ? [o.geometry] : [])
+    )
+    mountLance(canyonFloor,mats.lance,mats.plain)
+    landing.add(landingPoster(mats.lighting))
+    shaders.add(landing,canyonFloor,stormSpan.mesh,water.root)
+    attachLights()
+  }
+
+  let intake:ReturnType<typeof createPoolIntake>|undefined
+  let disposal:ReturnType<typeof createDisposal>|undefined
+  let sunrise:Group|undefined
+  let returnLight:ReturnType<typeof mountTowerLantern>|undefined
+  let sculptures:StoneModels|undefined
+  function installSculptures(models:StoneModels){
+    if(sculptures)return
+    sculptures=models
+    if(disposal){
+      disposal.mountHead(models.head)
+      shaders.add(disposal.root)
+    }
+    if(sunrise){
+      const memorial=motherland(models.memorial,mats.lighting.seconds)
+      sunrise.add(memorial)
+      shaders.add(memorial)
+    }
+  }
+  function buildOutlet(){
+    const tiles=new Batch()
+    plungePool(tiles)
+    const monuments=new Batch()
+    sunrise=zone(795,end+50,2,kit=>{
+      path(kit,stairTop,end+8)
+      skyline(kit,monuments,tiles)
+      poolPortal(kit)
+    })
+    monuments.attach(sunrise,mats.towers)
+    if(sculptures)sunrise.add(motherland(sculptures.memorial,mats.lighting.seconds))
+    returnLight=mountTowerLantern(sunrise,finalLantern,mats.lanternMetal)
+    const dam=zone(779,end+50,2,dawnDam,mats.damConcrete,mats.damSteel)
+    dam.name='DawnDam'
+    tiles.attach(dam,poolTileMaterial(mats.lighting.seconds))
+    shaders.add(sunrise,dam)
+    attachLights()
+  }
+
+  const route=prepareRoute([
+    {from:lift.entry,to:620,build:buildMine},
+    {from:454,to:625,build(){
+      intake=createPoolIntake(true)
+      root.add(intake.root)
+      shaders.add(intake.root)
+    }},
+    {from:520,to:957,build(){
+      disposal=createDisposal(sculptures?.head)
+      disposal.root.visible=false
+      root.add(disposal.root)
+      shaders.add(disposal.root)
+    }},
+    {from:779,to:end+50,build:buildOutlet},
+  ])
 
   const sky = makeSky(mats.lighting), motes = dust(mats.lighting)
-  const beacons = [lights(red, true, amber), lights(white, false)]
   const water = waterFeatures(mats.plain, mats.lighting)
   const arc=createArc(mats.lighting.arc.value)
   const stormSpan=createShaftBolt()
-  root.add(sky, ...beacons, motes, water.root,arc.mesh,stormSpan.mesh)
+  root.add(sky, motes, water.root,arc.mesh,stormSpan.mesh)
   return {
     root,
+    shaders,
     updateRobot: robot.update,
     updateBroom(state:Parameters<typeof litter.broomFrame>[0],camera:Parameters<typeof litter.broomFrame>[1],
       time:number,active:boolean,reduced:boolean,player?:Parameters<typeof litter.broomFrame>[5],
@@ -300,9 +353,12 @@ export function buildShaft(atlas: CabinAtlas, model: Garage, room: BufferGeometr
     takeGridJunctions: corona.takeJunctions,
     ripple: water.ripple,
     recordLighting: mats.lighting,
-    flareCollision,
+    route,
+    installSculptures,
+    get flareCollision(){return flareCollision},
     update(time: number, height: number, reduced: boolean, w: Weather, cut: boolean, record:VinylRecord|null=null, cart?:TreeCart, motion?: RecordMotion, machineTime=time) {
       const { s } = w
+      route.ensure(s)
       const shaftUnlit = w.descent===1 && s>=lift.exit && s<drain
       const supply=grid.sample(machineTime),voltage=supply.voltage
       mats.lighting.yardVoltage.value=voltage
@@ -316,7 +372,7 @@ export function buildShaft(atlas: CabinAtlas, model: Garage, room: BufferGeometr
         sampleDollBreeze(mats.porcelainBreeze.value,time,reduced)
         serviceLanding.update(time,reduced,serviceLamp,yardTool?.airJet,houseLight)
       }
-      if(sunrise.visible) returnLight.update(time,reduced,true)
+      if(sunrise?.visible) returnLight?.update(time,reduced,true)
       if(home.visible || garage.visible){
         const now=new Date()
         if(home.visible)clock.update(time,reduced,now)
@@ -347,10 +403,10 @@ export function buildShaft(atlas: CabinAtlas, model: Garage, room: BufferGeometr
       const through=smooth(791,waterfall.lip,s)*(1-smooth(waterfall.lip,waterfall.impact,s))*w.water
       lighting.climate.value.set(w.garden,w.water-through,w.dawn+through,w.flash)
       sky.material.uniforms.stormBolt.value.set(w.bolt, w.storm?.bearing ?? 0)
-      stormSpan.update(w)
+      stormSpan.update(w,height)
       water.update(time, height, reduced, w, cut)
-      intake.update(time,1,s,reduced)
-      disposal.update(machineTime,s,height,reduced)
+      intake?.update(time,1,s,reduced)
+      disposal?.update(machineTime,s,height,reduced)
       motes.visible = !reduced && w.rain < .25 && !shaftUnlit
       motes.material.uniforms.time.value = time
       for (const beacon of beacons) {
@@ -363,9 +419,9 @@ export function buildShaft(atlas: CabinAtlas, model: Garage, room: BufferGeometr
       return arc.update(s,time,height,shaftUnlit && !reduced)
     },
     dispose() {
+      shaders.dispose()
       water.dispose()
-      root.remove(intake.root)
-      intake.dispose()
+      if(intake){root.remove(intake.root);intake.dispose()}
       const materials = new Set<Material>([mats.stone,mats.plain,mats.leaves,...mats.numbers])
       root.traverse(obj => {
         if (obj instanceof Mesh || obj instanceof Points || obj instanceof LineSegments) {

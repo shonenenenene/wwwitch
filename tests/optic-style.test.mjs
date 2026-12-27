@@ -3,10 +3,12 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 
 const css = readFileSync(new URL('../src/styles/global.css', import.meta.url), 'utf8')
+const fonts = readFileSync(new URL('../src/styles/fonts.css', import.meta.url), 'utf8')
 const font = name => readFileSync(new URL('../public/fonts/' + name, import.meta.url))
 
 test('reading face loads local variable Latin and Russian WOFF2; instruments keep the Mono face', () => {
-  const faces = [...css.matchAll(/@font-face\s*\{([^}]+)\}/g)].map(m => m[1])
+  assert.ok(css.includes("@import './fonts.css'"))
+  const faces = [...fonts.matchAll(/@font-face\s*\{([^}]+)\}/g)].map(m => m[1])
   for (const [family, stem] of [['IBM Plex Sans', 'ibm-plex-sans'], ['IBM Plex Mono', 'ibm-plex-mono']]) {
     const local = faces.filter(f => f.includes("font-family: '" + family + "'"))
     for (const script of ['latin', 'cyrillic']) {

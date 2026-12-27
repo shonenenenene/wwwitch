@@ -68,12 +68,12 @@ test('Two strikes on demand, steady light with reduced motion, ambient storms ot
   }
   assert.deepEqual(at(-1),weather(280,-24,1,false))
   assert.equal(at(.5).bolt,0)
-  assert.notEqual(at(1.05).storm.id,at(2.6).storm.id)
-  for(const t of [1.05,2.6]){
+  assert.notEqual(at(1.26).storm.id,at(3.49).storm.id)
+  for(const t of [1.26,3.49]){
     assert.ok(at(t).bolt>.8 && at(t).flash>1.5)
     assert.equal(at(t,true).storm,null)
     assert.equal(at(t,true).bolt,0)
     assert.equal(at(t,true).flash,at(1.7,true).flash)
   }
-  assert.equal(at(4.5).flash,0)
+  assert.equal(at(6).flash,0)
 })

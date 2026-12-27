@@ -1,0 +1,129 @@
+:root {
+  --bg: #111916;
+  --text: #fbf6e8;
+  --body: #d3d9d2;
+  --muted: #acbbb3;
+  --line: #36443f;
+  --accent: #ffb16b;
+  --mono: 'IBM Plex Mono', monospace;
+  color-scheme: dark;
+}
+* { box-sizing: border-box }
+body {
+  max-width: 1160px;
+  margin: auto;
+  padding: env(safe-area-inset-top) max(5%, env(safe-area-inset-right)) 60px max(5%, env(safe-area-inset-left));
+  font: 400 17px/1.53 'IBM Plex Sans', sans-serif;
+  color: var(--body);
+  background: var(--bg);
+}
+h1, h2, h3, p, figure { margin: 0 }
+h1, h2, h3, strong { color: var(--text); font-weight: 600 }
+a { color: var(--accent); text-decoration: none }
+a:hover { text-decoration: underline; text-underline-offset: .22em }
+a:focus-visible { outline: 2px solid currentColor; outline-offset: 4px }
+nav, .game, .download, .languages, .row, address, h2, figcaption { display: flex; align-items: center }
+nav { min-height: 84px; border-bottom: 1px solid var(--line); gap: 24px }
+nav a { min-height: 44px; color: var(--text); font-size: 15px; font-weight: 500 }
+.game { margin-right: auto; gap: 6px }
+.game img { margin-right: 14px }
+.game span, address span { color: var(--accent) }
+.languages a { display: grid; place-items: center; width: 44px; font: 500 14px var(--mono); color: var(--muted) }
+.languages a[aria-current] { color: var(--accent); text-decoration: underline; text-underline-offset: .45em }
+.download { background: var(--accent); color: var(--bg); padding: 0 18px; gap: .7em; font-weight: 600; border-radius: 2px }
+.download:hover { text-decoration: none; background: #ffce9d }
+.download:focus-visible { outline-color: var(--text) }
+header, .columns { display: grid; grid-template-columns: minmax(0, 1fr) 26%; gap: 7% }
+header { padding: clamp(36px, 5vw, 72px) 0; align-items: center }
+.eyebrow, figcaption, .date, h2 span {
+  font: 500 13px/1.4 var(--mono);
+  color: var(--accent);
+}
+.eyebrow, figcaption { text-transform: uppercase; letter-spacing: .1em }
+.eyebrow b { margin: 0 1em; color: var(--muted) }
+h1 { margin: .14em 0 .29em; font: 700 clamp(46px,7vw,87px)/1.13 Oswald,sans-serif; text-transform: uppercase; letter-spacing: -.025em }
+.summary { font-size: clamp(19px,1.8vw,22px); line-height: 1.4; max-width: 31em; color: var(--text) }
+.place { color: var(--muted); margin-top: 10px; font-size: 16px }
+address { gap: 5px 25px; flex-wrap: wrap; margin-top: 20px; font: normal 15px/1.5 'IBM Plex Sans', sans-serif }
+address a { padding-block: 6px }
+address strong { margin-right: 5px }
+figure { position: relative; border: 1px solid var(--line); padding: 7px }
+@media screen and (min-width: 720.01px) {
+  .scan { aspect-ratio: 1; background: url('/jacket-scan.jpg') center / cover; filter: saturate(.72) }
+}
+figure::before, figure::after {
+  content: ''; position: absolute; z-index: 1; width: 16px; height: 16px; border: solid var(--accent);
+}
+figure::before { top: -1px; left: -1px; border-width: 2px 0 0 2px }
+figure::after { right: -1px; bottom: -1px; border-width: 0 2px 2px 0 }
+figcaption { font-size: 11px; justify-content: space-between; padding: 10px 4px 3px; color: var(--muted) }
+figcaption span { color: var(--accent) }
+section { border-top: 1px solid var(--line); padding-top: 19px }
+section + section { margin-top: 44px }
+h2 { gap: 14px; font-size: clamp(22px,2.1vw,27px); line-height: 1.25; margin-bottom: 24px; letter-spacing: -.02em }
+h2 span { border: 1px solid var(--line); padding: 2px 6px; letter-spacing: .02em }
+article + article { margin-top: 24px }
+.row { justify-content: space-between; flex-wrap: wrap; gap: 4px 12px }
+.date { font-size: 12px; color: var(--muted) }
+h3 { font-size: 19px; line-height: 1.36 }
+h3 small { font-size: .88em; margin-left: .45em; font-weight: 450; color: var(--body) }
+article p { margin-top: 5px }
+aside { font-size: 16px }
+aside h3 { font-size: 17px }
+aside a { display: block; margin-top: 10px; width: fit-content }
+@media screen and (max-width: 900px) {
+  header, .columns { gap: 5%; grid-template-columns: minmax(0,1fr) 29% }
+  figcaption { letter-spacing: .02em; font-size: 10px }
+  .row { align-items: flex-start; flex-direction: column-reverse }
+}
+@media screen and (max-width: 720px) {
+  body { font-size: 16px; padding-bottom: 38px }
+  nav { min-height: 70px; gap: 9px }
+  .game img { display: none }
+  nav a, .languages a { font-size: 14px }
+  .languages a { width: 39px }
+  .download { padding-inline: 12px; gap: 6px }
+  header, .columns { display: block }
+  header { padding-block: 33px }
+  h1 { font-size: clamp(35px, 11vw, 66px); margin-block: .23em .38em }
+  .eyebrow { font-size: 11px }
+  .place { font-size: 15px }
+  address { margin-top: 14px; gap: 0 24px }
+  address a, aside a { padding-block: 10px }
+  aside a { margin-top: 0 }
+  figure { display: none }
+  section + section, aside { margin-top: 32px }
+  h2 { margin-bottom: 18px }
+  h3 small { margin-left: .32em }
+  article + article { margin-top: 20px }
+}
+@media screen and (max-width: 360px) {
+  .game span, .download span { display: none }
+}
+@page { size: A4; margin: 12mm 13mm }
+@media print {
+  :root {
+    color-scheme: light;
+    --text: #11251f; --body: #20302b; --bg: white; --muted: #42584f;
+    --accent: #914319; --line: #b7c5be;
+  }
+  body { padding: 0; font-size: 10.5pt; line-height: 1.41 }
+  nav, figure, .eyebrow { display: none }
+  header { display: block; padding: 0 0 5mm; border-top: 3pt solid var(--text) }
+  h1 { font-size: 30pt; margin: .26em 0 .32em }
+  .summary { font-size: 12pt; max-width: none }
+  .place, address { font-size: 9.5pt; margin-top: 2mm }
+  address a { padding: 0 }
+  .columns { gap: 5%; grid-template-columns: minmax(0,1fr) 24% }
+  section { padding-top: 3mm }
+  section + section { margin-top: 6mm }
+  article { break-inside: avoid }
+  article + article { margin-top: 3.8mm }
+  h2 { font-size: 14pt; margin-bottom: 3.8mm; gap: 2.5mm }
+  h2 span, .date { font-size: 8pt }
+  h2 span { padding: 1pt 3pt }
+  h3, aside h3 { font-size: 11pt }
+  h3 small, aside { font-size: 10pt }
+  article p { margin-top: .8mm }
+  aside a { margin-top: 1.6mm }
+}

@@ -1,4 +1,4 @@
-import { canLook, lookPrompt, lookSeconds } from './lance.ts'
+import { canLook, lookPrompt, lookSeconds } from './lanceCue.ts'
 import { selectEquipment } from './equipment.ts'
 import type { BroomState } from './yardSweeping.ts'
 import { broomGround } from './broomCollision.ts'

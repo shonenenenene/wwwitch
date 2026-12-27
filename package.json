@@ -9,6 +9,8 @@
     "model:cabin": "node models/cabin/build.mjs",
     "build": "tsc -b && vite build",
     "test": "node --test tests/*.test.mjs",
+    "test:mobile": "node tests/mobile-smoke.mjs",
+    "resume:pdf": "node resume/export-pdf.mjs",
     "preview": "vite preview",
     "typecheck": "tsc -b --noEmit"
   },
@@ -29,6 +31,7 @@
     "@types/three": "^0.185.1",
     "@vitejs/plugin-react": "^6.0.4",
     "meshoptimizer": "1.1.1",
+    "playwright": "^1.62.1",
     "sculta-3d": "0.4.7",
     "three-mesh-bvh": "0.8.3",
     "typescript": "^7.0.2",

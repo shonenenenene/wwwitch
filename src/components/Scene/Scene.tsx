@@ -1,9 +1,14 @@
 import { activeEquipment } from '@/shaft/equipment';
 import { tremor } from '@/shaft/circuitPulses';
 import type { SceneStage } from '@/intro/Start';
-import { Suspense, use, useEffect, useLayoutEffect, useRef, type RefObject } from 'react';
+import { createRenderer } from './mobileViewport';
+import { createRenderBudget, watchContext } from './renderBudget';
+import { Suspense, use, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { PerspectiveCamera, Vector3, type BufferGeometry } from 'three';
+import { PerspectiveCamera, Vector3, Vector4, type BufferGeometry } from 'three';
+import { loadColossi } from '@/shaft/loadColossi';
+import { loadPortraits, type Portraits } from '@/shaft/materials';
+import { glassView } from '@/shaft/layers/colossi';
 import { buildShaft } from '@/shaft/architecture';
 import { createBonsaiInspection, type InspectionView, type TreeInspection } from '@/shaft/bonsaiInspection';
 import { loadCabinAtlas, loadCabinModel, type CabinAtlas } from '@/shaft/cabin';
@@ -58,6 +63,7 @@ type Props = {
   onQuestChange: () => void;
   onMissionFrame: (dt:number) => void;
   hidden: boolean;
+  resumeAt?: number;
   input: Input;
   inputMode: RefObject<InteractionInput>;
   player: Player;
@@ -85,6 +91,7 @@ type Props = {
   found: boolean;
   onFound: () => void;
   onLanded: () => void;
+  onContextChange: (lost: boolean) => void;
   onError: () => void;
 };
 
@@ -119,8 +126,9 @@ function Shaft({
   tour,
   slider,
   hidden,
+  resumeAt,
   onStage,
-  onError,
+  onContextChange,
   deploymentShade,
   lifeTracker,
   instruments,
@@ -130,7 +138,8 @@ function Shaft({
   cabinImage,
   garage,
   room,
-}: Props & { cabinImage: CabinAtlas; garage: Garage; room: BufferGeometry }) {
+  portraits,
+}: Props & { cabinImage: CabinAtlas; garage: Garage; room: BufferGeometry; portraits: Portraits }) {
   const { scene, gl, size, setDpr, camera, clock, advance } = useThree();
   const shaft = useRef<ReturnType<typeof buildShaft> | null>(null);
   const deploymentMist = useRef<ReturnType<typeof createDeploymentMist> | null>(null);
@@ -248,12 +257,24 @@ function Shaft({
     quest,
   ]);
 
+  const [budget] = useState(createRenderBudget);
+  const [viewport] = useState(() => new Vector4());
   useLayoutEffect(() => {
-    setDpr(Math.min(0.86, 800 / size.height, 1536 / size.width));
-  }, [size.height, size.width, setDpr]);
+    setDpr(budget.resize(size.width, size.height));
+  }, [budget, size.height, size.width, setDpr]);
+  useLayoutEffect(() => watchContext(gl.domElement, lost => {
+    // Restore the visible rectangle after the browser resets GL to the
+    // entire backing store. This must also work without a resize event.
+    if (!lost) {
+      gl.setRenderTarget(null);
+      shaft.current?.shaders.reset();
+    }
+    onContextChange(lost);
+  }), [gl, onContextChange]);
+  useEffect(() => budget.reset(), [budget, mode, hidden]);
 
   useLayoutEffect(() => {
-    const world = buildShaft(cabinImage, garage, room);
+    const world = buildShaft(cabinImage, garage, room, portraits);
     shaft.current = world;
     const sleeves = createRecordFlight(world.recordLighting);
     records.current = sleeves;
@@ -262,10 +283,8 @@ function Shaft({
     const mist = createDeploymentMist();
     deploymentMist.current = mist;
     scene.add(world.root, sleeves.root, tools.root, mist.mesh);
-    const canvas = gl.domElement;
-    canvas.addEventListener('webglcontextlost', onError);
+    world.shaders.add(mist.mesh, sleeves.root, tools.root);
     return () => {
-      canvas.removeEventListener('webglcontextlost', onError);
       scene.remove(world.root, sleeves.root, tools.root, mist.mesh);
       deploymentMist.current = null;
       mist.dispose();
@@ -275,7 +294,32 @@ function Shaft({
       tools.dispose();
       world.dispose();
     };
-  }, [scene, gl, onError, cabinImage, garage, room]);
+  }, [scene, cabinImage, garage, room, portraits]);
+
+  useEffect(() => {
+    if (hidden || mode === 'pause' || mode === 'finish') return;
+    // The target scene supplies the same lighting/environment as the real draw.
+    return shaft.current?.shaders.start(object => {
+      if (!gl.getContext().isContextLost()) gl.compile(object, camera, scene);
+    });
+  }, [gl, camera, scene, hidden, mode]);
+
+  useEffect(() => {
+    if (hidden) return;
+    if (mode === 'play' || mode === 'tour') return shaft.current?.route.preload();
+    if (mode === 'title' && resumeAt !== undefined) return shaft.current?.route.preload(resumeAt);
+  }, [hidden, mode, resumeAt]);
+
+  useEffect(() => {
+    const world = shaft.current;
+    if (!world) return;
+    let live = true;
+    loadColossi().then(
+      models => { if (live) world.installSculptures(models); },
+      error => { if (live) console.warn('Sculptures unavailable', error); }
+    );
+    return () => { live = false; };
+  }, []);
 
   useFrame(({ camera, size }, delta) => {
     if (!(camera instanceof PerspectiveCamera)) return;
@@ -293,6 +337,10 @@ function Shaft({
     }
     const world = shaft.current;
     if (!world) return;
+    if (!manualFrames && (mode === 'play' || mode === 'tour' || (mode === 'title' && !reduced))) {
+      const dpr=budget.step(delta);
+      if (dpr !== undefined) setDpr(dpr);
+    }
     const dt = Math.min(delta, 0.1);
     time.current += dt;
     const restoreCue=mode==='play' && quest.takeRestoreCue();
@@ -359,7 +407,7 @@ function Shaft({
       world.setServiceLamp(player.serviceLamp);
       world.update(
         reduced ? 0 : time.current,
-        gl.domElement.height,
+        gl.getCurrentViewport(viewport).w,
         reduced,
         atmosphere,
         !ready.current
@@ -412,6 +460,7 @@ function Shaft({
         sound.step(landed, splash);
         if (splash && !reduced) shaft.current?.ripple(player.x, player.z, landed);
       }
+      if (player.liftProgress > 0) world.route.ensure(-player.z);
       stepBroom(player.broom,dt,player.cart,world.flareCollision);
       const panel = liftPanel(player,quest.powered,quest.liftUnlocked);
       if (panel !== lastLift.current) {
@@ -419,7 +468,7 @@ function Shaft({
         onLiftPanel(panel);
       }
       const reach=interactionReachBonus(inputMode.current);
-      const shaftPickup=player.liftProgress===1 && player.grounded && nearShaftBlower(player.broom,player,input.yaw,reach,world.flareCollision);
+      const shaftPickup=player.liftProgress===1 && -player.z<streamStart && player.grounded && nearShaftBlower(player.broom,player,input.yaw,reach,world.flareCollision);
       const item = shaftPickup ? 'takeBroom' : aimedQuestYardAction(quest,player,input,inputMode.current);
       const rack=item==='takeBroom' ? (shaftPickup?1:nearestBroom(player.broom,player.x,player.z,player.y,reach)?.rack):undefined;
       if (item !== lastItem.current || rack !== lastPickupRack.current) {
@@ -464,8 +513,9 @@ function Shaft({
       if (slider.current) slider.current.value = String(tour.time);
       const view = tourView(tour.time, reduced);
       liftProgress = view.liftProgress;
-      camera.position.set(view.x, view.y, -view.s);
-      camera.rotation.set(view.pitch, view.yaw, 0, 'YXZ');
+      const jolt=glassView(view.s,reduced).shake;
+      camera.position.set(view.x, view.y+jolt*.074, -view.s);
+      camera.rotation.set(view.pitch, view.yaw, jolt*.008, 'YXZ');
       if (mode === 'tour' && tour.time >= duration) onFinish();
     } else {
       const bob = reduced ? 0 : Math.sin((player.travel / 1.95) * Math.PI) * 0.026;
@@ -481,14 +531,14 @@ function Shaft({
           (1 - smooth(waterfall.impact - 4, waterfall.pool, -player.z));
       // Keep look input independent of the current, including inside the spiral.
       const station=player.intakeProgress || -player.z;
-      const slope=reduced?0:smooth(streamStart-2,streamStart+10,station)*(1-smooth(518,542,station));
-      const plunge=.41+.52*smooth(505,517,station);
-      const board=reduced?0:smooth(580,619,station)*(1-smooth(621,657,station));
-      const bust=reduced?0:smooth(625,669,station)*(1-smooth(681,750,station));
+      const slope=reduced?0:smooth(streamStart-2,streamStart+10,station)*(1-smooth(525,537,station));
+      const plunge=.41+.88*smooth(505,520,station);
+      const view=glassView(station,reduced);
+      camera.position.y+=view.shake*.074;
       camera.rotation.set(
-        clamp(input.pitch - slope*plunge - fall * Math.max(0, .68 + input.pitch*.6) + bust*.12 - board*.42,-1.49,1.49),
-        input.yaw - bust*.67 + board*.56 + slope*.44*smooth(505,512,station)*(1-smooth(512,516,station)),
-        0,
+        clamp(input.pitch - slope*plunge - fall * Math.max(0, 1.05 + input.pitch*.6) + view.pitch,-1.49,1.49),
+        input.yaw + view.yaw + slope*.44*smooth(505,512,station)*(1-smooth(512,516,station)),
+        view.shake*.008,
         'YXZ'
       );
     }
@@ -623,7 +673,7 @@ function Shaft({
     sound.syncRadioGreeting(radioId,camera,dollSite,quest.radioOffset);
     const spark = world.update(
       reduced ? 0 : time.current,
-      gl.domElement.height,
+      gl.getCurrentViewport(viewport).w,
       reduced,
       atmosphere,
       transition === 'cut',
@@ -673,12 +723,12 @@ function LoadingAssets({ onStage }: Pick<Props, 'onStage'>) {
   return null;
 }
 
-let yardAssets: Promise<[CabinAtlas, Garage, BufferGeometry]> | undefined;
+let yardAssets: Promise<[CabinAtlas, Garage, BufferGeometry, Portraits]> | undefined;
 
 function TexturedScene(props: Props) {
-  // Load all assets before the first drone frame, in parallel, once per page.
-  const [cabinImage, garage, room] = use(
-    (yardAssets ??= Promise.all([loadCabinAtlas(), loadGarage(), loadCabinModel()]))
+  // The first frame needs the yard only. Late models can arrive after deployment.
+  const [cabinImage, garage, room, portraits] = use(
+    (yardAssets ??= Promise.all([loadCabinAtlas(), loadGarage(), loadCabinModel(), loadPortraits()]))
   );
   useLayoutEffect(() => props.onStage('optics'), [props.onStage]);
   return (
@@ -694,11 +744,11 @@ function TexturedScene(props: Props) {
             ? 'demand'
             : 'always'
       }
-      camera={{ near: 0.045, far: 820, fov: 62 }}
-      gl={{ antialias: false, alpha: false, powerPreference: 'high-performance' }}
+      camera={{ near: 0.045, far: 5700, fov: 62 }}
+      gl={createRenderer}
       flat
     >
-      <Shaft {...props} cabinImage={cabinImage} garage={garage} room={room} />
+      <Shaft {...props} cabinImage={cabinImage} garage={garage} room={room} portraits={portraits} />
       {props.mode === 'play' && !props.hidden && !props.picker && props.treeInspection === 'outside' &&
         <ScannerFeed node={props.scanFrame} player={props.player} quest={props.quest} gear={props.gear} reduced={props.reduced} inputMode={props.inputMode}/>}
     </Canvas>

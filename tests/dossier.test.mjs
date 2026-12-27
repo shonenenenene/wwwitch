@@ -25,6 +25,8 @@ test('dossier and contacts share full-screen shell without exposing the archived
       assert.ok(sheet.includes('data-dossier=""') && sheet.includes(title))
       assert.ok(sheet.includes(contact) && sheet.includes(titleJump))
       assert.ok(sheet.includes('lang="ru"'))
+      assert.ok(sheet.includes(language==='ru'?'href="/resume/"':'href="/resume/en/"'))
+      assert.ok(sheet.includes('href="/resume-'+language+'.pdf"'))
       assert.doesNotMatch(sheet,/Посмотреть (?:отчёт|запись)|Play (?:report|recording)/)
       for(const [,label,href] of links){
         assert.ok(sheet.includes(href),'full address and navigation')

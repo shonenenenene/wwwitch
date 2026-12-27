@@ -1,4 +1,4 @@
-import { checkpoints, clamp, exit, routeAt, waterfall, waterLevel } from './route.ts'
+import { checkpointAt, clamp, exit, routeAt, waterfall, waterLevel } from './route.ts'
 import type { Player, Input } from './motion.ts'
 
 export const intake = 535
@@ -40,7 +40,7 @@ export function propel(p:Player, input:Input, dt:number){
     p.y=axis.y+.31*Math.sin(next*.174)*ride
     p.vx=p.vy=p.vz=p.grace=0
     p.falling=p.grounded=false
-    p.checkpoint=Math.max(8,checkpoints.findLastIndex(mark=>next>=mark))
+    p.checkpoint=Math.max(8,checkpointAt(next))
     return
   }
   if(-p.z<waterfall.pool){
@@ -59,13 +59,13 @@ export function propel(p:Player, input:Input, dt:number){
   const s=clamp(-p.z-p.vz*dt,waterfall.pool,exit)
   const axis=routeAt(s)
   const radius=axis.width*.5-.78
-  const vertical=Math.min(1.19,(exit-s)*.16)
+  const surface=waterLevel-1.49-axis.y
+  const vertical=Math.min(surface,(exit-s)*.54)
   let dx=p.x+p.vx*dt-axis.x,dy=p.y+p.vy*dt-axis.y
-  // The current carries the swimmer through bends when looking straight ahead.
-  // Releasing forward leaves the player free to hover and inspect machinery.
+  // Buoyancy resumes after diving. It is independent of the swim thrust.
   const drift=Math.exp(-Math.max(0,-p.vz)*dt*.21)
   if(forward>0 && !side)dx*=drift
-  if(forward>0 && !up)dy=(dy+axis.y-routeAt(-p.z).y)*drift
+  if(!up)dy+=Math.min(1.58*dt,Math.max(0,surface-dy)*(1-Math.exp(-dt*2.25)))
   const length=Math.hypot(dx,dy)
   if(length>radius){
     const outward=Math.max(0,(p.vx*dx+p.vy*dy)/length)
@@ -74,8 +74,9 @@ export function propel(p:Player, input:Input, dt:number){
     dx*=radius/length
     dy*=radius/length
   }
-  if(Math.abs(dy)>vertical){
-    dy=Math.sign(dy)*vertical
+  const floor=s>=874?0:-Math.min(1.19,(874-s)*.42)
+  if(dy>vertical || dy<floor){
+    dy=clamp(dy,floor,vertical)
     p.vy=0
   }
   if(s===waterfall.pool)p.vz=Math.min(0,p.vz)
@@ -85,5 +86,5 @@ export function propel(p:Player, input:Input, dt:number){
   p.falling=false
   p.grounded=s===exit
   p.grace=p.grounded ? .09 : 0
-  p.checkpoint=Math.max(8,checkpoints.findLastIndex(mark=>s>=mark))
+  p.checkpoint=Math.max(8,checkpointAt(s))
 }

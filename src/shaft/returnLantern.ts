@@ -13,12 +13,16 @@ export function nearFinalLantern(p:Player,reachBonus=0){
 // but the player is clear of the lantern base and the service switch.
 const dx=dollSite.x-lanternSite.x,dz=dollSite.z-lanternSite.z,len=Math.hypot(dx,dz)
 const arrival={x:lanternSite.x-2.1*dx/len,y:lanternSite.y,z:lanternSite.z-2.1*dz/len}
+export function placeAtTower(p:Player,input:Input){
+  Object.assign(p,arrival)
+  Object.assign(input,neutral(),{yaw:Math.atan2(-dx,-dz),pitch:-.14,waterBoost:false})
+}
 export function returnToTower(p:Player,input:Input,reachBonus=0){
   if(!nearFinalLantern(p,reachBonus))return false
   const {cart,broom,serviceLamp}=p
   reset(p,input,0)
-  Object.assign(p,arrival,{cart,broom,serviceLamp})
-  Object.assign(input,neutral(),{yaw:Math.atan2(-dx,-dz),pitch:-.14,waterBoost:false})
+  Object.assign(p,{cart,broom,serviceLamp})
+  placeAtTower(p,input)
   return true
 }
 

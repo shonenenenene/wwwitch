@@ -128,6 +128,8 @@ export const mirrorFragment = surface + `
       // Снизу поверхность ловит свет из прохода, оставаясь полупрозрачной.
       float bleed=pow(max(0.,dot(-eye,light)),3.);
       vec3 surfaceColor=mix(vec3(.052,.233,.32),vec3(.63,.9,1.),clamp(.24+bleed*.72+waves.x*.48,0.,1.));
+      float pool=(1.-smoothstep(880.,898.,-world.z))*(1.-smoothstep(18.,21.,abs(world.x)));
+      surfaceColor=mix(surfaceColor,vec3(.05,.37,.34)*(.89+.45*waves.y),pool*.88);
       float a=edge*(1.-smoothstep(4.,19.,-view.y))*smoothstep(.0,.45,-view.y);
       gl_FragColor=vec4(palette(waterLight(surfaceColor)),a*(.74-waves.x*.4));
       return;
@@ -146,6 +148,8 @@ export const mirrorFragment = surface + `
     col+=vec3(.57,.84,.83)*rings.z*.58;
     float opacity=.87+fresnel*.12;
     if(flood<.5){
+      float pool=(1.-smoothstep(884.,898.,-world.z))*(1.-smoothstep(19.,21.,abs(world.x)));
+      col=mix(col,col*vec3(.43,.86,.69)+vec3(.004,.077,.069),pool);
       float impactX=(floor(p.x/impactSpacing+.5))*impactSpacing;
       vec2 wakeUV=(p-vec2(impactX,impactZ))*vec2(.55,1.);
       float r=length(wakeUV)+waves.x*1.7;
@@ -174,7 +178,7 @@ export const vortexFragment = surface + `
     float r=max(length(delta),.001);
     if(r>20.92)discard; // Чаша имеет бетонный край, вдали нет второго моря.
     float dist=length(world-cameraPosition);
-    float fog=1.-smoothstep(50.,110.,dist);
+    float fog=(1.-smoothstep(36.,68.,dist))*smoothstep(456.,477.,-cameraPosition.z);
     if(fog<.001) discard;
     vec2 direction=delta/r;
     float rim=1.-smoothstep(13.,31.,r);

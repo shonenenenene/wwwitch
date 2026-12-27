@@ -36,6 +36,10 @@ test('Drone UI: localised live acquisition, separate unit ID and independent eng
       assert.match(html,/hidden=""[^>]*role="group"/)
       if(lang==='en') assert.doesNotMatch(html,/[А-Яа-яЁё]/u)
     }
+    const savedPlace = lang==='ru'?'Чёрная шахта':'Black shaft'
+    const continued=render({stage:'ready',found:true,savedPlace})
+    assert.ok(continued.includes(lang==='ru'?'aria-label="Продолжить"':'aria-label="Continue"'))
+    assert.ok(continued.includes(savedPlace) && continued.includes(card) && !continued.includes('>'+land+'<'))
     for (const [ready,found,failed,repeat] of [
       [true,false,false,false],[true,true,false,false],
       [true,true,false,true],[false,false,true,false],[true,true,true,true],

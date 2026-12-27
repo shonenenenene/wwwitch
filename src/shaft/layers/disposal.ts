@@ -1,14 +1,14 @@
-import { Group } from 'three'
+import { Group, type BufferGeometry } from 'three'
 import { Batch, type XYZ } from '../batch.ts'
 import { randomSequence } from '../random.ts'
 import { routeAt, sections, waterfall } from '../route.ts'
-import { sleepingGiant } from './colossi.ts'
+import { stoneGuardian } from './colossi.ts'
 import { disposalWater } from './disposalWater.ts'
 
 const tau=Math.PI*2
 const iron=0x46525b, dark=0x222a33, nickel=0x9eadb1, phosphor=0x8ddfff, hazard=0xf48132
 const glassStart=596, glassEnd=796
-const joints=[574,585,596,615,633,657,680,704,729,759,779,796,805,815,waterfall.lip]
+const joints=[574,585,596,615,633,657,680,694,759,779,796,805,815,waterfall.lip]
 
 function profile(s:number){
   const {x,y,width}=routeAt(s),r=width*.5
@@ -67,8 +67,7 @@ function conduit(m:Batch,glass:Batch){
   }
 }
 
-// A stepped city, well below the glass. Only a few rooflines approach eye level.
-// Rooftop plant, recesses and service lights give scale without filling the sky.
+// Keep the nearest five rows of ceramic packages and their hand-routed pins.
 function circuitBoard(m:Batch,contacts:number[]){
   const rand=randomSequence(3429)
   for(let row=0;row<5;row++){
@@ -102,9 +101,25 @@ function circuitBoard(m:Batch,contacts:number[]){
       s+=depth*.5+rand()*8+2
     }
   }
+  // Larger packages in the distance only need a crown and luminous contact rows.
+  for(let row=0;row<8;row++){
+    for(let s=380+rand()*38;s<1090;s+=43+rand()*36){
+      const x=-226-row*60-rand()*12
+      const top=-49+row*5+rand()*55+(s-710)*.12
+      const w=28+rand()*31,d=24+rand()*18
+      m.box(x,top-142,-s,w,284,d,0x1b2633)
+      m.box(x,top,-s,w+2,2,d+2,0x657586)
+      m.box(x,top+2,-s,w*.7,2,d*.73,0x303f52)
+      for(let j=0;j<9;j++){
+        const z=-s+(j-4)*d*.098
+        m.box(x+w*.5+1,top-8,z,2,18,.62,0x6c8098)
+        if(j%2===0)contacts.push(x+w*.5+2.2,top,z)
+      }
+    }
+  }
 }
 
-export function createDisposal(){
+export function createDisposal(head?:BufferGeometry){
   const root=new Group()
   root.name='disposal'
   const contacts:number[]=[]
@@ -113,15 +128,22 @@ export function createDisposal(){
   circuitBoard(city,contacts)
   const water=disposalWater(contacts)
   plant.add(water.contacts)
-  sleepingGiant(city)
+  let guardian:ReturnType<typeof stoneGuardian>|undefined
+  function mountHead(model:BufferGeometry){
+    if(guardian)return
+    guardian=stoneGuardian(model)
+    plant.add(guardian.root)
+  }
+  if(head)mountHead(head)
   city.attach(plant,water.casing)
   wall.attach(root,water.tube)
   glass.attach(root,water.pane)
   root.add(plant,water.foam)
-  return {root,update(time:number,s:number,height:number,reduced:boolean){
+  return {root,mountHead,update(time:number,s:number,height:number,reduced:boolean){
     root.visible=s>520 && s<957
     if(!root.visible)return
     plant.visible=s>552 && s<waterfall.lip+5
+    if(plant.visible)guardian?.update(s,height,reduced)
     water.update(time,height,reduced)
   }}
 }

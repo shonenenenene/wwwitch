@@ -35,7 +35,7 @@ test('Both broken edges and the far end stay in frame across the ramp on desktop
         const cam=new PerspectiveCamera(74,aspect,.04,500)
         cam.position.set(x+side*width,y+1.7,-s)
         const eye=cam.position.clone()
-        cam.fov=aim(cam,1.1,false,74)
+        cam.fov=aim(cam,4.5,false,74)
         cam.updateProjectionMatrix()
         cam.updateMatrixWorld()
         assert.deepEqual(cam.position,eye)

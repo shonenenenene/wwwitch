@@ -1,4 +1,4 @@
-import { clamp, drain, end, exit, heading, lift, routeAt, smooth, waterfall } from './route.ts'
+import { basinHeight, inletAxis, clamp, drain, end, exit, heading, lift, routeAt, smooth, waterfall } from './route.ts'
 
 import { starterView, starterHeight } from './starter.ts'
 
@@ -7,7 +7,7 @@ const extraDescent = lift.seconds - 3.6
 export const duration = 60 + extraDescent
 export const liftStart = 5.6
 const liftEnd = liftStart + lift.seconds
-// The first ram hits when the tour looks into the first bay.
+// The first electrical surge coincides with the view over the circuit board.
 export const tourCircuitTime = (time:number)=>time-(33+extraDescent)
 
 export function usesTourCamera(mode: Mode, source: 'play' | 'tour') {
@@ -23,14 +23,14 @@ const keys = [
   [9.9, 37, .04, 0], [12.4, 126, .36, -.22], [14.9, 214, .18, .16],
   [18, 336, .09, 0], [22, 474, -.29, 0], [23.3, 500, -.44, 0],
   [23.9, drain, -.52, 0], [24.8, 515, -1.02, .04],
-  [25.6, 525, -.48, .01], [26.4, 535, .11, 0],
+  [25.6, 525, -1.32, .01], [26.4, 535, .11, 0],
   [29.5, 587, .23, 0], [31.3, 612, .04, .39], [33, 642, -.51, 1.18],
-  [34.4, 664, .09, -.38], [36.35, 694, .09, -1.22], [38, 720, .13, -.45],
+  [34.4, 664, .22, -1.12], [36.35, 694, .12, -1.46], [38, 720, .02, -1.64],
   [39.8, 743, -.42, 1.13], [41.8, 789, .32, 0],
   [43.3, waterfall.lip, -.21, 0], [44.8, 839.5, -.8, -.06],
   [46.4, waterfall.impact, -.72, 0], [47, waterfall.pool, .13, 0],
-  [48.5, exit, .33, 0], [51, 905, .20, .35], [54, 934, .29, -.48],
-  [57, 965, .25, .46], [59, 985, .22, -.26], [60, end, .28, -.28],
+  [48.5, exit, .33, 0], [51, 905, .38, .29], [54, 934, .36, -.42],
+  [57, 965, .59, .28], [59, 985, .48, -.04], [60, end, .39, -.17],
   ].map(([t,s,pitch,yaw])=>[t+extraDescent,s,pitch,yaw]),
 ]
 
@@ -55,8 +55,11 @@ export function tourView(t: number, reduced = false) {
   const s = a[1] + (b[1] - a[1]) * f
   const liftProgress = clamp((t - liftStart) / lift.seconds)
   const p = routeAt(s, liftProgress)
+  const elbow=s>=520 && s<535 ? inletAxis(s) : null
+  const descent=s>=drain && s<520 ? (s-drain)/15 : 0
   return {
-    s, x: p.x, y: p.y + 1.7, liftProgress,
+    s:elbow?-elbow.z:s+descent*5, x:p.x,
+    y:elbow?elbow.y:descent?basinHeight(20*(1-descent))+1.64-1.58*smooth(.45,1,descent):p.y+1.7, liftProgress,
     pitch: a[2] + (b[2] - a[2]) * blend,
     yaw: (heading(s - 9) + heading(s) + heading(s + 8)) / 3 + a[3] + (b[3] - a[3]) * blend,
   }

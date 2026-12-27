@@ -1,5 +1,5 @@
 import {
-  DoubleSide, CanvasTexture, TextureLoader, Vector2, type Texture, MeshBasicMaterial, NearestMipmapLinearFilter, RepeatWrapping, SRGBColorSpace,
+  DoubleSide, CanvasTexture, ImageLoader, Vector2, Texture, MeshBasicMaterial, NearestMipmapLinearFilter, RepeatWrapping, SRGBColorSpace,
 } from 'three'
 import { applyPS1Material, applyPS1TextureFiltering, lightingUniforms } from '@/components/Scene/ps1'
 import { displayName } from '../profile'
@@ -225,20 +225,27 @@ function lanceEnamel(lighting: Lighting){
   return enamel
 }
 
-export function makeMaterials() {
+export async function loadPortraits(){
+  const loader=new ImageLoader()
+  const [engineer,porcelain]=await Promise.all([loader.loadAsync(engineerUrl),loader.loadAsync(porcelainUrl)])
+  return {engineer,porcelain}
+}
+export type Portraits=Awaited<ReturnType<typeof loadPortraits>>
+
+export function makeMaterials(portraits:Portraits) {
   const lighting = lightingUniforms()
   const footwear = surface(512)
   spidrwalkAtlas(footwear)
   const engineerShoes = material(lighting,footwear,true)
   engineerShoes.side = DoubleSide
   const engineerFace = material(lighting)
-  engineerFace.map = new TextureLoader().load(engineerUrl)
+  engineerFace.map = new Texture(portraits.engineer)
   applyPS1TextureFiltering(engineerFace.map)
   engineerFace.map.colorSpace = SRGBColorSpace
   engineerFace.map.generateMipmaps = true
   engineerFace.map.minFilter = NearestMipmapLinearFilter
   const porcelain = material(lighting)
-  const atlas = new TextureLoader().load(porcelainUrl)
+  const atlas = new Texture(portraits.porcelain)
   applyPS1TextureFiltering(atlas)
   atlas.colorSpace = SRGBColorSpace
   atlas.generateMipmaps = true
@@ -282,6 +289,9 @@ export function makeMaterials() {
   const damConcrete = castConcrete.clone()
   applyPS1Material(damConcrete, { colorLevels: 46, shaft: true, lighting })
   applyDawnDamMist(damConcrete)
+  const towers = castConcrete.clone()
+  applyPS1Material(towers, { colorLevels: 46, shaft: true, lighting })
+  applyDawnDamMist(towers,true)
   const damSteel = material(lighting)
   applyDawnDamMist(damSteel)
   const terminal=material(lighting,screen)
@@ -291,7 +301,7 @@ export function makeMaterials() {
     lance: lanceEnamel(lighting),
     lanternMetal: material(lighting,lanternSurface(surface(128)),true),
     shaftConcrete: material(lighting,shaftSurface,true),
-    castConcrete, damConcrete, damSteel,
+    castConcrete, damConcrete, damSteel, towers,
     numbers: [station04, '02', '03'].map(n => stencil(lighting, n)),
   }
 }

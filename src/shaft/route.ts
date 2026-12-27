@@ -23,6 +23,17 @@ export function basinHeight(radius: number) {
   return waterLevel - 11 * bowl * bowl
 }
 
+// Section through the inlet bell and the quarter-turn below it. The water
+// carries the camera along the centreline, including the vertical portion.
+export function inletAxis(progress:number){
+  const bend=clamp((progress-525)/10)*Math.PI*.5
+  return {
+    z:-drainCenter-10*(1-Math.cos(bend)),
+    y:-58.3+Math.max(0,525-progress)*1.872-10*Math.sin(bend),
+    bend,
+  }
+}
+
 export function depthAt(s: number, y: number, x: number) {
   // Inside the suspended conduit immersion depends on the outlet, not sea level.
   if (s >= 574) return Math.max(waterLevel - y, Math.min(12, waterfall.lip - s))
@@ -95,6 +106,11 @@ const lanternS=end+2.3, lookout=routeAt(lanternS)
 export const finalLantern={x:lookout.x,y:lookout.y,z:-lanternS,yaw:Math.PI/2}
 
 export const checkpoints = [0, lift.center, 124, 191, 289, 353, 419, 479, 548, 607, 702, 805, 892, 902, 934, 971]
+
+export function checkpointAt(s:number){
+  for(let i=checkpoints.length-1;i>=0;i--)if(s>=checkpoints[i])return i
+  return 0
+}
 
 // x, z, ширина, глубина и необязательный угол поворота во дворе.
 export const courtyardWalls = [
