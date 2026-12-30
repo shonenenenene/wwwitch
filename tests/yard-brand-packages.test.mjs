@@ -3,17 +3,18 @@ import assert from 'node:assert/strict'
 import { MeshBasicMaterial,Vector3,Matrix4,Quaternion } from 'three'
 import { groundPieces } from '../src/shaft/layers/yardDebris.ts'
 import { yardLitter,garageLitterStart } from '../src/shaft/layers/yardLitter.ts'
-import { garageScraps,clearDebrisSite } from '../src/shaft/layers/garageLitter.ts'
+import { garageScraps } from '../src/shaft/layers/garageLitter.ts'
+import { broomGround } from '../src/shaft/broomCollision.ts'
 
 test('every one of the 24 actual products appears; metal is commonplace along the main walks',()=>{
  const branded=groundPieces.filter(p=>p.tile>=0)
  assert.deepEqual([...new Set(branded.map(p=>p.tile))].sort((a,b)=>a-b),Array.from({length:24},(_,i)=>i))
  for(let i=19;i<24;i++)assert.ok(branded.filter(p=>p.tile===i).length>=4,'four or more cans of each drink')
  const tins=groundPieces.filter(p=>p.kind===4||p.tile>=19)
- assert.ok(tins.length>=42 && tins.length<=75)
+ assert.ok(tins.length>=groundPieces.length*.22 && tins.length<groundPieces.length/3)
  for(const [x,z] of [[17.6,-1.7],[21.5,6.1],[31.8,5.1],[29,-6.5],[24.3,6.9]])
    assert.ok(tins.some(p=>Math.hypot(p.x-x,p.z-z)<2.1),'can visible near '+[x,z])
- assert.ok(tins.every(p=>clearDebrisSite(p.x,p.z,.13)))
+ assert.ok(tins.every(p=>broomGround(p.x,p.z)!==null))
 })
 test('packets, cartons, trays, metal and PET are batched by shape while print identity varies by instance',()=>{
  const root=yardLitter(new MeshBasicMaterial(),{value:0}).mesh

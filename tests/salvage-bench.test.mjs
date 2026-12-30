@@ -135,6 +135,19 @@ test('На обложке отпечатан портрет, без подпис
   assert.deepEqual(text,[])
 })
 
+test('Портрет на книге увеличен крупными пикселями и сведён к пяти тонам',()=>{
+  const data=Uint8ClampedArray.from({length:14*17*4},(_,i)=>i%4===3?255:Math.floor(i/4))
+  const stamp={getContext:()=>({drawImage(){},getImageData:()=>({data}),putImageData(){}})}
+  const cover={canvas:{ownerDocument:{createElement:()=>stamp}},drawImage(image,...rect){
+    assert.equal(image,stamp)
+    assert.equal(this.imageSmoothingEnabled,false)
+    assert.deepEqual(rect,[23,18,145,171])
+  }}
+  bookCover(new Proxy(cover,{get:(target,key)=>target[key]??(()=>{})}),{})
+  assert.deepEqual([stamp.width,stamp.height],[14,17])
+  assert.equal(new Set(data.filter((_,i)=>i%4===0)).size,5)
+})
+
 test('У ящика между крыльцом и лавкой стекло утоплено за решёткой, ручку можно обхватить',()=>{
   const yard=new Group(),metal=new Batch()
   livedInYard({metal,stone:new Batch()})

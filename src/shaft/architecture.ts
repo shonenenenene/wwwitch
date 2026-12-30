@@ -8,6 +8,7 @@ import { drain, smooth, stairTop, end, lift, waterfall, sections, routeAt, final
 import type { Weather } from './journey'
 import { waterFeatures } from './water'
 import { createGridRelay, createGridCorona } from './layers/gridPower'
+import { cabinTrip } from './layers/cabinTrip'
 import { makeYardAirflow } from './blowerProps'
 import { yardWind } from './layers/yardWind'
 import { yardLitter } from './layers/yardLitter'
@@ -233,7 +234,8 @@ export function buildShaft(atlas: CabinAtlas, model: Garage, room: BufferGeometr
   const home = zone(starterNear, 76, 0, () => {})
   island.add(home)
   home.position.set(homeX,0,homeZ)
-  home.add(cabin)
+  const trip=cabinTrip(mats.lighting.cabinFlash.value)
+  home.add(cabin,trip.mesh)
   screen.attach(home,mats.terminal)
   const clock=cabinClock()
   const wallClock=garageClock(yard.posters.map,model.clockPortrait)
@@ -349,6 +351,7 @@ export function buildShaft(atlas: CabinAtlas, model: Garage, room: BufferGeometr
     broomHands: litter.broomHands,
     setServiceLamp(on:boolean) { serviceLamp=on },
     setGridPower: grid.set,
+    updateTrip: trip.update,
     setFeederFocus: corona.setFocus,
     takeGridJunctions: corona.takeJunctions,
     ripple: water.ripple,

@@ -13,6 +13,7 @@ export type PS1MaterialOptions = {
 
 export function lightingUniforms() {
   return {
+    cabinFlash:{value:new Vector4(0,0,0,0)},
     climate: { value: new Vector4(1, 0, 0, 0) }, seconds: { value: 0 }, apronPower:{value:0}, yardVoltage:{value:1}, homeLight:{value:1},
     overcast: { value: weatherMap() },
     arc:{value:new Vector4(0,0,0,0)},

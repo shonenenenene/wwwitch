@@ -40,7 +40,10 @@ const cap=(n:number)=>Math.max(0,Math.min(1,n))
 type Position={x:number;y:number;z:number}
 type ShaftLaunch=Position & {yaw:number;pitch:number;strength:number}
 export function createBroom(){
-  return {owned:[false,false],rack:0,windup:0,force:0,blowing:false,inShaft:false,shaftLaunch:null as ShaftLaunch|null,airPitch:0,airAspect:1.55,airJet:null as BlowerJet|null,lost:[false,false],spareDrop:null as BroomRest|null,held:false,charge:0,flight:null as BroomFlight|null,drop:null as BroomRest|null,direction:-1 as SweepDirection,strokes:0,x:0,y:deckHeight,z:0,yaw:0,readyAt:-Infinity,collected:0,sweepAt:null as number|null}
+  return {
+    cleanup:{removed:new Set<number>(),total:0},
+    owned:[false,false],rack:0,windup:0,force:0,blowing:false,inShaft:false,shaftLaunch:null as ShaftLaunch|null,airPitch:0,airAspect:1.55,airJet:null as BlowerJet|null,lost:[false,false],spareDrop:null as BroomRest|null,held:false,charge:0,flight:null as BroomFlight|null,drop:null as BroomRest|null,direction:-1 as SweepDirection,strokes:0,x:0,y:deckHeight,z:0,yaw:0,readyAt:-Infinity,collected:0,sweepAt:null as number|null,
+  }
 }
 export type BroomState=ReturnType<typeof createBroom>
 export const carriesBlower=(b:Pick<BroomState,'held'|'rack'>)=>b.held && b.rack===1
@@ -343,6 +346,8 @@ export function insideSweep(b:BroomState,x:number,z:number,from=-sweepProfile(b.
   const side=Math.cos(b.yaw)*dx-Math.sin(b.yaw)*dz
   const nearest=Math.max(Math.min(from,to),Math.min(Math.max(from,to),side))
   if(Math.abs(side-nearest)>broomHalfWidth+.038 || Math.abs(front-sweepFront(b.sweepAt,nearest))>.144 ||
-    front<=0 || dx*dx+dz*dz>broomReach*broomReach || Math.abs(b.y-starterHeight(x,z))>.14)return false
+    front<=0 || dx*dx+dz*dz>broomReach*broomReach)return false
+  const floor=broomGround(x,z)
+  if(floor===null || Math.abs(b.y-floor)>.14)return false
   return clearCabinReach(b.x,b.z,x,z) && !collideBroom({x:b.x,y:b.y+.12,z:b.z},dx,0,dz,.026,cart)
 }

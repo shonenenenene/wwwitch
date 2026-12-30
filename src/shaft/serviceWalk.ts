@@ -63,7 +63,7 @@ export function nearDoll(p:{x:number;y:number;z:number},radius=1.85){
   return Math.abs(p.y-dollSite.y)<1 && Math.hypot(p.x-dollSite.x,p.z-dollSite.z)<radius
 }
 export function relayAvailable(phase:string){
-  return phase==='life'||phase==='search'||phase==='fault'||phase==='relay'
+  return phase==='fault'||phase==='relay'
 }
 const dc=Math.cos(dollSite.yaw),ds=Math.sin(dollSite.yaw)
 export const dollLampSite={x:dollSite.x-.98*dc+.26*ds,y:bottom,z:dollSite.z+.98*ds+.26*dc}

@@ -1,4 +1,5 @@
 import { activeEquipment } from '@/shaft/equipment';
+import { cleanliness } from '@/gameplayHud';
 import { tremor } from '@/shaft/circuitPulses';
 import type { SceneStage } from '@/intro/Start';
 import { createRenderer } from './mobileViewport';
@@ -33,7 +34,8 @@ import { blowerJet } from '@/shaft/blowerAir';
 import { interactionReachBonus, type InteractionInput } from '@/shaft/interactionAim';
 import type { IntroQuest } from '@/shaft/introQuest';
 import { gridRestoreView } from '@/shaft/gridRestoreView';
-import { createFeederLook, createServiceLanternLook, gridReturn } from '@/shaft/introCameraCue';
+import { tripContacts } from '@/shaft/gridTimeline';
+import { createFeederLook, createServiceLanternLook, gridReturn, turnToGridTrip } from '@/shaft/introCameraCue';
 import { diagnosisSeconds, restoreSeconds } from '@/shaft/introQuest';
 import { dollSite, serviceFloorHeight } from '@/shaft/serviceWalk';
 import { createLanceLook,lightLance } from '@/shaft/lance';
@@ -210,9 +212,14 @@ function Shaft({
         fov: (camera as PerspectiveCamera).fov,
         eye: camera.position.toArray(),
         heading: [input.yaw, input.pitch],
+        cleanliness: cleanliness(player.broom.cleanup),
         player: tour.source === 'play' ? player : undefined,
-        nearby: mode === 'play' ? aimedQuestYardAction(quest,player,input,inputMode.current) : null,
-        quest: {phase:quest.phase, powered:quest.powered, objective:quest.objective, caption:quest.caption, speech:quest.speech, treeExitLocked:quest.treeExitLocked, diagnosisAge:quest.diagnosisAge, restorationAge:quest.restorationAge},
+        nearby: mode === 'play' && !quest.gridSequence ? aimedQuestYardAction(quest,player,input,inputMode.current) : null,
+        quest: {
+          phase:quest.phase, powered:quest.powered, gridLive:quest.gridLive, liftUnlocked:quest.liftUnlocked,
+          objective:quest.objective, caption:quest.caption, speech:quest.speech, treeExitLocked:quest.treeExitLocked,
+          tripAge:quest.tripAge, diagnosisAge:quest.diagnosisAge, restorationAge:quest.restorationAge,
+        },
         panel: document.querySelector('dialog[open] h2')?.textContent,
         tour: tour.time,
         lift: previous.current?.descent,
@@ -343,7 +350,17 @@ function Shaft({
     }
     const dt = Math.min(delta, 0.1);
     time.current += dt;
+    const previousTrip=quest.tripAge;
+    if(mode==='play'){
+      onMissionFrame(dt);
+      if(quest.frame(player,dt,treeInspection!=='outside')) onQuestChange();
+      input.gridPowered=quest.powered;
+      input.liftUnlocked=quest.liftUnlocked;
+      player.serviceLamp=quest.lamp;
+    }
     const restoreCue=mode==='play' && quest.takeRestoreCue();
+    const tripping=mode==='play' && quest.phase==='tripping';
+    const gridSequence=mode==='play' && quest.gridSequence;
     const restoring=mode==='play' && quest.phase==='restoring';
     const diagnosing=mode==='play' && quest.phase==='diagnosing';
     const restoreAge=quest.restorationAge, diagnoseAge=quest.diagnosisAge;
@@ -354,15 +371,11 @@ function Shaft({
       if(gridShade.current.style.opacity!==opacity)gridShade.current.style.opacity=opacity;
     }
     const gridView=gridRestoreView(gridCut?.picture==='trailer',reduced,size.width/size.height,restoreAge,player.cart);
+    if(tripping)turnToGridTrip(input,player,previousTrip,quest.tripAge,reduced);
+    const renderHeight=gl.getCurrentViewport(viewport).w;
+    world.updateTrip(tripping?quest.tripAge:null,reduced,renderHeight);
     world.setGridPower(usesTourCamera(mode,tour.source) || quest.gridLive,restoreCue);
     if(restoreCue) { sound.prepareRadio(); sound.gridRestore(); }
-    if(mode==='play'){
-      onMissionFrame(dt);
-      if(quest.frame(player,dt)) onQuestChange();
-      input.gridPowered=quest.powered;
-      input.liftUnlocked=quest.liftUnlocked;
-      player.serviceLamp=quest.lamp;
-    }
     if (mode === 'title' || mode === 'landing') {
       if (mode === 'title') { if (!reduced) flight.current += dt; }
       else landing.current = Math.min(landingDuration, landing.current + dt);
@@ -404,10 +417,10 @@ function Shaft({
       const atmosphere = weather(-view.z, view.y, time.current, reduced, view.x, 0, false);
       world.updateRobot(player, input.yaw, false, reduced, false);
       world.updateBroom(player.broom, camera, time.current, false, reduced);
-      world.setServiceLamp(player.serviceLamp);
+      world.setServiceLamp(quest.lamp);
       world.update(
         reduced ? 0 : time.current,
-        gl.getCurrentViewport(viewport).w,
+        renderHeight,
         reduced,
         atmosphere,
         !ready.current
@@ -436,8 +449,7 @@ function Shaft({
     if (
       mode === 'play' &&
       gear.lookAge<0 && !lanternTransit &&
-      !restoring &&
-      !diagnosing &&
+      !gridSequence &&
       !gear.engulf &&
       !picker &&
       treeInspection === 'outside' &&
@@ -476,7 +488,7 @@ function Shaft({
         lastPickupRack.current = rack;
         onNearby(item);
       }
-    } else if ((restoring || diagnosing) && lastItem.current !== null) {
+    } else if (gridSequence && lastItem.current !== null) {
       lastItem.current = null;
       onNearby(null);
     }
@@ -590,7 +602,7 @@ function Shaft({
     }
     const atmosphere = weather(s, y, time.current, reduced, x, liftProgress, mode==='tour' || quest.liftUnlocked);
     if(looking)lightLance(atmosphere,gear.lookAge,reduced);
-    const firstPerson = mode === 'play' && !looking && !picker && !restoring && !diagnosing && treeInspection === 'outside' && !lanternTransit;
+    const firstPerson = mode === 'play' && !looking && !picker && !gridSequence && treeInspection === 'outside' && !lanternTransit;
     const inShaft = mode === 'play' && layer === 1 && player.liftProgress === 1 && s < streamStart;
     const touring = mode === 'tour';
     const showLandingKit =
@@ -628,7 +640,7 @@ function Shaft({
     if (transition && transition !== 'cut') sound.splash(transition);
     const openingGate = transition !== 'cut' && previous.current?.gate === 0 && atmosphere.gate > 0;
     const cart = mode === 'play' ? player.cart : undefined;
-    const activeRecord = mode === 'play' && !fell && layer === 0 ? record : null;
+    const activeRecord = mode === 'play' && quest.gridLive && !fell && layer === 0 ? record : null;
     if (record && !activeRecord) onEject();
     const hunter = inShaft && gear.shades.find(a =>
       !a.burn && !a.dispersed && a.activation>.08 &&
@@ -668,12 +680,12 @@ function Shaft({
     if(holdingFlare)world.broomHands.visible=false;
     world.updateRobot(player, input.yaw, firstPerson, reduced, world.broomHands.visible || holdingFlare);
     world.setServiceLamp(player.serviceLamp);
-    sound.updateGridFault(camera,time.current,mode==='play' && layer===0 && !quest.gridLive,diagnosing?diagnoseAge:null);
+    sound.updateGridFault(camera,time.current,mode==='play' && layer===0 && !tripping && !quest.gridLive,diagnosing?diagnoseAge:null);
     const radioId=mode==='play'?quest.audibleRadioId:null;
     sound.syncRadioGreeting(radioId,camera,dollSite,quest.radioOffset);
     const spark = world.update(
       reduced ? 0 : time.current,
-      gl.getCurrentViewport(viewport).w,
+      renderHeight,
       reduced,
       atmosphere,
       transition === 'cut',
@@ -686,6 +698,9 @@ function Shaft({
     const sweep=world.takeSweepSound();
     if (sweep) sound.sweep(sweep);
     for (const cue of world.takeGridJunctions()) sound.gridJunction(camera,cue);
+    if(tripping)tripContacts.forEach((contact,index)=>{
+      if(previousTrip<contact.at-1e-8 && quest.tripAge>=contact.at-1e-8)sound.tripSpark(camera,contact,index);
+    });
     // Override only the rendered camera: the robot, spatial audio and input
     // heading remain at the switch. Pausing above freezes this shot and the feed.
     if (gridView) {

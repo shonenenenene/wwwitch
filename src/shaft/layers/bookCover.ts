@@ -25,8 +25,17 @@ export function bookCover(c:CanvasRenderingContext2D,portrait:HTMLImageElement|n
     // Кюснахт, 1955. Из кадра интервью 500 × 755 берём седую голову, очки и воротник.
     const stamp=c.canvas?.ownerDocument?.createElement('canvas')
     if(stamp){
-      stamp.width=68;stamp.height=80
-      stamp.getContext('2d')!.drawImage(portrait,205,127,198,234,0,0,68,80)
+      stamp.width=14;stamp.height=17
+      const ink=stamp.getContext('2d')!
+      ink.imageSmoothingQuality='high'
+      ink.drawImage(portrait,205,127,198,234,0,0,stamp.width,stamp.height)
+      // Пять тонов старой печати. Рамка и тиснение остаются в разрешении атласа.
+      const pixels=ink.getImageData(0,0,stamp.width,stamp.height)
+      for(let i=0;i<pixels.data.length;i+=4){
+        const tone=Math.round(pixels.data[i+1]/64)*43+32
+        pixels.data[i]=pixels.data[i+1]=pixels.data[i+2]=tone
+      }
+      ink.putImageData(pixels,0,0)
       c.imageSmoothingEnabled=false
       c.drawImage(stamp,23,18,145,171)
     }else c.drawImage(portrait,205,127,198,234,23,18,145,171)

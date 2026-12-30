@@ -113,13 +113,17 @@ export class Batch {
     }
   }
 
-  attach(parent: Group, material: Material) {
-    if (this.positions.length === 0) return
+  buildGeometry() {
     const geometry = new BufferGeometry()
     geometry.setAttribute('position', new Float32BufferAttribute(this.positions, 3))
     geometry.setAttribute('color', new Float32BufferAttribute(this.colors, 3))
     geometry.setAttribute('uv', new Float32BufferAttribute(this.uvs, 2))
     geometry.setIndex(this.indices)
-    parent.add(new Mesh(geometry, material))
+    return geometry
+  }
+
+  attach(parent: Group, material: Material) {
+    if (this.positions.length === 0) return
+    parent.add(new Mesh(this.buildGeometry(), material))
   }
 }

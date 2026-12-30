@@ -239,7 +239,9 @@ export function step(p: Player, input: Input, dt: number) {
   } else p.grace -= dt
 
   if (p.y < floor - 8) {
+    const cleanup=p.broom.cleanup
     reset(p, input, downstairs && s<streamStart ? 1 : p.checkpoint)
+    p.broom.cleanup=cleanup
     return true
   }
   return false

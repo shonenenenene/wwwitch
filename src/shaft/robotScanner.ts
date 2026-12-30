@@ -9,15 +9,15 @@ import { kitTable, landingEnd } from './liftLanding.ts'
 import type { Player } from './motion.ts'
 import { facesInteractionPoint, interactionReachBonus, type InteractionAim, type InteractionInput } from './interactionAim.ts'
 import { broomTarget,broomRacks,carriesBlower,nearestBroom } from './yardSweeping.ts'
-import {questYardAction,type IntroQuest} from './introQuest.ts'
+import {gridOnline,questYardAction,type IntroQuest} from './introQuest.ts'
 import type { yardAction } from './yardActions.ts'
 
 export const scannerIds={
   tree:'01',entrance:'02',upperPanel:'03',pylonPanel:'04',serviceLantern:'05',
-  desk:'06',radio:'07',takeBroom:'08',flareBag:'09',returnLantern:'10',
+  desk:'06',radio:'07',takeBroom:'08',flareBag:'09',returnLantern:'10',doll:'11',
 } as const
 type Id=keyof typeof scannerIds
-export type ScanFrame={id:Id;code:(typeof scannerIds)[Id];x:number;y:number;w:number;h:number;strength:number}
+export type ScanFrame={id:Id;code:(typeof scannerIds)[Id];objective:boolean;x:number;y:number;w:number;h:number;strength:number}
 type YardAction=ReturnType<typeof yardAction>
 type Near=YardAction|'flareBag'
 type Solid=readonly [number,number,number,number,number,number,number,number]
@@ -131,7 +131,7 @@ function visibleAction<T extends YardAction>(item:T,p:Player,aim:InteractionAim,
 export function pickScanTarget(camera:PerspectiveCamera,width:number,height:number,p:Player,layer:number,phase:string,near:Near,treeSeen=false):ScanFrame|null {
   if(near || !(width>0&&height>0))return null
   const scanPoint=projection ??= camera.position.clone()
-  const eye=camera.position,online=phase==='powered'||phase==='read'
+  const eye=camera.position,online=gridOnline(phase)
   let selected:ScanFrame|null=null, best=Infinity
   function consider(id:Id,x:number,y:number,z:number,w:number,h:number,d:number,yaw:number,reach:number){
     const dist=Math.hypot(x-eye.x,y-eye.y,z-eye.z)
@@ -140,8 +140,9 @@ export function pickScanTarget(camera:PerspectiveCamera,width:number,height:numb
     if(scanPoint.z<0 || scanPoint.z>=1 || Math.abs(scanPoint.x)>.88 || Math.abs(scanPoint.y)>.83)return
     const centerX=(scanPoint.x*.5+.5)*width,centerY=(.5-scanPoint.y*.5)*height
     const ratio=dist/reach
-    const priority=id==='pylonPanel'||id==='upperPanel'||id==='entrance'||id==='tree'
-    const score=Math.hypot(scanPoint.x,scanPoint.y)+ratio*.19-(priority?.17:0)
+    const objective=id==='pylonPanel'||id==='upperPanel'||id==='entrance'||id==='tree'||
+      (id==='desk'&&(phase==='life'||phase==='search'||phase==='powered'))
+    const score=Math.hypot(scanPoint.x,scanPoint.y)+ratio*.19-(objective?.17:0)
     if(score>=best || (layer===0&&obstructed(id,eye,x,y,z)))return
     const c=Math.cos(yaw),s=Math.sin(yaw)
     let l=Infinity,r=-Infinity,t=Infinity,b=-Infinity
@@ -153,7 +154,7 @@ export function pickScanTarget(camera:PerspectiveCamera,width:number,height:numb
     }
     // On narrow phones large objectives can fill the frame well before reaching them.
     // Keep a bounded acquisition bracket around their actual projected centre.
-    if(priority){
+    if(objective){
       const halfW=Math.min((r-l)/2,width*.34),halfH=Math.min((b-t)/2,height*.36)
       if(r-l>width*.68 || b-t>height*.72){
         l=centerX-halfW;r=centerX+halfW;t=centerY-halfH;b=centerY+halfH
@@ -164,7 +165,7 @@ export function pickScanTarget(camera:PerspectiveCamera,width:number,height:numb
     t=Math.max(2,Math.min(t-3,cy-min/2));b=Math.min(height-2,Math.max(b+3,cy+min/2))
     if(r<=l||b<=t)return
     best=score
-    selected={id,code:scannerIds[id],x:Math.round(l),y:Math.round(t),w:Math.round(r)-Math.round(l),h:Math.round(b)-Math.round(t),strength:.63-.30*ratio}
+    selected={id,code:scannerIds[id],objective,x:Math.round(l),y:Math.round(t),w:Math.round(r)-Math.round(l),h:Math.round(b)-Math.round(t),strength:.71-.22*ratio}
   }
   if(layer===0){
     if(!p.broom.flight)for(let i=0;i<2;i++){
@@ -178,25 +179,29 @@ export function pickScanTarget(camera:PerspectiveCamera,width:number,height:numb
         continue
       }
       if(rest && Math.abs(eye.y-1.7-rest.y)<2.1)consider('takeBroom',rest.x,rest.y+.12,rest.z,.43,.24,1.26,rest.yaw,9)
-      if(!rest && eye.y>=floor-2)consider('takeBroom',x-.10,floor+.80,z-.15,.37,1.58,.32,0,9)
+      if(!rest && eye.y>=floor-2)consider('takeBroom',x,floor+.72,z-.15,.37,1.44,.32,0,9)
     }
     // No X-ray cue through the island from above; only acquire the lower switch on the descent.
     if(eye.y<floor-2){
       if(relayAvailable(phase)&&eye.y<floor-5&&(eye.x-px)*Math.sin(panelSite.yaw)+(eye.z-pz)*Math.cos(panelSite.yaw)>0){
         consider('pylonPanel',px,py,pz,1.39,1.65,.53,panelSite.yaw,23)
       }
-      if(online && eye.y<floor-5)consider('serviceLantern',...lowerLanternFrame,.72,1.98,.59,lanternSite.yaw,13)
+      if(online && eye.y<floor-5){
+        consider('serviceLantern',...lowerLanternFrame,.72,1.98,.59,lanternSite.yaw,13)
+        consider('doll',dollSite.x+.14*Math.sin(dollSite.yaw),dollSite.y+.61,dollSite.z+.14*Math.cos(dollSite.yaw),
+          .76,1.22,.89,dollSite.yaw,12)
+      }
     }else{
-      if(phase==='life' && !treeSeen && !p.cart.held)consider('tree',p.cart.x,floor+1.46,p.cart.z,yardTree.width,2.80,yardTree.depth,p.cart.yaw,18)
+      if((phase==='life'||phase==='computer') && !treeSeen && !p.cart.held)consider('tree',p.cart.x,floor+1.46,p.cart.z,yardTree.width,2.80,yardTree.depth,p.cart.yaw,18)
       if(phase==='search' && eye.z<doorZ-.23)consider('entrance',homeX,floor+1.13,doorZ-.052,cabin.door*2,2.12,.06,0,18)
       if(phase==='fault')consider('upperPanel',ux,floor+1.1,uz,uw+.10,2.2,ud+.03,0,18)
       if(online){
-        consider('radio',...turntable,.54,.46,.56,repairShedSite.yaw,9)
+        consider('radio',turntable[0],floor+1.17,turntable[2],.54,.62,.56,repairShedSite.yaw,9)
         consider('desk',...monitor,.836,.513,.11,0,10)
       }
     }
   }else if(layer===1 && p.liftProgress===1 && -eye.z>lift.exit && -eye.z<landingEnd+1 && Math.abs(eye.x)<lift.width*.46){
-    consider('flareBag',kitTable.x,lift.bottom+kitTable.height+.15,-kitTable.s,.68,.38,.53,0,8)
+    consider('flareBag',kitTable.x,lift.bottom+kitTable.height+.39,-kitTable.s,.78,.78,.55,kitTable.bagYaw,8)
   }else if(layer===3)consider('returnLantern',finalLantern.x,finalLantern.y+.99,finalLantern.z,.65,1.98,.65,finalLantern.yaw,14)
   return selected
 }

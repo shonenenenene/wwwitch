@@ -1,4 +1,12 @@
 import {pick,type Language} from './i18n.ts'
+import type {BroomState} from './shaft/yardSweeping.ts'
+
+// Leave room for inaccessible corners and wind slots that have yet to land.
+export function cleanliness({removed,total}:BroomState['cleanup']){
+  const target=Math.ceil(total*.8)
+  const percent=target?Math.min(100,Math.round(removed.size/target*1000)/10):0
+  return {cleared:removed.size,target,percent}
+}
 
 export const hudKey='wwwitch-hud'
 export const hudContextSeconds=3.8

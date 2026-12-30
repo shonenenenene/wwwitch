@@ -115,7 +115,7 @@ export function createDarkGearVisual(lighting:ReturnType<typeof lightingUniforms
   root.name='ShaftRescueKit'
   const bag=equipment(root,'ShaftBag',rescueKit)
   bag.position.set(flareBag.x,lift.bottom+flareBag.height,-flareBag.s)
-  bag.rotation.y=-1.42
+  bag.rotation.y=flareBag.bagYaw
 
   const rig=new Group(), activeKit=new Group()
   root.add(activeKit)

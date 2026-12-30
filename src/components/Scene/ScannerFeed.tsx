@@ -18,7 +18,7 @@ export function ScannerFeed({node,player,quest,gear,reduced,inputMode}:{
   useFrame(({camera,size},dt)=>{
     const el=node.current
     if(!el)return
-    if(quest.phase==='restoring' || quest.phase==='diagnosing'){el.hidden=true;return}
+    if(quest.gridSequence){el.hidden=true;return}
     elapsed.current+=Math.min(.2,dt)
     if(elapsed.current<(reduced?1/24:1/12))return
     elapsed.current=0
@@ -38,6 +38,7 @@ export function ScannerFeed({node,player,quest,gear,reduced,inputMode}:{
     const tracking=el.dataset.target===frame.id && !el.hidden && el.dataset.visible==='true'
     el.dataset.target=frame.id
     el.dataset.scanId=frame.code
+    el.dataset.objective=String(frame.objective)
     el.dataset.tracking=String(tracking)
     el.dataset.visible='true'
     el.style.setProperty('--scan-strength',String(frame.strength))

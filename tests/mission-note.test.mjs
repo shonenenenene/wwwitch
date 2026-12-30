@@ -16,6 +16,8 @@ test('HUD announces each actual sub-mission once per visible change, including t
   q.frame({x:31,y:.54,z:-4.14},treeInspectionSeconds)
   check('search')
   q.frame({x:25,y:.54,z:2.35},.09)
+  assert.ok(q.readComputer())
+  q.frame({x:25,y:.54,z:2.35},3)
   check('fault')
   q.frame({x:0,y:0,z:0},14) // camera waits while earlier lines finish
   q.inspectFeeder()
@@ -27,8 +29,6 @@ test('HUD announces each actual sub-mission once per visible change, including t
   q.frame({x:31.82,y:.54,z:.615},restoreTravelSeconds)
   check('restored')
   q.frame({x:31.82,y:.54,z:.615},restoreHoldSeconds)
-  check('powered')
-  q.readComputer()
   check('read')
 })
 

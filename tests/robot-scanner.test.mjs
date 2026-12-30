@@ -4,7 +4,9 @@ import { PerspectiveCamera, Vector3 } from 'three'
 import { aimedYardAction,pickScanTarget,scannerIds } from '../src/shaft/robotScanner.ts'
 import { deckHeight as floor, homeX, homeZ } from '../src/shaft/starter.ts'
 import { cabin, desk } from '../src/shaft/home.ts'
-import { lanternSite,panelSite,servicePanelPoint } from '../src/shaft/serviceWalk.ts'
+import { dollSite,lanternSite,panelSite,servicePanelPoint } from '../src/shaft/serviceWalk.ts'
+import { kitTable } from '../src/shaft/liftLanding.ts'
+import { lift } from '../src/shaft/route.ts'
 import { receiver, yardTree, yardProps } from '../src/shaft/repairYard.ts'
 import { spawn } from '../src/shaft/motion.ts'
 import { yardAction } from '../src/shaft/yardActions.ts'
@@ -20,6 +22,7 @@ const records=[receiver.world[0],floor+1.23,receiver.world[1]]
 test('monitor can be scanned inside after repair, not through the cabin wall or while unpowered',()=>{
   const inside=[homeX+desk.x,eye,homeZ+.69], outside=[homeX+desk.x,eye,homeZ+3]
   assert.equal(scan(inside,terminal)?.id,'desk')
+  assert.equal(scan(inside,terminal,{phase:'life'})?.id,'desk')
   assert.notEqual(scan(outside,terminal)?.id,'desk')
   assert.notEqual(scan(inside,terminal,{phase:'fault'})?.id,'desk')
 })
@@ -36,8 +39,7 @@ test('the lower cabinet is visible before diagnosis and disabled after restorati
   const target=servicePanelPoint(0,1.1,.19),from=servicePanelPoint(0,1.7,8)
   assert.equal(scan(from,target,{phase:'relay'})?.id,'pylonPanel')
   assert.equal(scan(from,target,{phase:'fault'})?.id,'pylonPanel')
-  assert.equal(scan(from,target,{phase:'search'})?.id,'pylonPanel')
-  assert.equal(scan(from,target,{phase:'life'})?.id,'pylonPanel')
+  for(const phase of ['life','search','computer'])assert.notEqual(scan(from,target,{phase})?.id,'pylonPanel')
   assert.notEqual(scan(from,target,{phase:'powered'})?.id,'pylonPanel')
   assert.notEqual(scan([panelSite.x,eye,panelSite.z+5],target,{phase:'relay'})?.id,'pylonPanel')
   assert.notEqual(scan([yardProps.cabinet[0]+2,eye,yardProps.cabinet[1]],[yardProps.cabinet[0],floor+1,yardProps.cabinet[1]],{phase:'fault'})?.id,'pylonPanel')
@@ -55,6 +57,7 @@ test('proximity actions replace the distant scanner bracket on desktop and phone
 test('recognised bonsai does not scan again after the player backs out of reach',()=>{
   const tree=[yardTree.x,floor+1.5,yardTree.z], from=[yardTree.x,eye,yardTree.z-5]
   assert.equal(scan(from,tree,{phase:'life'})?.id,'tree')
+  assert.equal(scan(from,tree,{phase:'computer'})?.id,'tree')
   assert.notEqual(scan(from,tree,{phase:'search'})?.id,'tree')
   assert.notEqual(scan(from,tree,{phase:'life',treeSeen:true})?.id,'tree')
 })
@@ -100,12 +103,48 @@ test('surface cabinet is the only repair objective before diagnosis, with the tr
 })
 
 test('stable two-digit IDs are unique across world markers and stay attached to their physical object',()=>{
-  const keys=['tree','entrance','upperPanel','pylonPanel','serviceLantern','desk','radio','takeBroom','flareBag','returnLantern']
+  const keys=Object.keys(scannerIds)
   const codes=keys.map(id=>scannerIds[id])
   assert.equal(new Set(codes).size,keys.length)
   for(const id of codes)assert.match(id,/^\d{2}$/)
   const target=[yardTree.x,floor+1.5,yardTree.z],from=[yardTree.x,eye,yardTree.z-5]
   for(const width of [390,1280])assert.equal(scan(from,target,{width,phase:'life'})?.code,scannerIds.tree)
+})
+
+test('only active objectives get an orange frame, including the first look at the computer',()=>{
+  const inside=[homeX+desk.x,eye,homeZ+.69], tree=[yardTree.x,floor+1.5,yardTree.z]
+  for(const phase of ['life','search','powered'])assert.equal(scan(inside,terminal,{phase})?.objective,true)
+  for(const phase of ['computer','read'])assert.equal(scan(inside,terminal,{phase})?.objective,false)
+  assert.equal(scan([yardTree.x,eye,yardTree.z-5],tree,{phase:'life'})?.objective,true)
+  assert.equal(scan([homeX,eye,-8],[homeX,eye,homeZ+cabin.front],{phase:'search'})?.objective,true)
+  const [x,z]=yardProps.cabinet
+  assert.equal(scan([x+5,eye,z],[x,floor+1,z],{phase:'fault'})?.objective,true)
+  assert.equal(scan(servicePanelPoint(0,1.7,8),servicePanelPoint(0,1.1,.19),{phase:'relay'})?.objective,true)
+  assert.equal(scan([17.55,eye,.167],records)?.objective,false)
+  for(const [from,to] of [
+    [[17.83,eye,1.35],[16.18,floor+.47,-.58]],
+    [[29.38,eye,7.44],[29.36,floor+.72,4.01]],
+  ]){
+    const tool=scan(from,to)
+    assert.equal(tool?.id,'takeBroom')
+    assert.equal(tool.objective,false)
+  }
+  const player=Object.assign(spawn(),{liftProgress:1})
+  const bag=scan([0,lift.bottom+1.7,-kitTable.s+4],[kitTable.x,lift.bottom+1,-kitTable.s],{layer:1,player})
+  assert.equal(bag?.id,'flareBag')
+  assert.equal(bag.objective,false)
+})
+
+test('the seated doll has a white bracket at range, with power and on the lower deck only',()=>{
+  const {x,y,z,yaw}=dollSite
+  const from=[x+4*Math.sin(yaw),y+1.7,z+4*Math.cos(yaw)], target=[x,y+.61,z]
+  const doll=scan(from,target)
+  assert.equal(doll?.id,'doll')
+  assert.equal(doll.objective,false)
+  assert.ok(doll.strength>.6)
+  assert.equal(scan(from,target,{near:'doll'}),null)
+  assert.notEqual(scan(from,target,{phase:'fault'})?.id,'doll')
+  assert.notEqual(scan([from[0],eye,from[2]],target)?.id,'doll')
 })
 
 function face(p,x,y,z){
@@ -129,6 +168,7 @@ test('the lit lower lantern has its own anchor, number and availability',()=>{
   const target=[lanternSite.x,lanternSite.y+1.12,lanternSite.z]
   const mark=scan(from,target,{phase:'powered'})
   assert.equal(mark?.id,'serviceLantern')
+  assert.equal(mark.objective,false)
   assert.equal(mark.code,scannerIds.serviceLantern)
   assert.notEqual(mark.code,scannerIds.returnLantern)
   assert.notEqual(scan(from,target,{phase:'relay'})?.id,'serviceLantern')

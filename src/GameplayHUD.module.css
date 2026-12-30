@@ -17,6 +17,42 @@
   letter-spacing: .045em;
 }
 .mainGoal { font: 300 .91em/1.26 var(--sans, sans-serif) }
+.cleanliness {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 6px 8px;
+  width: min(100%, clamp(170px, 17vw, 232px));
+  box-sizing: border-box;
+  margin-top: 9px;
+  padding: 7px 10px 9px;
+  color: var(--optic-text);
+  font: 500 clamp(11px, .87vw, 14px)/1 var(--mono);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: .07em;
+  text-transform: uppercase;
+  background: linear-gradient(90deg, #121b19ed, #121b19a8);
+  border-left: 1px solid #fff9;
+}
+.cleanliness svg, .cleanliness span { color: var(--optic-accent) }
+.cleanlinessTrack {
+  grid-column: 1 / -1;
+  height: 5px;
+  background: #e4efe838;
+  mask: repeating-linear-gradient(to right, #000 0 calc(10% - 1px), transparent calc(10% - 1px) 10%);
+}
+.cleanlinessTrack i {
+  display: block;
+  height: 100%;
+  min-width: 2px;
+  background: var(--optic-accent);
+}
+.cleanliness[data-complete=true] { --optic-accent: #bbf4c8; border-color: var(--optic-accent) }
+@media(prefers-reduced-motion:no-preference) {
+  .cleanliness { animation: revealCleanup .18s ease-out }
+  .cleanlinessTrack i { transition: width .22s ease-out }
+}
+@keyframes revealCleanup { from { opacity: 0; transform: translateY(-4px) } }
 .routeTask {
   color: var(--optic-text, #fffbef);
   font: 280 17px/1.25 var(--sans, sans-serif);

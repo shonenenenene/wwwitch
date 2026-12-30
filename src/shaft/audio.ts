@@ -12,7 +12,8 @@ import { liftPitch, liftSpeakerAt } from './liftMusic.ts'
 import { createLanternMusic } from './lanternMusic.ts'
 import { deckHeight, homeX, homeZ, lift } from './starter.ts'
 import { cabin } from './home.ts'
-import { createGridFaultAudio } from './gridFaultAudio.ts'
+import { cabinetSparkClipSeconds,createGridFaultAudio } from './gridFaultAudio.ts'
+import { tripCut,type TripContact } from './gridTimeline.ts'
 import { pivotPoint, repairShedSite as shed, shedFront } from './repairYard.ts'
 
 const gridArcUrl=new URL('./grid-restore-arc.wav',import.meta.url).href
@@ -189,6 +190,24 @@ export class Soundscape {
     source.connect(tone).connect(gain).connect(pan).connect(bus)
     source.onended=()=>{source.disconnect();tone.disconnect();gain.disconnect();pan.disconnect()}
     source.start(at,recorded?(cabin?2.267:1.168):cabin?.82:.61,clip)
+  }
+
+  tripSpark(camera:Camera,contact:TripContact,index:number){
+    const ctx=this.ctx,bus=this.master,buffer=this.recordedCabinetSpark??this.recordedGridArc??this.air
+    if(!this.playing||!ctx||!bus||!buffer)return
+    camera.updateWorldMatrix(true,false)
+    const m=camera.matrixWorld.elements,dx=homeX+contact.x-m[12],dz=homeZ+contact.z-m[14]
+    const now=ctx.currentTime,pan=ctx.createStereoPanner()
+    pan.pan.value=Math.max(-.84,Math.min(.84,1.8*(dx*m[0]+dz*m[2])/Math.max(1,Math.hypot(dx,dz))))
+    const src=ctx.createBufferSource(),gain=ctx.createGain(),breaker=contact.at===tripCut
+    src.buffer=buffer
+    src.playbackRate.value=breaker?.76:1+.08*(index%3)
+    gain.gain.setValueAtTime(breaker?1.7:1.04,now)
+    gain.gain.exponentialRampToValueAtTime(.001,now+(breaker?.35:.23))
+    src.connect(gain).connect(pan).connect(bus)
+    src.onended=()=>{src.disconnect();gain.disconnect();pan.disconnect()}
+    src.start(now,index%4*cabinetSparkClipSeconds,cabinetSparkClipSeconds)
+    if(breaker)this.tone(169,now,.53,.25,36,bus)
   }
 
   gridRestore(){

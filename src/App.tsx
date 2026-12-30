@@ -39,7 +39,7 @@ import { readDeployed, rememberDeployment, clearDeployment } from './intro/instr
 import s from './App.module.css'
 import hudUi from './GameplayHUD.module.css'
 import {PauseSummary,SettingsPanel} from './PauseSummary'
-import {createHudContext,readHud,routeTask,writeHud} from './gameplayHud'
+import {cleanliness,createHudContext,readHud,routeTask,writeHud} from './gameplayHud'
 
 const Scene = lazy(() => import('./components/Scene/Scene'))
 
@@ -88,6 +88,7 @@ function Game({language,changeLanguage}:{language:Language;changeLanguage:(langu
   const [quest] = useState(createIntroQuest)
   const [shownMission] = useState(()=>createMissionNotice(firstMissionDelay))
   const [hudContext]=useState(createHudContext)
+  const [cleanupNotice]=useState(createHudContext)
   const [showHud,setShowHud]=useState(()=>readHud())
   const goalAnnounced=useRef<string|null>(null)
   const gridShade=useRef<HTMLDivElement>(null)
@@ -179,7 +180,7 @@ function Game({language,changeLanguage}:{language:Language;changeLanguage:(langu
   const touring = mode === 'tour' || (mode === 'pause' && tour.source === 'tour')
   const menu = mode === 'title' || mode === 'pause'
   const inspectingTree = treeInspection !== 'outside'
-  const restoringPower=quest.phase==='restoring'||quest.phase==='diagnosing'
+  const gridSequence=quest.gridSequence
   const goalId=quest.goalId, missionReady=shownMission.ready
   useEffect(()=>{if(quest.setCaptionLanguage(language))refreshQuest()},[quest,language,refreshQuest])
   const advanceMissionNotice=useCallback((dt:number)=>{
@@ -188,14 +189,15 @@ function Game({language,changeLanguage}:{language:Language;changeLanguage:(langu
     if(carried!==inCurrent)setInCurrent(carried)
     const notice=shownMission.advance(dt)
     const context=hudContext.advance(layer===0?`0:${quest.goalId}`:String(layer),dt)
-    if(notice || context)refreshQuest()
-  },[shownMission,hudContext,refreshQuest,layer,quest,player,inCurrent,save,session])
+    const cleanup=cleanupNotice.advance(String(player.broom.cleanup.removed.size),dt)
+    if(notice || context || cleanup)refreshQuest()
+  },[shownMission,hudContext,cleanupNotice,refreshQuest,layer,quest,player,inCurrent,save,session])
   useEffect(()=>{
-    if(!playing || layer!==0 || !missionReady || goalAnnounced.current===goalId)return
+    if(!playing || layer!==0 || gridSequence || !missionReady || goalAnnounced.current===goalId)return
     goalAnnounced.current=goalId
-    if(quest.phase!=='restoring' && quest.phase!=='diagnosing')sound.objectiveCue()
-  },[playing,layer,goalId,missionReady,quest,sound])
-  useMovement(input, playing && !picking && !inspectingTree && !travelling && !restoringPower)
+    sound.objectiveCue()
+  },[playing,layer,goalId,missionReady,gridSequence,sound])
+  useMovement(input, playing && !picking && !inspectingTree && !travelling && !gridSequence)
 
   const lockMouse = useCallback(async () => {
     const target = stage.current
@@ -333,6 +335,7 @@ function Game({language,changeLanguage}:{language:Language;changeLanguage:(langu
   }
   function clearSessionMenus() {
     hudContext.reset()
+    cleanupNotice.reset()
     if (treeOpen.current) finishTreeInspection()
     setDarkHud(null)
     setLiftStatus(null)
@@ -409,7 +412,7 @@ function Game({language,changeLanguage}:{language:Language;changeLanguage:(langu
   },[playing,player])
 
   function useCart() {
-    if (!playing || treeOpen.current || lanternTravel.active || restoringPower || player.broom.held) return
+    if (!playing || treeOpen.current || lanternTravel.active || gridSequence || player.broom.held) return
     if(!player.cart.held && aimedYardAction('tree',player,input)!=='tree')return
     if(toggleCart(player,interactionReachBonus(inputMode.current)))stowFlare(gear)
     stage.current?.focus({preventScroll:true})
@@ -444,8 +447,10 @@ function Game({language,changeLanguage}:{language:Language;changeLanguage:(langu
     if (frame.finished) setTravelling(false)
     return true
   }
-  const canUseHandTool=playing && gear.lookAge<0 && !picking && !inspectingTree && !travelling && !restoringPower && page===null && !hidden
+  const canUseHandTool=playing && gear.lookAge<0 && !picking && !inspectingTree && !travelling && !gridSequence && page===null && !hidden
   const broomInputActive=canUseHandTool && layer===0
+  const {percent}=cleanliness(player.broom.cleanup)
+  const showCleanup=broomInputActive && percent>0 && (player.broom.held || cleanupNotice.revealed)
   const selected=activeEquipment(player.broom,gear)
   const hasEquipment=player.broom.owned.some(Boolean) || gear.equipped
   const flareInHand=selected==='flare'
@@ -587,7 +592,7 @@ function Game({language,changeLanguage}:{language:Language;changeLanguage:(langu
   }
   function interact() {
     // Сразу после F подсказка предыдущего кадра ещё может показывать «Отпустить».
-    if (!playing || gear.lookAge>=0 || treeOpen.current || lanternTravel.active || restoringPower || inCurrent) return
+    if (!playing || gear.lookAge>=0 || treeOpen.current || lanternTravel.active || gridSequence || inCurrent) return
     cancelBroomHold()
     if(liftPanel(player)!==null){ stopBlower(); descend(); return }
     if(layer===1 && player.liftProgress===1){
@@ -861,7 +866,7 @@ function Game({language,changeLanguage}:{language:Language;changeLanguage:(langu
         if (mode === 'title' && (failed || !ready)) openStartDossier()
         else start(mode === 'title' ? 'play' : tour.source)
       }
-      if (restoringPower && playing) return
+      if (gridSequence && playing) return
       if (playing && ev.code === 'KeyR' && !inCurrent) {
         cancelLantern()
         cancelBroomHold()
@@ -991,7 +996,7 @@ function Game({language,changeLanguage}:{language:Language;changeLanguage:(langu
       <div key={page ?? (titleSettings ? 'settings' : !ready && !failed ? 'loading' : mode)} className={s.refocus} aria-hidden="true"/>
       {intro && <div className={s.introShade} aria-hidden="true"/>}
       {playing && !picking && !inspectingTree && !travelling && <>
-        {!restoringPower && <Controls input={input} touch={touch && !inCurrent && !watchingLance} swimming={layer===2} lockMouse={()=>{if(!captionTap.current)void lockMouse()}}/>}
+        {!gridSequence && <Controls input={input} touch={touch && !inCurrent && !watchingLance} swimming={layer===2} lockMouse={()=>{if(!captionTap.current)void lockMouse()}}/>}
         {canUseHandTool && hasEquipment && !inCurrent && !gear.engulf && !player.cart.held && (touch ?
           <button type="button" className={s.cycleTool}
             aria-label={t('Сменить предмет','Cycle item')+' · '+toolNames[selected??'empty']}
@@ -1011,11 +1016,15 @@ function Game({language,changeLanguage}:{language:Language;changeLanguage:(langu
           }} onClick={interact}>{!touch&&<kbd>E</kbd>} {t('Подобрать воздуходувку','Pick up the blower')}</button>
         </div>}
         {showHud && <div ref={scanFrame} className={s.scanFrame} data-scan-frame="" aria-hidden="true" hidden/>}
-        {showHud && !restoringPower && !watchingLance && <div className={s.crosshair} data-world-reticle="" aria-hidden="true">
+        {showHud && !gridSequence && !watchingLance && <div className={s.crosshair} data-world-reticle="" aria-hidden="true">
           <svg width="11" height="11" viewBox="0 0 11 11" stroke="currentColor" fill="none"><path d="M.5 3V.5H3m5 0h2.5V3m0 5v2.5H8m-5 0H.5V8"/></svg>
         </div>}
         {liftStatus==='offline' && <div className={s.liftPanel} role="status">{t('Лифт · нет питания','Lift · No power')}</div>}
-        {liftStatus==='computer' && <div className={s.liftPanel} role="status">{t('Лифт · проверьте компьютер в вагончике','Lift · Check the computer in the trailer')}</div>}
+        {liftStatus==='computer' && <div className={s.liftPanel} role="status">
+          {quest.phase==='life' ? t('Лифт · осмотрите бонсай и компьютер','Lift · Inspect the bonsai and computer') :
+            quest.phase==='computer' ? t('Лифт · осмотрите бонсай во дворе','Lift · Inspect the bonsai in the yard') :
+            t('Лифт · проверьте компьютер в вагончике','Lift · Check the computer in the trailer')}
+        </div>}
         {liftStatus==='ready' && <div className={s.liftPanel}>
           <button type="button" onClick={descend} onPointerDown={ev=>{
             if(ev.pointerType==='touch' && !ev.isPrimary){ev.preventDefault();descend()}
@@ -1023,7 +1032,7 @@ function Game({language,changeLanguage}:{language:Language;changeLanguage:(langu
         </div>}
         {layer===0 && !holdingBroom && canUseHandTool && carriesBlower(player.broom) &&
           <div className={s.equipmentControls} data-equipment-controls="yard-blower">{blowerDischarge}</div>}
-        {(layer===0 || item==='returnLantern') && item && (!handAction||holdingBroom) && !restoringPower && <div
+        {(layer===0 || item==='returnLantern') && item && (!handAction||holdingBroom) && !gridSequence && <div
           className={holdingBroom || item==='rolling' ? s.equipmentControls : s.interact}
           data-equipment-controls={holdingBroom || item==='rolling' ? 'yard' : undefined}>
           {holdingBroom ? <button key="broom-release" ref={broomButton} type="button" className={s.broomRelease}
@@ -1074,12 +1083,22 @@ function Game({language,changeLanguage}:{language:Language;changeLanguage:(langu
         </div>}
       </>}
       {playing && <Caption quest={quest}/>}
-      {((playing && !picking && quest.phase!=='diagnosing') || mode === 'tour') && <div className={s.hud}>
+      {((playing && !picking && quest.phase!=='diagnosing' && quest.phase!=='tripping') || mode === 'tour') && <div className={s.hud}>
         <div>{mode==='tour' ? location : showHud && !watchingLance && <>
           <div data-current-objective="">
             {layer===0 ? <MissionNote goal={goalId} text={task} notice={shownMission} visible={missionReady}/>
               : <div className={hudUi.routeTask}>{task}</div>}
           </div>
+          {showCleanup && <div className={hudUi.cleanliness} data-cleanliness="" data-complete={percent===100}
+            role="progressbar" aria-label={t('Чистота','Cleanliness')} aria-valuenow={percent}>
+            <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+              {percent===100?<path d="M2 8l4 4 8-9" stroke="currentColor" strokeWidth="2" fill="none"/>:
+                <path d="M6 3l1.6 4.4L12 9l-4.4 1.6L6 15l-1.6-4.4L0 9l4.4-1.6ZM13 0l.8 2.2L16 3l-2.2.8L13 6l-.8-2.2L10 3l2.2-.8Z" fill="currentColor"/>}
+            </svg>
+            {t('Чистота','Cleanliness')}
+            <span>{language==='ru'?String(percent).replace('.',','):percent}%</span>
+            <div className={hudUi.cleanlinessTrack}><i style={{width:percent+'%'}}/></div>
+          </div>}
           <div className={hudUi.context} data-hud-context="" data-revealed={hudContext.revealed} aria-hidden={!hudContext.revealed}>
             {location}
             <div className={`${hudUi.contextLine} ${hudUi.mainGoal}`}>{overviewGoal}</div>

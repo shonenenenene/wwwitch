@@ -19,17 +19,33 @@ function memory(){
   return {data,count:0,getItem:k=>data.get(k)??null,setItem(k,v){data.set(k,v);this.count++},removeItem:k=>data.delete(k)}
 }
 
-test('A reload restores power, completed observations and the separate computer interlock',()=>{
+test('A reload keeps either first inspection, the outage and the completed repair without replaying effects',()=>{
   const storage=memory(),save=createRunSave(storage),s=session()
   save.enable()
-  s.quest.markTreeSeen()
+  const restored=session()
+  s.quest.inspectTree()
+  save.capture(s)
+  assert.ok(createRunSave(storage).restore(restored))
+  assert.equal(restored.quest.phase,'search')
+  s.quest.reset()
+  s.quest.readComputer()
+  save.capture(s)
+  assert.ok(createRunSave(storage).restore(restored))
+  assert.equal(restored.quest.phase,'computer')
+  restored.quest.inspectTree()
+  restored.quest.frame(restored.player,5)
+  assert.equal(restored.quest.phase,'tripping')
+  save.capture(restored)
+  assert.ok(createRunSave(storage).restore(s))
+  assert.equal(s.quest.phase,'fault')
+  assert.equal(s.player.serviceLamp,false)
+  assert.equal(s.quest.liftUnlocked,false)
   assert.ok(s.quest.usePanel())
   save.capture(s)
-  const restored=session()
   assert.ok(createRunSave(storage).restore(restored))
   assert.equal(save.persistent,true)
   assert.equal(restored.quest.powered,true)
-  assert.equal(restored.quest.liftUnlocked,false)
+  assert.equal(restored.quest.liftUnlocked,true)
   assert.equal(restored.quest.treeSeen,true)
   assert.equal(restored.quest.speech,null)
   assert.equal(restored.player.serviceLamp,true)
@@ -38,6 +54,24 @@ test('A reload restores power, completed observations and the separate computer 
   save.capture(s)
   createRunSave(storage).restore(restored)
   assert.equal(restored.quest.liftUnlocked,true)
+})
+
+test('removed litter survives a reload and a fall, while new games and legacy saves start empty',()=>{
+  const storage=memory(),save=createRunSave(storage),s=session(),r=session()
+  save.enable()
+  s.player.broom.cleanup.removed.add(162).add(242)
+  save.capture(s)
+  assert.ok(createRunSave(storage).restore(r))
+  assert.deepEqual([...r.player.broom.cleanup.removed],[162,242])
+  Object.assign(r.player,{y:-12,falling:true,grounded:false})
+  assert.ok(step(r.player,r.input,1/60))
+  assert.deepEqual([...r.player.broom.cleanup.removed],[162,242])
+  const legacy=JSON.parse(storage.getItem(runKey))
+  delete legacy.removedLitter
+  storage.setItem(runKey,JSON.stringify(legacy))
+  assert.ok(createRunSave(storage).restore(r))
+  assert.equal(r.player.broom.cleanup.removed.size,0)
+  assert.equal(session().player.broom.cleanup.removed.size,0)
 })
 
 test('Keeps equipped and stowed tools, unlimited flares and defeated shades without replaying a swing',()=>{

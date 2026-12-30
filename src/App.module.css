@@ -487,12 +487,13 @@ button.darkHint { pointer-events:auto; min-height:44px }
   position: absolute;
   left: 0; top: 0;
   pointer-events: none;
-  border: 1px solid var(--ui-line);
-  box-shadow: 0 0 0 1px #15110c39;
-  color: var(--ui-amber);
+  border: 1px solid color-mix(in srgb, currentColor 72%, transparent);
+  box-shadow: 0 0 0 1px #100a0759;
+  color: white;
   opacity: 0;
   transition: opacity .13s ease-out;
 }
+.scanFrame[data-objective=true] { color: var(--ui-amber) }
 .scanFrame[data-tracking=true] {
   transition: opacity .13s ease-out, transform .085s ease-out, width .085s ease-out, height .085s ease-out;
 }
@@ -501,13 +502,18 @@ button.darkHint { pointer-events:auto; min-height:44px }
 @media (prefers-reduced-motion: reduce) { .scanFrame, .scanFrame[data-tracking=true] { transition: none } }
 .scanFrame::before {
   content: attr(data-scan-id); position: absolute; right: 2px; top: 2px;
-  font: 600 8px/1 var(--mono); font-variant-numeric: tabular-nums;
+  font: 600 9px/1 var(--mono); font-variant-numeric: tabular-nums;
   letter-spacing: .06em; text-shadow: 0 1px 2px #100a07, 0 0 3px #100a07;
   pointer-events: none;
 }
 .scanFrame::after {
-  content: ''; position: absolute; right: -1px; bottom: -1px;
-  width: 7px; height: 7px; border: solid currentColor; border-width: 0 1px 1px 0;
+  content: ''; position: absolute; inset: -1px;
+  --edge: linear-gradient(currentColor, currentColor);
+  background:
+    var(--edge) left top, var(--edge) right top, var(--edge) left bottom, var(--edge) right bottom,
+    var(--edge) left top, var(--edge) right top, var(--edge) left bottom, var(--edge) right bottom;
+  background-size: 7px 2px, 7px 2px, 7px 2px, 7px 2px, 2px 7px, 2px 7px, 2px 7px, 2px 7px;
+  background-repeat: no-repeat;
 }
 .hud { align-items: flex-start; pointer-events: none }
 .hud > :first-child { min-width: 0; max-width: min(57vw, 38ch) }

@@ -25,12 +25,12 @@ test('a queued bonsai inspection does not cut across cabin speech',()=>{
   assert.equal(q.caption,first)
   const lines=[]
   for(let n=0;n<600;n++){const l=q.caption;if(l&&lines.at(-1)!==l)lines.push(l);q.frame(yard,.05)}
-  assert.equal(lines.length,4)
-  assert.match(lines[3],/Удивительно/)
+  assert.equal(lines.length,2)
+  assert.match(lines[1],/Удивительно/)
 })
 test('queued radio does not play audio over the operator and rings only when its own subtitle is visible',()=>{
   const q=createIntroQuest()
-  q.reset('search');q.frame(cabin,.03);q.frame(yard,20);q.inspectFeeder()
+  q.reset('search');q.frame(cabin,.03);q.readComputer();q.frame(yard,20);q.frame(yard,5);q.inspectFeeder()
   q.frame(yard,diagnosisSeconds+.02);q.usePanel();q.frame(yard,restoreSeconds)
   q.inspectTree();const first=q.caption
   q.frame(dollSite,1.9)

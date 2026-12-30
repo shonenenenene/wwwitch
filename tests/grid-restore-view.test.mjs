@@ -6,6 +6,34 @@ import { Batch } from '../src/shaft/batch.ts'
 import { deckHeight } from '../src/shaft/starter.ts'
 import { towerFeeds } from '../src/shaft/layers/transmissionTower.ts'
 import { gridRestoreView } from '../src/shaft/gridRestoreView.ts'
+import { turnToGridTrip } from '../src/shaft/introCameraCue.ts'
+
+test('the blackout turns in place by the short arc and leaves the new heading under player control',()=>{
+  for(const reduced of [false,true])for(const dt of [1/120,.1]){
+    for(const [x,z,yaw,pitch,tx,tz] of [
+      [30.32,-5.17,-2.56,-.19,25,.15],
+      [23.14,2.38,.46,-.25,22.55,1.12],
+    ]){
+      const feet=Object.freeze({x,y:deckHeight,z}), look={yaw,pitch}
+      const target=Math.atan2(x-tx,z-tz)
+      const delta=Math.atan2(Math.sin(target-yaw),Math.cos(target-yaw))
+      turnToGridTrip(look,feet,0,0,reduced)
+      assert.deepEqual(look,{yaw,pitch})
+      for(let t=0;t<2.35;t+=dt){
+        const prev=look.yaw
+        turnToGridTrip(look,feet,t,t+dt,reduced)
+        assert.ok(Math.abs(look.yaw-prev)<.34)
+        assert.ok((look.yaw-prev)*delta>=-1e-10)
+      }
+      assert.ok(Math.abs(look.yaw-yaw-delta)<1e-6)
+      assert.ok(look.pitch>0 && look.pitch<.3)
+      look.yaw+=.15
+      const manual={...look}
+      turnToGridTrip(look,feet,2,2.1,reduced)
+      assert.deepEqual(look,manual)
+    }
+  }
+})
 
 const screens=[.38,320/780,390/844,.56,.78,1,1.22,16/9,2.2]
 const carts=[{x:31,z:-4.14},{x:22,z:-7}]

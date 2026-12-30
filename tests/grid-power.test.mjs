@@ -14,6 +14,31 @@ import { createRecordFlight } from '../src/components/Scene/recordFlight.ts'
 import { lightingUniforms } from '../src/components/Scene/ps1.ts'
 import { hangingLine } from '../src/shaft/yardLife.ts'
 import { yardLight } from '../src/shaft/layers/yardLight.ts'
+import { cabinTrip } from '../src/shaft/layers/cabinTrip.ts'
+import { tripContacts,tripCut,tripSeconds } from '../src/shaft/gridTimeline.ts'
+
+test('the trailer discharges at the same contacts as the sound, then the room stays dark',()=>{
+  const flash=lightingUniforms().cabinFlash.value,fx=cabinTrip(flash)
+  const {position,timing}=fx.mesh.geometry.attributes
+  assert.equal(fx.mesh.visible,false)
+  assert.ok(tripContacts.some(c=>c.at===tripCut))
+  assert.ok(tripContacts.filter(c=>c.y>2.5).length>=3)
+  assert.ok(tripContacts.some(c=>c.z< -1.5) && tripContacts.some(c=>c.z>.7))
+  for(const {at,x,y,z} of tripContacts){
+    const i=Array.from({length:timing.count},(_,i)=>i).find(i=>timing.getZ(i)===1 && Math.abs(timing.getX(i)-at)<.00001)
+    assert.ok(Math.hypot(position.getX(i)-x,position.getY(i)-y,position.getZ(i)-z)<.00001)
+    fx.update(at,false,640)
+    assert.equal(fx.mesh.visible,true)
+    assert.deepEqual(flash.toArray(),[x,y+deckHeight,z,1])
+    fx.update(at,true,400)
+    assert.equal(flash.w,0)
+    assert.equal(fx.mesh.material.uniforms.soft.value,1)
+  }
+  for(let i=0;i<timing.count;i++)assert.ok(timing.getX(i)+timing.getY(i)<tripSeconds)
+  fx.update(null,false,640)
+  assert.equal(flash.w,0)
+  assert.equal(fx.mesh.visible,false)
+})
 
 test('outage is cold; a live reset starts one feed run and the load closes at its far end',()=>{
   assert.equal(restoreTravelSeconds,gridTravelSeconds)

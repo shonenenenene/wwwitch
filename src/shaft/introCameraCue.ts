@@ -1,5 +1,8 @@
 import {Euler,Matrix4,Quaternion,Vector3,type PerspectiveCamera} from 'three'
 import {yardProps} from './repairYard.ts'
+import {cabin,desk} from './home.ts'
+import {deckHeight,homeX,homeZ} from './starter.ts'
+import {inCabin} from './introQuest.ts'
 import {lanternSite} from './serviceWalk.ts'
 import type {InspectionView} from './bonsaiInspection.ts'
 import {towerFeedBrackets,towerFeeds} from './layers/transmissionTower.ts'
@@ -10,6 +13,22 @@ const [cabinetX,cabinetZ,cabinetWidth]=yardProps.cabinet
 export const cabinetTarget=new Vector3(cabinetX+cabinetWidth*.51,1.71,cabinetZ)
 export const feederTarget=spark.clone().lerp(cable,.36)
 const ease=(t:number)=>{const u=Math.max(0,Math.min(1,t));return u*u*(3-2*u)}
+
+// Turn the actual heading so the player keeps the view when control resumes.
+// Aim between the monitor and ceiling light inside, at the doorway outside.
+export function turnToGridTrip(look:{yaw:number;pitch:number},player:{x:number;y:number;z:number},previous:number,age:number,reduced:boolean){
+  const duration=reduced?1.32:.72
+  const before=ease(previous/duration)
+  if(before>=1||age<=previous)return
+  const amount=(ease(age/duration)-before)/(1-before)
+  const inside=inCabin(player)
+  const dx=player.x-homeX-(inside?desk.x-.23:0)
+  const dz=player.z-homeZ-(inside?desk.z+.46:cabin.front)
+  const yaw=Math.atan2(dx,dz)-look.yaw
+  const pitch=Math.atan2(deckHeight+1.94-(player.y+1.7),Math.max(.55,Math.hypot(dx,dz)))
+  look.yaw+=Math.atan2(Math.sin(yaw),Math.cos(yaw))*amount
+  look.pitch+=(pitch-look.pitch)*amount
+}
 
 export function feederWeight(age:number,duration:number) {
   return ease(age/.67)*ease((duration-age)/.78)

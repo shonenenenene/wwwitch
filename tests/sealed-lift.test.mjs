@@ -116,7 +116,7 @@ test('The actual lift leaves and player collision both wait for power and desk i
   for(const liftPanelMode of [true,false]){
     const q=createIntroQuest(),p={...spawn(),x:0,y:0,z:-lift.entry+1.6}
     const input={...neutral(),liftPanel:liftPanelMode,forward:1,run:true}
-    for(const phase of ['life','powered','read']){
+    for(const phase of ['life','search','computer','fault','relay','powered','read']){
       if(phase==='read')assert.ok(q.readComputer())
       else q.reset(phase)
       Object.assign(input,{jump:!q.liftUnlocked,gridPowered:q.powered,liftUnlocked:q.liftUnlocked})
@@ -129,7 +129,7 @@ test('The actual lift leaves and player collision both wait for power and desk i
       for(let i=0;i<180;i++)step(p,input,1/120)
       if(phase!=='read'){
         assert.ok(-p.z<lift.entry)
-        assert.equal(liftPanel(p,q.powered,q.liftUnlocked),phase==='life'?'offline':'computer')
+        assert.equal(liftPanel(p,q.powered,q.liftUnlocked),['fault','relay'].includes(phase)?'offline':'computer')
         requestDescent(p,q.powered,q.liftUnlocked)
         assert.ok(!p.liftRequested && !p.liftProgress)
       }

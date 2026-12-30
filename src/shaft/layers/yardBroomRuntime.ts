@@ -151,7 +151,7 @@ export function yardBroomRuntime(material:Material, slots:number) {
       straw.position.y=0
       lastDrop=state.drop;dropTime=-Infinity
       launchOffset.set(0,0,0);wasHeld=launched=chargedRelease=false;releaseAt=pickedAt=rackAt=-Infinity;manipulator.rig.visible=false
-      litter.reset(time);revision++
+      litter.reset(time,state.cleanup);revision++
     }
     if(litter.advance(time,owner?.cart))revision++
     renderBlower(state,camera,time,active||shaftCarry,reduced,owner,input,shaftCarry,shaftCollision)

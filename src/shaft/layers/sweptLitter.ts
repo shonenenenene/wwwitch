@@ -12,10 +12,25 @@ function body(){
 // bristles' arc, leaving small offsets so adjacent sheets can overlap.
 export function sweptLitter(count:number){
   const pool=Array.from({length:count},body)
+  let removed=new Set<number>()
   let last=0,airDt=0,sound=0,heard=-1,played=0
-  function reset(time:number){
+  function reset(time:number,cleanup?:BroomState['cleanup']){
     for(const p of pool)Object.assign(p,body())
+    removed=cleanup?.removed??new Set<number>()
+    if(cleanup)cleanup.total=count
+    for(const id of removed){
+      if(!pool[id]){removed.delete(id);continue}
+      pool[id].lost=true
+      pool[id].generation=-1
+    }
     last=time;sound=0;heard=-1;played=0
+  }
+  // Only an irreversible drop counts. A gust can bring another wrapper
+  // through the same wind slot, which still contributes at most once.
+  function fall(id:number){
+    const p=pool[id]
+    p.falling=true;p.age=0
+    removed.add(id)
   }
   // Resolve contacts only when a piece comes to rest. A support must already
   // be stationary, so a moving pile can separate without circular supports.
@@ -37,7 +52,8 @@ export function sweptLitter(count:number){
     const elapsed=Math.min(3,Math.max(0,time-last))
     airDt=Math.min(.09,elapsed);last=time
     let moving=false
-    for(const p of pool){
+    for(let id=0;id<pool.length;id++){
+      const p=pool[id]
       if(!p.moved || p.lost)continue
       if (p.support>=0){
         const base=pool[p.support]
@@ -63,12 +79,13 @@ export function sweptLitter(count:number){
         const airborne=p.vy!==0
         const drag=airborne ? (p.heavy?1.2:1.55) : (p.heavy?7:9),k=Math.exp(-drag*dt)
         const dx=p.vx*(1-k)/drag,dz=p.vz*(1-k)/drag
-        const floor=broomGround(p.x+dx,p.z+dz)
+        let floor=broomGround(p.x+dx,p.z+dz)
         if(airborne){
           p.vy-=dt*(p.heavy?13:9)
           const dy=p.vy*dt
           const hit=collideBroom({x:p.x,y:p.y+p.clearance+.01,z:p.z},dx,dy,dz,p.clearance,cart)
           if(hit && hit.ny<.5){
+            floor=broomGround(p.x,p.z)
             const inward=Math.min(0,p.vx*hit.nx+p.vy*hit.ny+p.vz*hit.nz)
             p.vx-=1.24*hit.nx*inward;p.vz-=1.24*hit.nz*inward
             p.vy-=1.24*hit.ny*inward
@@ -79,7 +96,7 @@ export function sweptLitter(count:number){
           if(floor!==null && p.y<=floor && p.vy<0){
             p.y=floor;p.vy=p.vy< -3?-p.vy*.24:0
             if(!p.vy && !p.vx && !p.vz){settle(p);break}
-          }else if(floor===null && p.y<deckHeight-.25){p.falling=true;p.age=0}
+          }else if(floor===null && p.y<deckHeight-.25)fall(id)
           continue
         }
         if(floor!==null && floor>=p.y-.19){
@@ -87,8 +104,11 @@ export function sweptLitter(count:number){
             p.vx=p.vz=0;settle(p);break
           }
           p.y=floor
+        }else if(floor===null){
+          fall(id);p.vx*=.43;p.vz*=.43
         }else{
-          p.falling=true;p.vx*=.43;p.vz*=.43
+          // A lower tread is still part of the platform.
+          p.vy=-.01
         }
         p.x+=dx;p.z+=dz;p.turn+=dx*1.6+dz*2.7
         p.vx*=k;p.vz*=k

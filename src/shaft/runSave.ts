@@ -14,12 +14,12 @@ type Slot=Pick<Storage,'getItem'|'setItem'|'removeItem'>
 type Progress={
   checkpoint:number; tower:boolean; phase:SavedPhase; treeSeen:boolean; greeted:boolean
   broom:boolean; blower:boolean; flare:boolean; lit:boolean
-  hand:ReturnType<typeof activeEquipment>; shades:boolean[]
+  hand:ReturnType<typeof activeEquipment>; shades:boolean[]; removedLitter?:number[]
 }
 
 function valid(data:Progress):boolean{
   return !!data && Number.isInteger(data.checkpoint) && data.checkpoint>=0 && data.checkpoint<checkpoints.length &&
-    ['life','search','fault','relay','powered','read'].includes(data.phase) &&
+    ['life','search','computer','fault','relay','powered','read'].includes(data.phase) &&
     (!data.checkpoint || (!data.tower && data.phase==='read')) &&
     [data.tower,data.treeSeen,data.greeted,data.broom,data.blower,data.flare,data.lit].every(v=>typeof v==='boolean') &&
     (!data.lit || data.flare) &&
@@ -34,6 +34,7 @@ function snapshot({player:p,quest,gear}:Session):Progress|null{
   return {
     checkpoint,tower:checkpoint===0 && serviceFloorHeight(p.x,p.z)===descent.bottom,
     phase:quest.savedPhase,treeSeen:quest.treeSeen,greeted:quest.greeted,
+    removedLitter:[...p.broom.cleanup.removed],
     broom:p.broom.owned[0],blower:p.broom.owned[1],flare:gear.equipped,lit:gear.equipped && gear.lit,
     hand:activeEquipment(p.broom,gear),shades:gear.shades.map(shade=>!freshShade(shade)),
   }
@@ -78,6 +79,9 @@ export function createRunSave(storage?:Slot){
       if(data.tower)placeAtTower(player,input)
       else if(!data.checkpoint)placeAtDeployment(player,input)
       player.serviceLamp=quest.lamp
+      if(Array.isArray(data.removedLitter)){
+        for(const id of data.removedLitter)if(Number.isInteger(id)&&id>=0)player.broom.cleanup.removed.add(id)
+      }
       resetDarkGear(gear)
       if(data.broom)takeTool(player.broom,0)
       if(data.blower)takeTool(player.broom,1)

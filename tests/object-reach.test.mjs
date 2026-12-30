@@ -28,6 +28,7 @@ test('touch extends reach for grounded objects without letting players use them 
   assert.equal(questYardAction(q,atTree,'touch'),'tree')
   assert.notEqual(questYardAction(q,{...atTree,grounded:false},'touch'),'tree')
   const relay=(d)=>{const [x,y,z]=servicePanelPoint(0,0,d);return place(x,z,y)}
+  q.reset('fault')
   assert.notEqual(questYardAction(q,relay(2.26),'keys'),'pylonPanel')
   assert.equal(questYardAction(q,relay(2.26),'touch'),'pylonPanel')
   assert.notEqual(questYardAction(q,relay(-1),'touch'),'pylonPanel')

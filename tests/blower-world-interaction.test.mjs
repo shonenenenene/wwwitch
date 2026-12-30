@@ -14,6 +14,8 @@ function setup(x,y,z,look){
 test('live relay takes priority over throwing the blower, but not through its back',()=>{
   const q=createIntroQuest(),[x,y,z]=servicePanelPoint(0,0,1.3)
   const [p,aim]=setup(x,y,z,servicePanelPoint(0,1.12,.19));
+  assert.equal(blowerWorldAction(q,p,aim,'touch'),null)
+  q.reset('fault')
   assert.equal(aimedQuestYardAction(q,p,aim,'touch'),'pylonPanel');
   assert.equal(blowerWorldAction(q,p,aim,'touch'),'pylonPanel');
   const away={...aim,yaw:aim.yaw+Math.PI}
@@ -23,6 +25,8 @@ test('live relay takes priority over throwing the blower, but not through its ba
 })
 test('a dark computer stays unavailable even while holding the blower; power enables it',()=>{
   const q=createIntroQuest();const [p,aim]=setup(homeX+.73,deckHeight,homeZ-1.69,[homeX+computerX,deckHeight+1.28,homeZ-1.79]);
+  assert.equal(blowerWorldAction(q,p,aim,'keys'),'desk')
+  q.reset('fault')
   assert.equal(blowerWorldAction(q,p,aim,'keys'),null);q.reset('powered');
   assert.equal(blowerWorldAction(q,p,aim,'keys'),'desk');
   p.broom.rack=0;assert.equal(blowerWorldAction(q,p,aim,'keys'),null);

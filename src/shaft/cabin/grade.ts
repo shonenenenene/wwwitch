@@ -30,7 +30,7 @@ export function applyCabinGrade(material: Material, lighting: ReturnType<typeof 
        vOutside = (abs(position.x) > ${cabin.half} || position.z < ${cabin.front}
           || position.z > ${cabin.back} || position.y > ${cabin.height}) ? 1. : 0.;`,
     )
-    shader.fragmentShader = varyings + 'uniform vec4 climate; uniform float seconds, yardVoltage, homeLight;\n' +
+    shader.fragmentShader = varyings + 'uniform vec4 climate, cabinFlash; uniform float seconds, yardVoltage, homeLight;\n' +
       shaftMist + shader.fragmentShader.replace(
         '#include <colorspace_fragment>',
         `#include <colorspace_fragment>
@@ -45,6 +45,10 @@ export function applyCabinGrade(material: Material, lighting: ReturnType<typeof 
          room=mix(room*vec3(daylight*.84,daylight,daylight*1.07),room,homeLight);
          vec3 surfaceColor = mix(room,siding,vOutside);
          vec3 local = vCabinWorld - vec3(${homeX.toFixed(2)},0.,${homeZ});
+         if(cabinFlash.w>0. && vOutside<.5){
+           vec3 offset=local-cabinFlash.xyz;
+           surfaceColor+=vec3(.39,.61,.89)*cabinFlash.w/(1.+3.*dot(offset,offset));
+         }
          // Из холодного двора свет сквозь оконные проёмы кажется теплее.
          float yard = smoothstep(.1,2.4,${homeZ + cabin.front}-cameraPosition.z);
          surfaceColor += vec3(.19,.109,.029) * yard * homeLight * (1.-vOutside) * smoothstep(0.,.54,value);
